@@ -58,7 +58,7 @@ typedef struct {
 
 static int call_gsm_guest(TestMem m, uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples,
                           int32_t* out_decoded) {
-    EmberGsmGuestReq req = { m.data, m.size, dst_va, src_va, src_bytes, dst_samples };
+    EmGsmGuestReq req = { m.data, m.size, dst_va, src_va, src_bytes, dst_samples };
     return ember_gsm_decode_guest(&req, out_decoded);
 }
 

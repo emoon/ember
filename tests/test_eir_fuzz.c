@@ -1,5 +1,5 @@
 // test_eir_fuzz.c — deterministic seeded fuzz test over a frozen decompressed
-// EIR wire payload (issue #117).
+// EIR wire payload.
 //
 // Exercises both the packed v7 wire unpacker (eir_wire_unpack) and the
 // canonical v6 validator/parser (eir_validate_payload / eir_module_parse)

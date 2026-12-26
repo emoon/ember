@@ -8,8 +8,8 @@
 #include <string.h>
 
 typedef struct {
-    u8* dst;
-    u32 expected_size;
+    uint8_t* dst;
+    uint32_t expected_size;
     char* loaded_path;
     size_t loaded_path_cap;
 } GmdlsLoadTarget;
@@ -57,7 +57,7 @@ static int file_exists_readable(const char* path) {
     return 1;
 }
 
-static int is_valid_riff_dls(const u8* buf, u32 expected_size) {
+static int is_valid_riff_dls(const uint8_t* buf, uint32_t expected_size) {
     // For the canonical 3,440,660-byte Windows bank, verify RIFF/DLS framing so
     // a random same-sized file is rejected cleanly. Smaller synthetic buffers
     // used by unit tests skip the RIFF/DLS check.
@@ -67,15 +67,15 @@ static int is_valid_riff_dls(const u8* buf, u32 expected_size) {
     return memcmp(buf, "RIFF", 4) == 0 && memcmp(buf + 8, "DLS ", 4) == 0;
 }
 
-static int check_file_size(FILE* f, u32 expected_size, const char* path) {
+static int check_file_size(FILE* f, uint32_t expected_size, const char* path) {
     if (fseek(f, 0, SEEK_END) != 0) {
         ember_logf(EMBER_LOG_ERROR, "gm.dls: cannot seek %s", path);
         return -1;
     }
     long fsize = ftell(f);
-    if (fsize < 0 || fsize == LONG_MAX || (u64)fsize != (u64)expected_size) {
+    if (fsize < 0 || fsize == LONG_MAX || (uint64_t)fsize != (uint64_t)expected_size) {
         ember_logf(EMBER_LOG_ERROR, "gm.dls: %s has size %ld bytes, expected %u bytes (0x%x) — ignoring", path, fsize,
-                expected_size, expected_size);
+                   expected_size, expected_size);
         return -1;
     }
     return 0;
@@ -92,10 +92,10 @@ static int read_exact_size(FILE* f, const GmdlsLoadTarget* t, const char* path) 
     return 0;
 }
 
-static Ember_GmdlsStatus load_exact_file(const GmdlsLoadTarget* t, const char* path) {
+static EmGmdlsStatus load_exact_file(const GmdlsLoadTarget* t, const char* path) {
     FILE* f = fopen(path, "rb");
     if (!f) {
-        return Ember_GmdlsStatus_Missing;
+        return EmGmdlsStatus_Missing;
     }
 
     set_target_path(t, path);
@@ -104,30 +104,30 @@ static Ember_GmdlsStatus load_exact_file(const GmdlsLoadTarget* t, const char* p
 
     if (read_rc != 0) {
         memset(t->dst, 0, t->expected_size);
-        return Ember_GmdlsStatus_Invalid;
+        return EmGmdlsStatus_Invalid;
     }
     if (!is_valid_riff_dls(t->dst, t->expected_size)) {
         ember_logf(EMBER_LOG_ERROR, "gm.dls: %s is not a valid RIFF DLS file — ignoring", path);
         memset(t->dst, 0, t->expected_size);
-        return Ember_GmdlsStatus_Invalid;
+        return EmGmdlsStatus_Invalid;
     }
-    return Ember_GmdlsStatus_Loaded;
+    return EmGmdlsStatus_Loaded;
 }
 
-static Ember_GmdlsStatus load_override_path(const GmdlsLoadTarget* t, const char* source_label, const char* path) {
+static EmGmdlsStatus load_override_path(const GmdlsLoadTarget* t, const char* source_label, const char* path) {
     if (is_none_sentinel(path)) {
         memset(t->dst, 0, t->expected_size);
-        return Ember_GmdlsStatus_Missing;
+        return EmGmdlsStatus_Missing;
     }
-    Ember_GmdlsStatus st = load_exact_file(t, path);
-    if (st == Ember_GmdlsStatus_Missing) {
+    EmGmdlsStatus st = load_exact_file(t, path);
+    if (st == EmGmdlsStatus_Missing) {
         ember_logf(EMBER_LOG_ERROR, "gm.dls: cannot open %s%s", source_label, path);
         memset(t->dst, 0, t->expected_size);
     }
     return st;
 }
 
-static int try_load_candidate(const GmdlsLoadTarget* t, const char* path, Ember_GmdlsStatus* out_status) {
+static int try_load_candidate(const GmdlsLoadTarget* t, const char* path, EmGmdlsStatus* out_status) {
     if (!file_exists_readable(path)) {
         return 0;
     }
@@ -136,7 +136,7 @@ static int try_load_candidate(const GmdlsLoadTarget* t, const char* path, Ember_
 }
 
 static int try_env_subpath(const GmdlsLoadTarget* t, const char* env_val, const char* suffix,
-                           Ember_GmdlsStatus* out_status) {
+                           EmGmdlsStatus* out_status) {
     char cand[1024];
     int n = snprintf(cand, sizeof(cand), "%s%s", env_val, suffix);
     if (n <= 0 || (size_t)n >= sizeof(cand)) {
@@ -145,7 +145,7 @@ static int try_env_subpath(const GmdlsLoadTarget* t, const char* env_val, const 
     return try_load_candidate(t, cand, out_status);
 }
 
-static int try_xdg_candidate(const GmdlsLoadTarget* t, Ember_GmdlsStatus* out_status) {
+static int try_xdg_candidate(const GmdlsLoadTarget* t, EmGmdlsStatus* out_status) {
     const char* xdg = getenv("XDG_DATA_HOME");
     if (xdg && xdg[0] != '\0') {
         return try_env_subpath(t, xdg, "/ember/gm.dls", out_status);
@@ -157,7 +157,7 @@ static int try_xdg_candidate(const GmdlsLoadTarget* t, Ember_GmdlsStatus* out_st
     return try_env_subpath(t, home, "/.local/share/ember/gm.dls", out_status);
 }
 
-static int try_windows_candidates(const GmdlsLoadTarget* t, Ember_GmdlsStatus* out_status) {
+static int try_windows_candidates(const GmdlsLoadTarget* t, EmGmdlsStatus* out_status) {
 #ifdef _WIN32
     const char* windir = getenv("WINDIR");
     if (windir && windir[0] != '\0' && try_env_subpath(t, windir, "\\System32\\drivers\\gm.dls", out_status)) {
@@ -171,7 +171,7 @@ static int try_windows_candidates(const GmdlsLoadTarget* t, Ember_GmdlsStatus* o
 #endif
 }
 
-static int try_platform_candidates(const GmdlsLoadTarget* t, Ember_GmdlsStatus* out_status) {
+static int try_platform_candidates(const GmdlsLoadTarget* t, EmGmdlsStatus* out_status) {
     // 4. XDG user data directory: $XDG_DATA_HOME/ember/gm.dls or ~/.local/share/ember/gm.dls
     if (try_xdg_candidate(t, out_status)) {
         return 1;
@@ -184,21 +184,21 @@ static int try_platform_candidates(const GmdlsLoadTarget* t, Ember_GmdlsStatus* 
     return try_windows_candidates(t, out_status);
 }
 
-static int song_gmdls_window_valid(const Ember_Song* song, u64 mem_limit) {
+static int song_gmdls_window_valid(const EmSong* song, uint64_t mem_limit) {
     if (song->eir_gmdls_va == 0 || song->eir_gmdls_size == 0) {
         return 0;
     }
     if (song->eir_gmdls_size > EMBER_GMDLS_MAX_SIZE) {
         return 0;
     }
-    if ((u64)song->eir_gmdls_size > mem_limit) {
+    if ((uint64_t)song->eir_gmdls_size > mem_limit) {
         return 0;
     }
-    return (u64)song->eir_gmdls_va <= mem_limit - song->eir_gmdls_size;
+    return (uint64_t)song->eir_gmdls_va <= mem_limit - song->eir_gmdls_size;
 }
 
-static void log_gmdls_outcome(const Ember_Song* song, Ember_GmdlsStatus st, const char* tag, const char* gpath) {
-    if (st == Ember_GmdlsStatus_Loaded) {
+static void log_gmdls_outcome(const EmSong* song, EmGmdlsStatus st, const char* tag, const char* gpath) {
+    if (st == EmGmdlsStatus_Loaded) {
         ember_logf(EMBER_LOG_INFO, "%s: loaded gm.dls (%u bytes) from %s -> VA 0x%x", tag, song->eir_gmdls_size, gpath,
                    song->eir_gmdls_va);
         return;
@@ -209,7 +209,7 @@ static void log_gmdls_outcome(const Ember_Song* song, Ember_GmdlsStatus st, cons
                tag, song->eir_gmdls_va, song->eir_gmdls_size, ember_gmdls_status_str(st));
 }
 
-void ember_gmdls_set_default_path(const char* path) {
+void ember_set_gmdls_path(const char* path) {
     if (!path) {
         s_default_gmdls_path[0] = '\0';
         s_has_default_gmdls_path = 0;
@@ -219,7 +219,7 @@ void ember_gmdls_set_default_path(const char* path) {
     s_has_default_gmdls_path = 1;
 }
 
-static int try_override_sources(const GmdlsLoadTarget* t, const char* explicit_path, Ember_GmdlsStatus* out_status) {
+static int try_override_sources(const GmdlsLoadTarget* t, const char* explicit_path, EmGmdlsStatus* out_status) {
     if (explicit_path != NULL) {
         *out_status = load_override_path(t, "", explicit_path);
         return 1;
@@ -236,8 +236,8 @@ static int try_override_sources(const GmdlsLoadTarget* t, const char* explicit_p
     return 0;
 }
 
-Ember_GmdlsStatus ember_gmdls_load_into(const char* explicit_path, u8* dst, u32 expected_size, char* loaded_path,
-                                        size_t loaded_path_cap) {
+EmGmdlsStatus ember_gmdls_load_into(const char* explicit_path, uint8_t* dst, uint32_t expected_size, char* loaded_path,
+                                    size_t loaded_path_cap) {
     GmdlsLoadTarget target = {
         .dst = dst,
         .expected_size = expected_size,
@@ -247,9 +247,9 @@ Ember_GmdlsStatus ember_gmdls_load_into(const char* explicit_path, u8* dst, u32 
     set_target_path(&target, NULL);
 
     if (!dst || expected_size == 0) {
-        return Ember_GmdlsStatus_NotNeeded;
+        return EmGmdlsStatus_NotNeeded;
     }
-    Ember_GmdlsStatus status = Ember_GmdlsStatus_Missing;
+    EmGmdlsStatus status = EmGmdlsStatus_Missing;
     if (try_override_sources(&target, explicit_path, &status)) {
         return status;
     }
@@ -257,18 +257,18 @@ Ember_GmdlsStatus ember_gmdls_load_into(const char* explicit_path, u8* dst, u32 
         return status;
     }
     memset(dst, 0, expected_size);
-    return Ember_GmdlsStatus_Missing;
+    return EmGmdlsStatus_Missing;
 }
 
-static void set_status_out(Ember_GmdlsStatus* out_status, Ember_GmdlsStatus st) {
+static void set_status_out(EmGmdlsStatus* out_status, EmGmdlsStatus st) {
     if (out_status) {
         *out_status = st;
     }
 }
 
-i32 ember_gmdls_load_for_song(const Ember_Song* song, const char* explicit_path, u8* mem, u64 mem_limit,
-                              const char* log_prefix, Ember_GmdlsStatus* out_status) {
-    set_status_out(out_status, Ember_GmdlsStatus_NotNeeded);
+int32_t ember_gmdls_load_for_song(const EmSong* song, const char* explicit_path, uint8_t* mem, uint64_t mem_limit,
+                                  const char* log_prefix, EmGmdlsStatus* out_status) {
+    set_status_out(out_status, EmGmdlsStatus_NotNeeded);
     if (!song || !mem) {
         return -1;
     }
@@ -277,26 +277,27 @@ i32 ember_gmdls_load_for_song(const Ember_Song* song, const char* explicit_path,
     }
     const char* tag = log_prefix ? log_prefix : "ember";
     if (!song_gmdls_window_valid(song, mem_limit)) {
-        ember_logf(EMBER_LOG_ERROR, "%s: invalid gm.dls window [0x%x + %u)", tag, song->eir_gmdls_va, song->eir_gmdls_size);
+        ember_logf(EMBER_LOG_ERROR, "%s: invalid gm.dls window [0x%x + %u)", tag, song->eir_gmdls_va,
+                   song->eir_gmdls_size);
         return -1;
     }
 
     char gpath[1024] = { 0 };
-    Ember_GmdlsStatus st
+    EmGmdlsStatus st
         = ember_gmdls_load_into(explicit_path, mem + song->eir_gmdls_va, song->eir_gmdls_size, gpath, sizeof(gpath));
     set_status_out(out_status, st);
     log_gmdls_outcome(song, st, tag, gpath);
     return 0;
 }
 
-const char* ember_gmdls_status_str(Ember_GmdlsStatus status) {
+const char* ember_gmdls_status_str(EmGmdlsStatus status) {
     static const char* const k_names[] = {
-        [Ember_GmdlsStatus_NotNeeded] = "not needed",
-        [Ember_GmdlsStatus_Loaded] = "loaded",
-        [Ember_GmdlsStatus_Missing] = "missing",
-        [Ember_GmdlsStatus_Invalid] = "invalid",
+        [EmGmdlsStatus_NotNeeded] = "not needed",
+        [EmGmdlsStatus_Loaded] = "loaded",
+        [EmGmdlsStatus_Missing] = "missing",
+        [EmGmdlsStatus_Invalid] = "invalid",
     };
-    u32 idx = (u32)status;
+    uint32_t idx = (uint32_t)status;
     if (idx < sizeof(k_names) / sizeof(k_names[0])) {
         return k_names[idx];
     }

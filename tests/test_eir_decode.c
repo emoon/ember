@@ -1,5 +1,5 @@
 // test_eir_decode.c — positive and hostile-input test suite for the EIR
-// authoritative load-time validator and module parser (issue #132).
+// authoritative load-time validator and module parser.
 //
 // Pure C, linked intentionally WITHOUT ember_eir_disasm.c so a successful
 // link also proves the validator/parser carries zero disassembly dependency.
@@ -401,9 +401,9 @@ static void buf_zstd_raw_frame(Buf* dst, const uint8_t* src, size_t len) {
 
 static Buf wrap_in_emr(const Buf* eir_pay, int use_zstd) {
     Buf sec_raw = { 0 };
-    Ember_EirHeader eh;
-    Ember_FileHeader fh;
-    Ember_SectionEntry se;
+    EmEirHeader eh;
+    EmFileHeader fh;
+    EmSectionEntry se;
     Buf out = { 0 };
     Buf comp = { 0 };
 
@@ -500,8 +500,8 @@ static void test_valid_minimal_and_container(void) {
         for (size_t ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
             Buf emr = { 0 };
             buf_bytes(&emr, emr_raw.data, emr_raw.len);
-            size_t eh_off = sizeof(Ember_FileHeader) + sizeof(Ember_SectionEntry);
-            Ember_EirHeader eh;
+            size_t eh_off = sizeof(EmFileHeader) + sizeof(EmSectionEntry);
+            EmEirHeader eh;
             memcpy(&eh, emr.data + eh_off, sizeof(eh));
             eh.output_va = cases[ci].out_va;
             eh.scope_channel_count = cases[ci].sc_cnt;
@@ -1615,7 +1615,7 @@ static void test_reject_structural_and_bounds_violations(void) {
 
     // 7. OOB MEMSET length, OOB ALLOCA size, non-pow2 ALLOCA align
     {
-        // Issue #130: any u32 start + len must stay strictly inside the 6 GiB top guard (len <= 2 GiB).
+        // Guard-band invariant: any u32 start + len must stay strictly inside the 6 GiB top guard (len <= 2 GiB).
         const struct {
             const char* name;
             int has_base;

@@ -161,7 +161,7 @@ static void rpe_decode_subframe(int16_t xmaxc, int16_t mc, const int16_t xmc[13]
 
 // ---- Long-term synthesis filter (ETSI GSM 06.10 §4.3.2) ------------------
 
-static void ltp_synthesis_subframe(EmberGsmState* st, int16_t nc, int16_t bc, const int16_t erp[40], int16_t* drp) {
+static void ltp_synthesis_subframe(EmGsmState* st, int16_t nc, int16_t bc, const int16_t erp[40], int16_t* drp) {
     static const int16_t k_qlb[4] = { 3277, 11469, 21299, 32767 };
     int16_t nr = (nc < 40 || nc > 120) ? st->nrp : nc;
     st->nrp = nr;
@@ -232,7 +232,7 @@ static void short_term_synth_segment(int16_t v[9], const int16_t rp[8], int coun
     }
 }
 
-static void short_term_synthesis(EmberGsmState* st, const int16_t larc[8], const int16_t wt[160], int16_t sr[160]) {
+static void short_term_synthesis(EmGsmState* st, const int16_t larc[8], const int16_t wt[160], int16_t sr[160]) {
     static const int k_seg_len[4] = { 13, 14, 13, 120 };
     int16_t* curr = st->lar_pp[st->j];
     int16_t* prev = st->lar_pp[st->j ^ 1];
@@ -253,7 +253,7 @@ static void short_term_synthesis(EmberGsmState* st, const int16_t larc[8], const
 
 // ---- Postprocessing (ETSI GSM 06.10 §4.3.4–4.3.5) ------------------------
 
-static void postprocess_frame(EmberGsmState* st, const int16_t sr[160], int16_t out[160]) {
+static void postprocess_frame(EmGsmState* st, const int16_t sr[160], int16_t out[160]) {
     int16_t msr = st->msr;
     for (int k = 0; k < 160; k++) {
         int16_t tmp = gsm_add(sr[k], gsm_mult_r(msr, 28180));
@@ -266,7 +266,7 @@ static void postprocess_frame(EmberGsmState* st, const int16_t sr[160], int16_t 
 
 // ---- Single 260-bit frame decode -----------------------------------------
 
-static void decode_frame(EmberGsmState* st, const GsmFrameParams* p, int16_t out[EMBER_GSM_FRAME_SAMPLES]) {
+static void decode_frame(EmGsmState* st, const GsmFrameParams* p, int16_t out[EMBER_GSM_FRAME_SAMPLES]) {
     for (int sf = 0; sf < 4; sf++) {
         int16_t erp[40];
         rpe_decode_subframe(p->xmaxc[sf], p->mc[sf], p->xmc[sf], erp);
@@ -281,7 +281,7 @@ static void decode_frame(EmberGsmState* st, const GsmFrameParams* p, int16_t out
 
 // ---- Public API ----------------------------------------------------------
 
-void ember_gsm_init(EmberGsmState* st) {
+void ember_gsm_init(EmGsmState* st) {
     if (!st) {
         return;
     }
@@ -289,7 +289,7 @@ void ember_gsm_init(EmberGsmState* st) {
     st->nrp = 40;
 }
 
-void ember_gsm_decode_block(EmberGsmState* st, const uint8_t src[EMBER_GSM_BLOCK_BYTES],
+void ember_gsm_decode_block(EmGsmState* st, const uint8_t src[EMBER_GSM_BLOCK_BYTES],
                             int16_t dst[EMBER_GSM_BLOCK_SAMPLES]) {
     GsmFrameParams p0;
     GsmFrameParams p1;
@@ -311,7 +311,7 @@ static void store_samples_le(uint8_t* dst, const int16_t* samples, uint32_t coun
     }
 }
 
-static int validate_guest_req(const EmberGsmGuestReq* req) {
+static int validate_guest_req(const EmGsmGuestReq* req) {
     if (!req || !req->mem) {
         return -1;
     }
@@ -329,8 +329,8 @@ static int validate_guest_req(const EmberGsmGuestReq* req) {
     return (sb % EMBER_GSM_BLOCK_BYTES) == 0u ? 0 : -1;
 }
 
-static uint32_t decode_guest_blocks(const EmberGsmGuestReq* req, uint32_t nblocks) {
-    EmberGsmState st;
+static uint32_t decode_guest_blocks(const EmGsmGuestReq* req, uint32_t nblocks) {
+    EmGsmState st;
     ember_gsm_init(&st);
 
     uint32_t written = 0;
@@ -348,7 +348,7 @@ static uint32_t decode_guest_blocks(const EmberGsmGuestReq* req, uint32_t nblock
     return written;
 }
 
-int ember_gsm_decode_guest(const EmberGsmGuestReq* req, int32_t* out_decoded) {
+int ember_gsm_decode_guest(const EmGsmGuestReq* req, int32_t* out_decoded) {
     if (!out_decoded || validate_guest_req(req) != 0) {
         return -1;
     }

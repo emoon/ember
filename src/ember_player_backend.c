@@ -3,7 +3,7 @@
 
 #include "ember_player_backend.h"
 #include "ember_platform.h"
-#include "ember_player_eir.h"
+#include <ember/ember.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -26,7 +26,7 @@ static int eir_backend_compile(EirBackendState* b, char* err, size_t err_cap, do
 
 static void eir_backend_try_compile(EirBackendState* b, int force_interp) {
     if (force_interp) {
-        ember_logf(EMBER_LOG_INFO, "eir_player: EMBER_EIR_ENGINE=interp — JIT skipped");
+        ember_logf(EMBER_LOG_INFO, "ember_player: EMBER_EIR_ENGINE=interp — JIT skipped");
         return;
     }
 #if !defined(EMBER_HAVE_EIR_JIT)
@@ -38,11 +38,11 @@ static void eir_backend_try_compile(EirBackendState* b, int force_interp) {
     char err[256] = { 0 };
     if (eir_backend_compile(b, err, sizeof(err), &compile_ms, &code_bytes) == 0) {
         b->use_jit = 1;
-        ember_logf(EMBER_LOG_INFO, "eir_player: %s EIR JIT ready (%u funcs, %.3f ms compile, %zu bytes code)",
+        ember_logf(EMBER_LOG_INFO, "ember_player: %s EIR JIT ready (%u funcs, %.3f ms compile, %zu bytes code)",
                    EMBER_EIR_JIT_ARCH, b->mod.func_count, compile_ms, code_bytes);
         return;
     }
-    ember_logf(EMBER_LOG_WARN, "eir_player: EIR JIT compile failed (%s), falling back to interpreter", err);
+    ember_logf(EMBER_LOG_WARN, "ember_player: EIR JIT compile failed (%s), falling back to interpreter", err);
 #endif
 }
 
@@ -51,14 +51,14 @@ int eir_backend_init(EirBackendState* b, const EirBackendInitArgs* args) {
 
     char err[256] = { 0 };
     if (eir_module_parse(args->eir_data, args->eir_size, &b->mod, err, sizeof(err)) != 0) {
-        ember_logf(EMBER_LOG_ERROR, "eir_player: bad EIR: %s", err);
+        ember_logf(EMBER_LOG_ERROR, "ember_player: bad EIR: %s", err);
         return -1;
     }
     b->has_mod = 1;
 
     err[0] = '\0';
     if (eir_mem_reserve(&b->flat_mem, args->mem_size, err, sizeof(err)) != 0) {
-        ember_logf(EMBER_LOG_ERROR, "eir_player: cannot reserve %llu bytes of flat memory (%s)",
+        ember_logf(EMBER_LOG_ERROR, "ember_player: cannot reserve %llu bytes of flat memory (%s)",
                    (unsigned long long)args->mem_size, err);
         eir_backend_cleanup(b);
         return -1;
@@ -70,7 +70,7 @@ int eir_backend_init(EirBackendState* b, const EirBackendInitArgs* args) {
     eir_backend_try_compile(b, args->force_interp);
 
     ember_logf(EMBER_LOG_INFO,
-               "eir_player: EIR module ready (%u funcs, entry=#%u, %u bytes payload, engine=%s%s, ring=%u/%u, hc=%d)",
+               "ember_player: EIR module ready (%u funcs, entry=#%u, %u bytes payload, engine=%s%s, ring=%u/%u, hc=%d)",
                b->mod.func_count, b->mod.entry_func, args->eir_size, b->use_jit ? EMBER_EIR_JIT_ARCH : "interp",
                b->use_jit ? "-jit" : "", args->master_ring, args->scope_ring, args->uses_host_commit);
     return 0;
@@ -89,7 +89,7 @@ int eir_backend_exec(EirBackendState* b, const EirBackendExecArgs* args) {
     // Always wire cancel_flag even when HOST_COMMIT is set: cooperative songs
     // still unwind via host_commit_cb, while a hostile .emr that sets
     // EMBER_EIR_FLAG_HOST_COMMIT without issuing HOST_COMMIT opcodes cannot
-    // disable cancellation and hang eir_player_destroy().
+    // disable cancellation and hang ember_player_destroy().
     ctx.cancel_flag = args->cancel_flag;
     ctx.runtime_ud = args->runtime_ud;
     ctx.host_commit_cb = args->uses_host_commit ? args->host_commit_cb : NULL;
@@ -107,9 +107,9 @@ int eir_backend_exec(EirBackendState* b, const EirBackendExecArgs* args) {
     }
 
     if (args->cancel_flag && ember_volatile_int_load_rlx(args->cancel_flag) != 0)
-        return EIR_PLAYER_RC_CANCELLED;
+        return EMBER_PLAYER_CANCELLED;
     if (rc != 0) {
-        ember_logf(EMBER_LOG_ERROR, "eir_player: EIR entry failed: %s", err);
+        ember_logf(EMBER_LOG_ERROR, "ember_player: EIR entry failed: %s", err);
         return -1;
     }
     return 0;

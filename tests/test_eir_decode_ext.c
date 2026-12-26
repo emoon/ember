@@ -16,7 +16,7 @@ static void check_container_reject(const char* name, const uint8_t* data, size_t
 
 static void test_container_header_and_section_errors(const Buf* emr_raw, const Buf* emr_zstd) {
     Buf bad = { 0 };
-    check_container_reject("short file header", emr_raw->data, sizeof(Ember_FileHeader) - 1u, "too small");
+    check_container_reject("short file header", emr_raw->data, sizeof(EmFileHeader) - 1u, "too small");
 
     buf_bytes(&bad, emr_zstd->data, emr_zstd->len);
     bad.data[0] ^= 0xFF;
@@ -24,33 +24,33 @@ static void test_container_header_and_section_errors(const Buf* emr_raw, const B
     buf_free(&bad);
 
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    Ember_FileHeader fh;
+    EmFileHeader fh;
     memcpy(&fh, bad.data, sizeof(fh));
     fh.section_count = 4u;
     memcpy(bad.data, &fh, sizeof(fh));
-    check_container_reject("truncated section table", bad.data, sizeof(Ember_FileHeader) + sizeof(Ember_SectionEntry),
+    check_container_reject("truncated section table", bad.data, sizeof(EmFileHeader) + sizeof(EmSectionEntry),
                            "section table");
     buf_free(&bad);
 
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    Ember_SectionEntry se;
-    memcpy(&se, bad.data + sizeof(Ember_FileHeader), sizeof(se));
+    EmSectionEntry se;
+    memcpy(&se, bad.data + sizeof(EmFileHeader), sizeof(se));
     se.type = EMBER_SECT_META;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("missing EIR section", bad.data, bad.len, "no EIR");
     buf_free(&bad);
 
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    memcpy(&se, bad.data + sizeof(Ember_FileHeader), sizeof(se));
+    memcpy(&se, bad.data + sizeof(EmFileHeader), sizeof(se));
     se.size += 16u;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("EIR past EOF", bad.data, bad.len, "past EOF");
     buf_free(&bad);
 
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    memcpy(&se, bad.data + sizeof(Ember_FileHeader), sizeof(se));
+    memcpy(&se, bad.data + sizeof(EmFileHeader), sizeof(se));
     se.compression = 99u;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("unknown compression", bad.data, bad.len, "compression");
     buf_free(&bad);
 }
@@ -63,21 +63,21 @@ static void test_container_zstd_and_eir_header_errors(const Buf* emr_raw, const 
     buf_free(&bad);
 
     buf_bytes(&bad, emr_zstd->data, emr_zstd->len);
-    Ember_SectionEntry se;
-    memcpy(&se, bad.data + sizeof(Ember_FileHeader), sizeof(se));
+    EmSectionEntry se;
+    memcpy(&se, bad.data + sizeof(EmFileHeader), sizeof(se));
     se.uncompressed_size = se.size * 1025u;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("zstd ratio bomb", bad.data, bad.len, "ratio");
     se.uncompressed_size = EIR_MAX_PAYLOAD_SIZE + 1u;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("zstd max payload bomb", bad.data, bad.len, "maximum payload");
     buf_free(&bad);
 
-    const size_t eh_off = sizeof(Ember_FileHeader) + sizeof(Ember_SectionEntry);
+    const size_t eh_off = sizeof(EmFileHeader) + sizeof(EmSectionEntry);
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    Ember_EirHeader eh;
+    EmEirHeader eh;
     memcpy(&eh, bad.data + eh_off, sizeof(eh));
-    eh.header_size = (uint32_t)(sizeof(Ember_EirHeader) - 4u);
+    eh.header_size = (uint32_t)(sizeof(EmEirHeader) - 4u);
     memcpy(bad.data + eh_off, &eh, sizeof(eh));
     check_container_reject("header_size < sizeof", bad.data, bad.len, "header_size");
     eh.header_size = (uint32_t)(emr_raw->len - eh_off + 4u);
@@ -86,10 +86,10 @@ static void test_container_zstd_and_eir_header_errors(const Buf* emr_raw, const 
     buf_free(&bad);
 
     buf_bytes(&bad, emr_raw->data, emr_raw->len);
-    memcpy(&se, bad.data + sizeof(Ember_FileHeader), sizeof(se));
-    se.size = (uint32_t)(sizeof(Ember_EirHeader) - 4u);
+    memcpy(&se, bad.data + sizeof(EmFileHeader), sizeof(se));
+    se.size = (uint32_t)(sizeof(EmEirHeader) - 4u);
     se.uncompressed_size = se.size;
-    memcpy(bad.data + sizeof(Ember_FileHeader), &se, sizeof(se));
+    memcpy(bad.data + sizeof(EmFileHeader), &se, sizeof(se));
     check_container_reject("section smaller than header", bad.data, bad.len, "too small");
     buf_free(&bad);
 }

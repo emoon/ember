@@ -42,7 +42,7 @@ static int compute_layout(const EirSectionHeader* h, size_t pay_size, EirLayout*
     return off == (uint64_t)pay_size ? 0 : -1;
 }
 
-static int check_ember_header_fields(const Ember_FileHeader* hdr, char* err, size_t errlen) {
+static int check_ember_header_fields(const EmFileHeader* hdr, char* err, size_t errlen) {
     if (hdr->magic != EMBER_MAGIC) {
         return eir_val_fail(err, errlen, "not an Ember file (bad magic)");
     }
@@ -55,15 +55,15 @@ static int check_ember_header_fields(const Ember_FileHeader* hdr, char* err, siz
     return 0;
 }
 
-static int parse_ember_file_header(const uint8_t* file, size_t n, Ember_FileHeader* hdr, char* err, size_t errlen) {
-    if (!file || n < sizeof(Ember_FileHeader)) {
+static int parse_ember_file_header(const uint8_t* file, size_t n, EmFileHeader* hdr, char* err, size_t errlen) {
+    if (!file || n < sizeof(EmFileHeader)) {
         return eir_val_fail(err, errlen, "file too small for Ember header");
     }
     memcpy(hdr, file, sizeof(*hdr));
     if (check_ember_header_fields(hdr, err, errlen) != 0) {
         return -1;
     }
-    if ((uint64_t)n < (uint64_t)sizeof(Ember_FileHeader) + (uint64_t)hdr->section_count * sizeof(Ember_SectionEntry)) {
+    if ((uint64_t)n < (uint64_t)sizeof(EmFileHeader) + (uint64_t)hdr->section_count * sizeof(EmSectionEntry)) {
         return eir_val_fail(err, errlen, "truncated section table");
     }
     return 0;
@@ -77,7 +77,7 @@ static uint8_t* alloc_section_buf(size_t size, char* err, size_t errlen) {
     return buf;
 }
 
-static uint8_t* decode_raw_eir_section(const uint8_t* src, const Ember_SectionEntry* e, size_t* out_size, char* err,
+static uint8_t* decode_raw_eir_section(const uint8_t* src, const EmSectionEntry* e, size_t* out_size, char* err,
                                        size_t errlen) {
     uint8_t* buf;
     if ((uint64_t)e->size > EIR_MAX_PAYLOAD_SIZE) {
@@ -95,7 +95,7 @@ static uint8_t* decode_raw_eir_section(const uint8_t* src, const Ember_SectionEn
     return buf;
 }
 
-static int check_zstd_limits(const Ember_SectionEntry* e, char* err, size_t errlen) {
+static int check_zstd_limits(const EmSectionEntry* e, char* err, size_t errlen) {
     if ((uint64_t)e->uncompressed_size > EIR_MAX_PAYLOAD_SIZE) {
         return eir_val_fail(err, errlen, "EIR section uncompressed size exceeds maximum payload size");
     }
@@ -105,7 +105,7 @@ static int check_zstd_limits(const Ember_SectionEntry* e, char* err, size_t errl
     return 0;
 }
 
-static uint8_t* decode_zstd_eir_section(const uint8_t* src, const Ember_SectionEntry* e, size_t* out_size, char* err,
+static uint8_t* decode_zstd_eir_section(const uint8_t* src, const EmSectionEntry* e, size_t* out_size, char* err,
                                         size_t errlen) {
     uint8_t* buf;
     size_t got;
@@ -126,13 +126,13 @@ static uint8_t* decode_zstd_eir_section(const uint8_t* src, const Ember_SectionE
     return buf;
 }
 
-static int master_ring_in_program_mem(const Ember_EirHeader* eh) {
+static int master_ring_in_program_mem(const EmEirHeader* eh) {
     uint64_t ring_bytes = (uint64_t)eh->master_ring_frames * 2u;
     return eh->output_va != 0 && ring_bytes <= EMBER_PROG_TOP
            && (uint64_t)eh->output_va <= (uint64_t)EMBER_PROG_TOP - ring_bytes;
 }
 
-static int validate_master_ring(const Ember_EirHeader* eh, char* err, size_t errlen) {
+static int validate_master_ring(const EmEirHeader* eh, char* err, size_t errlen) {
     if (eh->master_ring_frames == 0) {
         return 0;
     }
@@ -145,7 +145,7 @@ static int validate_master_ring(const Ember_EirHeader* eh, char* err, size_t err
     return 0;
 }
 
-static int is_valid_scope_ring_params(const Ember_EirHeader* eh) {
+static int is_valid_scope_ring_params(const EmEirHeader* eh) {
     if (!ember_is_valid_ring_frames(eh->scope_ring_frames)) {
         return 0;
     }
@@ -155,7 +155,7 @@ static int is_valid_scope_ring_params(const Ember_EirHeader* eh) {
     return eh->scope_channel_width == 1u || eh->scope_channel_width == 2u;
 }
 
-static int is_valid_scope_ring_window(const Ember_EirHeader* eh) {
+static int is_valid_scope_ring_window(const EmEirHeader* eh) {
     uint64_t need_stride = (uint64_t)eh->scope_ring_frames * eh->scope_channel_width * 2u;
     uint64_t total_bytes = (uint64_t)eh->scope_channel_count * eh->scope_channel_stride;
     if ((uint64_t)eh->scope_channel_stride < need_stride || eh->scope_base_va == 0) {
@@ -164,7 +164,7 @@ static int is_valid_scope_ring_window(const Ember_EirHeader* eh) {
     return total_bytes <= EMBER_PROG_TOP && (uint64_t)eh->scope_base_va <= (uint64_t)EMBER_PROG_TOP - total_bytes;
 }
 
-static int validate_scope_ring(const Ember_EirHeader* eh, char* err, size_t errlen) {
+static int validate_scope_ring(const EmEirHeader* eh, char* err, size_t errlen) {
     if (eh->scope_ring_frames == 0) {
         return 0;
     }
@@ -177,9 +177,9 @@ static int validate_scope_ring(const Ember_EirHeader* eh, char* err, size_t errl
     return 0;
 }
 
-static int validate_eir_header_buf(const uint8_t* buf, size_t size, Ember_EirHeader* eh, char* err, size_t errlen) {
+static int validate_eir_header_buf(const uint8_t* buf, size_t size, EmEirHeader* eh, char* err, size_t errlen) {
     if (size < sizeof(*eh)) {
-        return eir_val_fail(err, errlen, "EIR section too small for Ember_EirHeader");
+        return eir_val_fail(err, errlen, "EIR section too small for EmEirHeader");
     }
     memcpy(eh, buf, sizeof(*eh));
     if (eh->header_size < sizeof(*eh) || eh->header_size > size) {
@@ -192,7 +192,7 @@ static int validate_eir_header_buf(const uint8_t* buf, size_t size, Ember_EirHea
 }
 
 static uint8_t* unwrap_eir_section_buf(uint8_t* buf, size_t size, size_t* payload_size, char* err, size_t errlen) {
-    Ember_EirHeader eh = { 0 };
+    EmEirHeader eh = { 0 };
     if (validate_eir_header_buf(buf, size, &eh, err, errlen) != 0) {
         free(buf);
         return NULL;
@@ -207,8 +207,8 @@ static uint8_t* unwrap_eir_section_buf(uint8_t* buf, size_t size, size_t* payloa
     return buf;
 }
 
-static int find_eir_section_entry(const uint8_t* file, uint16_t section_count, Ember_SectionEntry* out) {
-    size_t table_off = sizeof(Ember_FileHeader);
+static int find_eir_section_entry(const uint8_t* file, uint16_t section_count, EmSectionEntry* out) {
+    size_t table_off = sizeof(EmFileHeader);
     uint16_t i;
     for (i = 0; i < section_count; i++) {
         memcpy(out, file + table_off + (size_t)i * sizeof(*out), sizeof(*out));
@@ -219,7 +219,7 @@ static int find_eir_section_entry(const uint8_t* file, uint16_t section_count, E
     return -1;
 }
 
-static uint8_t* extract_eir_section(const uint8_t* file, size_t n, const Ember_SectionEntry* e, size_t* payload_size,
+static uint8_t* extract_eir_section(const uint8_t* file, size_t n, const EmSectionEntry* e, size_t* payload_size,
                                     char* err, size_t errlen) {
     const uint8_t* src;
     uint8_t* buf;
@@ -243,8 +243,8 @@ static uint8_t* extract_eir_section(const uint8_t* file, size_t n, const Ember_S
 
 uint8_t* eir_extract_payload(const uint8_t* file, size_t n, size_t* payload_size, uint32_t* eir_on_disk, char* err,
                               size_t errlen) {
-    Ember_FileHeader hdr;
-    Ember_SectionEntry e;
+    EmFileHeader hdr;
+    EmSectionEntry e;
 
     if (eir_on_disk) {
         *eir_on_disk = 0;

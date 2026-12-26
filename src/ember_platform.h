@@ -3,7 +3,7 @@
 // ember_platform.h — Thin POSIX / Win32 abstraction for threads, mutexes,
 // condition variables, atomics, sleep, and internal logging.
 
-#include "ember_log.h"
+#include <ember/ember.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -15,7 +15,7 @@
 #define EMBER_PRINTF_FMT(fmt_idx, arg_idx)
 #endif
 
-void ember_logf(Ember_LogLevel level, const char* fmt, ...) EMBER_PRINTF_FMT(2, 3);
+void ember_logf(EmLogLevel level, const char* fmt, ...) EMBER_PRINTF_FMT(2, 3);
 
 #if defined(_WIN32)
 
@@ -29,7 +29,7 @@ void ember_logf(Ember_LogLevel level, const char* fmt, ...) EMBER_PRINTF_FMT(2, 
 typedef CRITICAL_SECTION EmberMutex;
 typedef CONDITION_VARIABLE EmberCond;
 typedef HANDLE EmberThread;
-typedef unsigned (__stdcall* EmberThreadFn)(void*);
+typedef unsigned(__stdcall* EmberThreadFn)(void*);
 #define EMBER_THREAD_RET unsigned __stdcall
 #define EMBER_THREAD_RETURN() return 0u
 

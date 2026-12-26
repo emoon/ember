@@ -10,7 +10,8 @@
 // interpreter, single-pass x86-64/AArch64 JITs, C++ serializer, validator, and
 // disassembler all include the exact same contract without drift.
 //
-// Companion prose spec: docs/design/eir-format-v2.md
+// Defines the on-disk/in-memory register IR opcodes, value types, and container
+// constants.
 
 #include <stdint.h>
 

@@ -9,8 +9,8 @@ Ember replays software synthesizers extracted from PC 4k/8k/64k intros bit-for-b
 - **Zero external dependencies** — pure C11 with a vendored minimal `zstd` decompressor (`external/zstd`). No LLVM, no Capstone, no Wasm runtime, no C++ runtime.
 - **Fast native JIT + portable C interpreter** — single-pass W^X JIT backends for x86-64 (System V) and AArch64 (AAPCS64, including Apple Silicon `MAP_JIT`), plus a bit-exact C reference interpreter used on Windows and other architectures.
 - **Hostile-input hardened** — `.emr` files are treated as untrusted input: container bounds, decompression-bomb caps, and a single authoritative C load-time validator gate every payload before execution over an OS guard-banded 4 GiB flat-memory reservation.
-- **Paced ring-buffered streaming & seeking** — background render thread with render-ahead pacing (`HOST_COMMIT`), forward/backward seeking (`eir_player_seek`), cooperative cancellation (`eir_player_cancel`), and external `gm.dls` sample bank injection.
-- **C and C++ friendly** — `extern "C"` guards on all public headers, optional log callback (`ember_set_log_callback`), and both file (`ember_load`) and memory (`ember_load_memory`) loaders.
+- **Paced ring-buffered streaming & seeking** — background render thread with render-ahead pacing (`HOST_COMMIT`), forward/backward seeking (`ember_player_seek`), cooperative cancellation (`ember_player_cancel`), and external `gm.dls` sample bank injection.
+- **Single public header, C and C++ friendly** — `#include <ember/ember.h>` with `extern "C"` guards, standard `<stdint.h>` types, optional log callback (`ember_set_log_callback`), and both file (`ember_load`) and memory (`ember_load_memory`) loaders.
 
 ## Supported Platforms
 
@@ -50,33 +50,60 @@ target_link_libraries(my_app PRIVATE ember::ember)
 
 ```c
 #include <ember/ember.h>
+#include <time.h> // nanosleep (use Sleep on Windows)
 
-Ember_Song song;
-Ember_LoadResult rc = ember_load_memory(&song, file_bytes, file_size);
-if (rc != EMBER_LOAD_OK) {
-    // EMBER_LOAD_UNRUNNABLE still populates title/author/META/tracker metadata;
-    // call ember_free(&song) on both EMBER_LOAD_OK and EMBER_LOAD_UNRUNNABLE.
-    if (rc == EMBER_LOAD_UNRUNNABLE) {
-        ember_free(&song);
-    }
+EmLoadResult loaded = ember_load_memory(file_bytes, file_size);
+if (loaded.status != EMBER_LOAD_OK) {
+    // EMBER_LOAD_UNRUNNABLE still populates metadata/tracker info;
+    // ember_free(NULL) is a safe no-op.
+    ember_free(loaded.song);
     return -1;
 }
 
-EirPlayerState* player = eir_player_create(&song);
-if (player && eir_player_start(player) == 0) {
-    float pcm[1024 * 2];
-    u32 pos = 0;
-    while (pos < song.meta.total_samples) {
-        u32 got = eir_player_read(player, pos, 1024, pcm);
-        if (got > 0) {
-            // send `got` interleaved f32 frames to audio output
-            pos += got;
+EmSongInfo info = ember_song_info(loaded.song);
+EmPlayer* player = ember_player_create(loaded.song);
+if (!player || info.num_channels == 0 || info.num_channels > 8) {
+    ember_player_destroy(player);
+    ember_free(loaded.song);
+    return -1;
+}
+
+EmPlaybackCaps caps = ember_player_caps(player);
+if (ember_player_start(player) == 0) {
+    // Legacy non-HOST_COMMIT songs require waiting for completion before reading.
+    if (!caps.uses_host_commit) {
+        ember_player_join(player);
+    }
+
+    float pcm[1024 * 8]; // up to 8 channels; each read writes got * info.num_channels floats
+    uint32_t pos = 0;
+    while (pos < info.total_samples) {
+        uint32_t want = info.total_samples - pos;
+        if (want > 1024) {
+            want = 1024;
         }
+        uint32_t got = ember_player_read(player, pos, want, pcm);
+        if (got == 0) {
+            if (ember_player_is_done(player)) {
+                // Retry once in case the worker committed its final chunk and exited
+                // between ember_player_read() and ember_player_is_done().
+                got = ember_player_read(player, pos, want, pcm);
+                if (got == 0) {
+                    break; // incomplete render / error or evicted frames
+                }
+            } else {
+                struct timespec pause = { 0, 1000000 }; // 1 ms
+                nanosleep(&pause, NULL);
+                continue;
+            }
+        }
+        // send `got` interleaved float32 frames (info.num_channels each) to audio output
+        pos += got;
     }
 }
 
-eir_player_destroy(player);
-ember_free(&song);
+ember_player_destroy(player);
+ember_free(loaded.song);
 ```
 
 ## License

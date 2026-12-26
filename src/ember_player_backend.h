@@ -52,7 +52,7 @@ typedef struct {
 int eir_backend_init(EirBackendState* b, const EirBackendInitArgs* args);
 
 // Execute the loaded module's entry function.
-// Returns 0 on completion, EIR_PLAYER_RC_CANCELLED on cooperative/cancel
+// Returns 0 on completion, EMBER_PLAYER_CANCELLED on cooperative/cancel
 // unwind, or -1 on runtime error.
 int eir_backend_exec(EirBackendState* b, const EirBackendExecArgs* args);
 

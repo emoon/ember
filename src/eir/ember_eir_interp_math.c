@@ -62,7 +62,7 @@ static uint64_t ashr_u64(int64_t sa, unsigned s) {
     return shifted;
 }
 
-// x86 cvttsd2si / cvttss2si saturation semantics (matches legacy interp #73).
+// x86 cvttsd2si / cvttss2si saturation semantics.
 
 static uint64_t fptosi_x86(double x, unsigned wbits) {
     if (wbits > 32u) {

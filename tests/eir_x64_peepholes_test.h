@@ -1,7 +1,7 @@
 #pragma once
 
 // eir_x64_peepholes_test.h — focused parity & machine-code-witness tests for
-// the five x86-64 EIR JIT peepholes (issue #172), exercised across BOTH AVX
+// the five x86-64 EIR JIT peepholes, exercised across BOTH AVX
 // and forced non-AVX (SSE) lowering paths:
 //   1. FCMP -> FP select/blend fusion (single + composite i1 AND/OR, AVX + SSE)
 //   2. ICMP -> int select cmovcc fusion (live EFLAGS, flag-clobber & multi-use)

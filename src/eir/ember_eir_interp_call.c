@@ -279,7 +279,7 @@ static int exec_runtime_gsm_decode(EirStepCtx* s, const CallDecoded* dec, int32_
         }
         return 0;
     }
-    EmberGsmGuestReq req = { s->ctx->mem, s->ctx->mem_size, dst_va, src_va, src_bytes, dst_samples };
+    EmGsmGuestReq req = { s->ctx->mem, s->ctx->mem_size, dst_va, src_va, src_bytes, dst_samples };
     if (ember_gsm_decode_guest(&req, out_ret) != 0) {
         return eir_ifail(s->err, s->errlen, "gsm_decode invalid or truncated MS-GSM 6.10 input");
     }

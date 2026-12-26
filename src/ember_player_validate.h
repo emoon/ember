@@ -5,7 +5,7 @@
 // Verifies EIR header geometry, ring-buffer capacities, output/scope/PDAT/gm.dls
 // windows against EMBER_PROG_TOP before allocating player resources.
 
-#include "ember_reader.h"
+#include "ember_song_internal.h"
 #include <stdbool.h>
 
-bool eir_player_validate_song(const Ember_Song* song);
+bool ember_player_validate_song(const EmSong* song);

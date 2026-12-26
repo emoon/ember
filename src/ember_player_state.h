@@ -7,7 +7,8 @@
 #include "ember_gmdls.h"
 #include "ember_platform.h"
 #include "ember_player_backend.h"
-#include "ember_player_eir.h"
+#include "ember_song_internal.h"
+#include <ember/ember.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,8 +20,8 @@
 // Initial in-flight chunk estimate covering up to 2048-frame chunked wrappers.
 #define EIR_PLAYER_DEFAULT_COMMIT_MARGIN 2048u
 
-struct EirPlayerState {
-    Ember_Song* song;
+struct EmPlayer {
+    const EmSong* song;
     EirBackendState backend;
 
     uint8_t* mem;
@@ -56,7 +57,7 @@ struct EirPlayerState {
     int uses_host_commit;
 
     // External gm.dls sample bank status & cached programmatic injection.
-    Ember_GmdlsStatus gmdls_status;
+    EmGmdlsStatus gmdls_status;
     uint8_t* gmdls_injected;
     uint32_t gmdls_injected_size;
 };
@@ -73,19 +74,19 @@ static inline bool prog_range_valid(uint64_t base, uint64_t size) {
     return size <= EIR_PLAYER_PROG_TOP && base <= EIR_PLAYER_PROG_TOP - size;
 }
 
-static inline bool player_is_cancelled(const EirPlayerState* state) {
+static inline bool player_is_cancelled(const EmPlayer* state) {
     return ember_volatile_int_load_acq(&state->cancel_requested) != 0;
 }
 
-static inline bool player_is_cancelled_locked(const EirPlayerState* state) {
+static inline bool player_is_cancelled_locked(const EmPlayer* state) {
     return state->user_cancelled || player_is_cancelled(state);
 }
 
-static inline bool player_has_song(const EirPlayerState* state) {
+static inline bool player_has_song(const EmPlayer* state) {
     return state != NULL && state->song != NULL;
 }
 
-static inline uint32_t player_min_ring_frames(const EirPlayerState* state) {
+static inline uint32_t player_min_ring_frames(const EmPlayer* state) {
     uint32_t r = state->master_ring_frames;
     uint32_t s = state->scope_ring_frames;
     if (s == 0)
@@ -94,11 +95,11 @@ static inline uint32_t player_min_ring_frames(const EirPlayerState* state) {
 }
 
 // Ring readback helper (ember_player_ring.c).
-uint32_t eir_player_ring_win_lo_locked(const EirPlayerState* state, uint32_t available, uint32_t ring);
+uint32_t ember_player_ring_win_lo_locked(const EmPlayer* state, uint32_t available, uint32_t ring);
 
 // Lifecycle & memory helpers (ember_player_eir.c).
-int eir_player_reset_and_seed_memory(EirPlayerState* state, int zero_pages);
-i32 eir_player_spawn_worker_locked(EirPlayerState* state, uint32_t initial_read_frame, uint32_t seek_target);
-void eir_player_join_worker_locked(EirPlayerState* state);
+int ember_player_reset_and_seed_memory(EmPlayer* state, int zero_pages);
+int32_t ember_player_spawn_worker_locked(EmPlayer* state, uint32_t initial_read_frame, uint32_t seek_target);
+void ember_player_join_worker_locked(EmPlayer* state);
 
 #endif // EMBER_PLAYER_STATE_H

@@ -117,7 +117,7 @@ function(ember_player_add_lib name)
             target_include_directories(${_tgt} PRIVATE ${LIB_PRIVATE_INCLUDES})
         endif()
         if(LIB_COMPILE_DEFS)
-            target_compile_definitions(${_tgt} PUBLIC ${LIB_COMPILE_DEFS})
+            target_compile_definitions(${_tgt} PRIVATE ${LIB_COMPILE_DEFS})
         endif()
         if(LIB_COMPILE_OPTS)
             target_compile_options(${_tgt} PRIVATE ${LIB_COMPILE_OPTS})
@@ -131,7 +131,6 @@ endfunction()
 
 set(_ember_pub_inc
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/ember>
     $<INSTALL_INTERFACE:include>
 )
 set(_ember_src_inc ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -159,6 +158,7 @@ ember_player_add_lib(ember_log
 ember_player_add_lib(ember_gsm
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc}
+    PRIVATE_INCLUDES ${_ember_src_inc}
     SOURCES src/ember_gsm.c
 )
 
@@ -166,14 +166,15 @@ ember_player_add_lib(ember_reader
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc}
     PRIVATE_INCLUDES ${_ember_src_inc}
-    PUBLIC_LIBS ember_log ember_zstd_decompress
+    PRIVATE_LIBS ember_log ember_zstd_decompress
     SOURCES src/ember_reader.c
 )
 
 ember_player_add_lib(ember_eir_validate
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
-    PUBLIC_LIBS ember_zstd_decompress
+    PRIVATE_INCLUDES ${_ember_src_inc}
+    PRIVATE_LIBS ember_zstd_decompress
     SOURCES
         src/eir/ember_eir_validate.c
         src/eir/ember_eir_validate_cfg.c
@@ -192,6 +193,7 @@ ember_player_add_lib(ember_eir_mem
 ember_player_add_lib(ember_eir_interp
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+    PRIVATE_INCLUDES ${_ember_src_inc}
     PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
     COMPILE_OPTS ${_ember_math_opts}
     SOURCES
@@ -210,6 +212,7 @@ if(EMBER_ENABLE_JIT OR EMBER_BUILD_A64_HELPERS)
     endif()
     ember_player_add_lib(ember_eir_jit_rt
         PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+        PRIVATE_INCLUDES ${_ember_src_inc}
         PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
         SOURCES
             src/eir/ember_eir_jit_rt.c
@@ -281,7 +284,7 @@ ember_player_add_lib(ember_player_support
 ember_player_add_lib(ember_player_eir
     PUBLIC_INCLUDES ${_ember_pub_inc}
     PRIVATE_INCLUDES ${_ember_src_inc} ${_ember_eir_inc}
-    PUBLIC_LIBS ember_player_support ${_ember_player_backend_libs} ${_ember_sys_libs}
+    PRIVATE_LIBS ember_player_support ${_ember_player_backend_libs} ${_ember_sys_libs}
     COMPILE_DEFS ${_ember_jit_defs}
     SOURCES
         src/ember_player_eir.c
@@ -308,7 +311,7 @@ if(EMBER_BUILD_TESTS)
         endif()
         add_executable(${name} ${T_SOURCES})
         target_compile_features(${name} PRIVATE c_std_11)
-        target_include_directories(${name} PRIVATE ${_ember_pub_inc} ${_ember_eir_inc} tests)
+        target_include_directories(${name} PRIVATE ${_ember_pub_inc} ${_ember_src_inc} ${_ember_eir_inc} tests)
         if(EMBER_ASAN)
             set(_mapped "")
             foreach(_l IN LISTS T_LIBS)

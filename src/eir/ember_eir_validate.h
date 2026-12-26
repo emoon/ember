@@ -139,7 +139,7 @@ const EirDisasmSink* eir_disasm_stdout(void);
 EirDisasmSink eir_disasm_file_sink(FILE* fp);
 
 // Extract and decompress the EMBER_SECT_EIR section from an .emr file image,
-// stripping Ember_EirHeader. Returns a malloc'd payload buffer or NULL on error.
+// stripping EmEirHeader. Returns a malloc'd payload buffer or NULL on error.
 uint8_t* eir_extract_payload(const uint8_t* file, size_t n, size_t* payload_size, uint32_t* eir_on_disk, char* err,
                               size_t errlen);
 
