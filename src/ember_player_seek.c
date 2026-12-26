@@ -30,7 +30,9 @@ static void wait_linear_target(EmPlayer* state, uint32_t target_frame) {
 static int32_t seek_linear_ensure_started(EmPlayer* state) {
     ember_mutex_lock(&state->mu);
     int32_t rc = 0;
-    if (state->user_cancelled) {
+    if (state->caller_running) {
+        rc = -1;
+    } else if (state->user_cancelled) {
         rc = EMBER_PLAYER_CANCELLED;
     } else if (!state->worker_started && !ember_atomic_bool_load_acq(&state->render_done)) {
         rc = ember_player_spawn_worker_locked(state, 0, 0);
@@ -137,6 +139,8 @@ static int32_t seek_reset_and_fast_forward_locked(EmPlayer* state, uint32_t targ
 }
 
 static int32_t seek_dispatch_locked(EmPlayer* state, uint32_t target_frame, uint32_t min_ring) {
+    if (state->caller_running)
+        return -1;
     if (state->user_cancelled)
         return EMBER_PLAYER_CANCELLED;
     int32_t rc = 0;

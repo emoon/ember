@@ -143,6 +143,9 @@ typedef struct {
 typedef struct {
     EmberArena arena;
     const EirModule* m;
+    const EirCostTable* cost_table;
+    uint64_t* cost_counter;
+    uint32_t cur_fi;
     A64Asm a;
     A64FlagTrack flags;
 
@@ -226,6 +229,7 @@ typedef struct {
     EirJitCur ci;
     int emit;
     uint32_t blk;
+    uint32_t cost_seg;
     int is_term;
     EirOp op;
     EirFmt fmt;
@@ -450,6 +454,7 @@ void a64_jit_emit_fma_vec(A64Ctx* c, EirType rty, unsigned dst, const A64VecSrc*
 void a64_jit_emit_copysign_scalar(A64Ctx* c, EirType rty, unsigned dst, const A64ScalarSrc* src);
 void a64_jit_emit_copysign_vec(A64Ctx* c, EirType rty, unsigned dst, const A64VecSrc* src);
 int a64_jit_lower_ret(A64Ctx* c, A64LowerCur* lc);
+void a64_jit_emit_profile_segment_cost(A64Ctx* c, uint32_t blk, uint32_t seg);
 int a64_jit_lower_call_dispatch(A64Ctx* c, A64LowerCur* lc);
 int a64_jit_lower_call_math(A64Ctx* c, A64LowerCur* lc);
 void a64_jit_emit_exp2_stub(A64Ctx* c);

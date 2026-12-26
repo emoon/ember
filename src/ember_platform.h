@@ -100,6 +100,10 @@ static inline void ember_atomic_int_store_rel(EmberAtomicInt* p, int v) {
     InterlockedExchange(p, (long)v);
 }
 
+static inline int ember_atomic_int_fetch_add(EmberAtomicInt* p, int delta) {
+    return (int)InterlockedExchangeAdd(p, (long)delta);
+}
+
 static inline uint32_t ember_atomic_u32_load_acq(const EmberAtomicU32* p) {
     return (uint32_t)InterlockedCompareExchange((volatile long*)p, 0, 0);
 }
@@ -306,6 +310,10 @@ static inline int ember_atomic_int_load_acq(const EmberAtomicInt* p) {
 
 static inline void ember_atomic_int_store_rel(EmberAtomicInt* p, int v) {
     atomic_store_explicit(p, v, memory_order_release);
+}
+
+static inline int ember_atomic_int_fetch_add(EmberAtomicInt* p, int delta) {
+    return atomic_fetch_add_explicit(p, delta, memory_order_acq_rel);
 }
 
 static inline uint32_t ember_atomic_u32_load_acq(const EmberAtomicU32* p) {

@@ -424,16 +424,23 @@ static int lower_typed_call(X64Ctx* c, X64LowerCur* lc, const CallDesc* desc) {
         scan_call_frame_needs(c, desc, &dc);
         return desc->is_tail ? 1 : 0;
     }
+    int rc;
     if (desc->is_runtime) {
-        return emit_runtime_call(c, desc, &dc);
+        rc = emit_runtime_call(c, desc, &dc);
+    } else {
+        if (emit_call_args_and_branch(c, desc, &dc) < 0) {
+            return -1;
+        }
+        if (desc->is_tail) {
+            return 1;
+        }
+        rc = emit_non_tail_call_returns(c, desc, &dc);
     }
-    if (emit_call_args_and_branch(c, desc, &dc) < 0) {
-        return -1;
+    if (rc == 0 && eir_cost_is_call_boundary(desc->is_tail, desc->is_runtime, desc->target_id)) {
+        lc->cost_seg++;
+        x64_jit_emit_profile_segment_cost(c, lc->blk, lc->cost_seg);
     }
-    if (desc->is_tail) {
-        return 1;
-    }
-    return emit_non_tail_call_returns(c, desc, &dc);
+    return rc;
 }
 
 static void emit_ret_epilogue_jump(X64Ctx* c, uint32_t blk) {

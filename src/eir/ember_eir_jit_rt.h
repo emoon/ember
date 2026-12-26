@@ -11,8 +11,8 @@
 #include "ember_arena.h"
 #include "ember_eir.h"
 #include "ember_eir_jit.h"
-#include "ember_eir_stream.h"
 #include "ember_eir_math.h"
+#include "ember_eir_stream.h"
 
 #include <setjmp.h>
 #include <stdint.h>
@@ -59,6 +59,7 @@ typedef struct {
     int in_parallel_worker;
     uint32_t parallel_worker_count;
     struct EirParallelPool* parallel_pool;
+    uint64_t* parallel_cost_counter;
 } EirJitTlsRt;
 
 typedef struct {
@@ -532,6 +533,11 @@ int eir_jit_compute_licm(const EirModule* m, uint32_t fi, const EirJitLicmAbi* a
                           EirJitFuncLicm* out);
 int eir_jit_compute_licm_arena(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
                                 EirJitFuncLicm* out, EmberArena* scratch);
+
+// Finalize a compiled JIT module: bind the profile exclusivity guard when
+// `cost_table && cost_counter`, record `compile_ms`, and free `out` on OOM.
+int eir_jit_finalize_profiled_module(EirJitModule* out, const EirCostTable* cost_table, uint64_t* cost_counter,
+                                     double start_ms, char* err, size_t errlen);
 
 #ifdef __cplusplus
 }

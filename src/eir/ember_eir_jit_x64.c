@@ -547,8 +547,25 @@ static void restore_blk_state(X64Ctx* c, const X64BlkSnap* s) {
     c->math_stubs_used = s->math_stubs_used;
 }
 
+void x64_jit_emit_profile_segment_cost(X64Ctx* c, uint32_t blk, uint32_t seg) {
+    if (!c->cost_counter || !c->cost_table) {
+        return;
+    }
+    uint32_t w = eir_cost_segment_weight(c->cost_table, c->cur_fi, blk, seg);
+    if (w == 0u) {
+        return;
+    }
+    x64_mov_ri(&c->a, 1, X64_S0G, (uint64_t)(uintptr_t)c->cost_counter);
+    x64_gpr_base(&c->a, 1, 0x8B, X64_S1G, X64_S0G, 0);
+    x64_alu_ri(&c->a, 1, 0, X64_S1G, w);
+    x64_gpr_base(&c->a, 1, 0x89, X64_S1G, X64_S0G, 0);
+    c->lastcmp.valid = 0;
+    c->lastcmp_prev.valid = 0;
+}
+
 static int emit_single_block_pass(X64Ctx* c, uint32_t b, uint32_t ops_end, uint32_t regs_end, uint32_t imms_end) {
     c->blk_code[b] = c->a.len;
+    x64_jit_emit_profile_segment_cost(c, b, 0u);
     c->lastcmp.valid = 0;
     c->lastcmp_prev.valid = 0;
     c->lastzext.valid = 0;
@@ -684,6 +701,7 @@ static int prepare_func_frame(X64Ctx* c, uint32_t fi) {
 }
 
 static int compile_function(X64Ctx* c, uint32_t fi) {
+    c->cur_fi = fi;
     x64_load_func(c->m, fi, &c->cur_fe);
     if (c->cur_fe.sig_idx >= c->m->sig_count) {
         return x64_jit_fail(c, "function sig_idx out of range");
@@ -1073,7 +1091,8 @@ static void ensure_err_message(const X64Ctx* c, int rc, char* err, size_t errlen
     }
 }
 
-int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
+int eir_jit_compile_module_profiled(const EirModule* m, const EirCostTable* cost_table, uint64_t* cost_counter,
+                                    EirJitModule* out, char* err, size_t errlen) {
     if (!m || !out) {
         return set_err_msg(err, errlen, "NULL module or output pointer");
     }
@@ -1085,6 +1104,8 @@ int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, siz
     X64Ctx c = { 0 };
     ember_arena_init(&c.arena, 0);
     c.m = m;
+    c.cost_table = cost_table;
+    c.cost_counter = cost_counter;
     c.err = err;
     c.errlen = errlen;
 
@@ -1092,13 +1113,16 @@ int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, siz
     int rc = -1;
     size_t* icall_tbl_off = NULL;
     if (alloc_module_tables(&c, &icall_tbl_off) == 0 && compile_module_body(&c, icall_tbl_off, out) == 0) {
-        out->compile_ms = eir_jit_now_ms() - t0;
-        rc = 0;
+        rc = eir_jit_finalize_profiled_module(out, cost_table, cost_counter, t0, err, errlen);
     }
 
     ctx_free(&c);
     ensure_err_message(&c, rc, err, errlen);
     return rc;
+}
+
+int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
+    return eir_jit_compile_module_profiled(m, NULL, NULL, out, err, errlen);
 }
 
 void eir_jit_module_free(EirJitModule* mod) {
@@ -1109,5 +1133,6 @@ void eir_jit_module_free(EirJitModule* mod) {
         munmap(mod->code, mod->code_cap);
     }
     free((void*)mod->parallel_targets);
+    free(mod->profile_active);
     memset(mod, 0, sizeof(*mod));
 }

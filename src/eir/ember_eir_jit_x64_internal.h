@@ -117,6 +117,9 @@ typedef struct {
 typedef struct {
     EmberArena arena;
     const EirModule* m;
+    const EirCostTable* cost_table;
+    uint64_t* cost_counter;
+    uint32_t cur_fi;
     X64Asm a;
 
     // Per-function metadata & tight frame layout.
@@ -204,6 +207,7 @@ typedef struct {
     EirJitCur ci;
     int emit;
     uint32_t blk;
+    uint32_t cost_seg;
     int is_term;
     EirOp op;
     EirFmt fmt;
@@ -446,4 +450,5 @@ int x64_jit_lower_ret(X64Ctx* c, X64LowerCur* lc);
 int x64_jit_lower_call_math(X64Ctx* c, X64LowerCur* lc);
 void x64_jit_emit_exp2_stub(X64Ctx* c);
 void x64_jit_emit_sincos_stub(X64Ctx* c);
+void x64_jit_emit_profile_segment_cost(X64Ctx* c, uint32_t blk, uint32_t seg);
 int x64_jit_lower_call_dispatch(X64Ctx* c, X64LowerCur* lc);

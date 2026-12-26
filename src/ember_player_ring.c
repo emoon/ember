@@ -48,11 +48,7 @@ static void player_scope_window(uint32_t sample, uint32_t window, uint32_t* out_
 uint32_t ember_player_frames_available(const EmPlayer* state) {
     if (!state || !state->mem)
         return 0;
-    if (state->uses_host_commit)
-        return ember_atomic_u32_load_acq(&state->committed_atomic);
-    if (ember_atomic_bool_load_acq(&state->render_done))
-        return state->song->meta.total_samples;
-    return 0;
+    return ember_atomic_u32_load_acq(&state->committed_atomic);
 }
 
 static bool ring_read_args_valid(const EmPlayer* state, const PlayerRingRegion* r, uint32_t num_frames,
@@ -189,22 +185,21 @@ static uint32_t player_read_ring_region(EmPlayer* state, const PlayerRingRegion*
     if (!ring_read_args_valid(state, r, num_frames, out))
         return 0;
 
-    int lock_for_ring = (state->uses_host_commit || r->ring > 0);
-    if (lock_for_ring)
-        ember_mutex_lock(&state->mu);
+    int is_ring = (state->uses_host_commit || r->ring > 0);
+    // Always hold state->mu across availability check and guest-memory copy so
+    // linear readers cannot race a repeat start()/run() or seek reset.
+    ember_mutex_lock(&state->mu);
 
     RingReadReq req = {
-        .available = ring_available_frames(state, lock_for_ring),
+        .available = ring_available_frames(state, is_ring),
         .offset = frame_offset,
         .num_frames = num_frames,
         .out = out,
     };
     uint32_t done = ring_read_raw_locked(state, r, &req);
-    if (lock_for_ring) {
-        if (r->advance_cursor && done > 0)
-            ring_advance_cursor_locked(state, req.offset + done);
-        ember_mutex_unlock(&state->mu);
-    }
+    if (is_ring && r->advance_cursor && done > 0)
+        ring_advance_cursor_locked(state, req.offset + done);
+    ember_mutex_unlock(&state->mu);
     finalize_ring_samples(out, done, r);
     return done;
 }
@@ -241,7 +236,7 @@ EmPlaybackCaps ember_player_caps(const EmPlayer* state) {
     caps.channel_count = state->song->eir_scope_channel_count;
     caps.channel_width = state->song->eir_scope_channel_width;
     caps.needs_gmdls = (state->song->eir_gmdls_va != 0 && state->song->eir_gmdls_size != 0);
-    caps.gmdls_loaded = (state->gmdls_status == EmGmdlsStatus_Loaded);
+    caps.gmdls_loaded = ((EmGmdlsStatus)ember_atomic_u32_load_acq(&state->gmdls_status) == EmGmdlsStatus_Loaded);
     caps.gmdls_size = caps.needs_gmdls ? state->song->eir_gmdls_size : 0u;
     caps.sample_rate = meta->sample_rate;
     caps.total_samples = meta->total_samples;

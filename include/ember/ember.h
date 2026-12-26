@@ -70,6 +70,16 @@ typedef struct {
     bool has_tracker;
 } EmSongInfo;
 
+// Advisory deterministic EIR work-cost hints stored in `.emr` (0 = unprofiled).
+// Units: kilo-work-units per second of audio (compare against ember_bench()).
+// Note: linear (non-HOST_COMMIT) songs have no per-second commit timeline, so
+// `cost_peak_kwork_per_sec` equals `cost_avg_kwork_per_sec` for them.
+typedef struct {
+    uint32_t cost_avg_kwork_per_sec;  // whole-song average work rate
+    uint32_t cost_peak_kwork_per_sec; // peak ~1 s sliding-window work rate (== avg for linear songs)
+    uint32_t cost_par_pct;            // [0..100] fraction of work inside HOST_PARALLEL_FOR
+} EmSongCost;
+
 // Load a `.emr` file from disk (`path` is UTF-8; converted to UTF-16 on
 // Windows). Always safe to pass res.song to ember_free().
 EmLoadResult ember_load(const char* path);
@@ -84,6 +94,10 @@ void ember_free(EmSong* song);
 // Query read-only metadata for a loaded song. Returned string pointers stay
 // valid until ember_free(song). Returns zeroed fields (with "" strings) if NULL.
 EmSongInfo ember_song_info(const EmSong* song);
+
+// Query advisory embedded EIR cost hints for a loaded song. Returns a zeroed
+// struct if `song` is NULL or the `.emr` file carries no cost hints.
+EmSongCost ember_song_cost(const EmSong* song);
 
 // ---- Playback ----
 
@@ -116,11 +130,18 @@ typedef struct {
 // interpreter instead of the native JIT.
 EmPlayer* ember_player_create(const EmSong* song);
 
-// Free player state (cancels and joins the background render worker if running).
-// No-op when `player` is NULL.
+// Free player state (cancels and waits for any active background worker or
+// already-entered concurrent ember_player_run() thread to exit before freeing
+// resources). Callers MUST quiesce all other API calls on `player` (including
+// ember_player_join(), ember_player_read(), ember_player_seek(), and any thread
+// that has not yet entered ember_player_run()) before calling
+// ember_player_destroy(). No-op when `player` is NULL.
 void ember_player_destroy(EmPlayer* player);
 
-// Start rendering on a background thread.
+// Start rendering on a background thread. Calling again after
+// ember_player_join() resets guest memory and replays from frame 0; calling
+// while a worker or ember_player_run() is still active (or before joining a
+// finished background worker) returns -1.
 // Returns 0 on success, EMBER_PLAYER_CANCELLED if already cancelled, or -1 on error.
 //
 // Concurrent ember_player_read() and scope queries are always synchronized:
@@ -128,6 +149,26 @@ void ember_player_destroy(EmPlayer* player);
 // with ring backpressure; whole-song renders (caps.is_progressive == false)
 // expose all frames once rendering completes.
 int32_t ember_player_start(EmPlayer* player);
+
+// Run rendering synchronously on the caller's current thread instead of
+// spawning a background thread (alternative to ember_player_start() +
+// ember_player_join() for hosts that manage and pin their own decoder thread;
+// give the host decoder thread at least 1-2 MiB of stack space for JIT frames).
+// Note: on progressive songs (caps.is_progressive == true), ember_player_run()
+// blocks once render-ahead reaches ember_player_lead_frames(); another thread
+// must drain frames via ember_player_read() or call ember_player_cancel() to
+// avoid hanging. Concurrent ember_player_read(), scope queries, and
+// ember_player_cancel() from other threads work identically; concurrent
+// ember_player_join() / ember_player_destroy() wait for exit once this
+// invocation has entered (on a fresh player, observing
+// ember_player_frames_available() > 0 proves entry; when reusing a player after
+// a completed run, the prior count stays positive until the new run acquires
+// the player lock, so callers must join the host thread or use a per-run host
+// handshake before destroying). ember_player_seek() and
+// ember_player_set_gmdls_data() are unsupported while ember_player_run() is
+// active and return -1.
+// Returns 0 on success, EMBER_PLAYER_CANCELLED if cancelled, or -1 on error.
+int32_t ember_player_run(EmPlayer* player);
 
 // Read up to `num_frames` audio frames starting at `frame_offset` into `out`
 // as interleaved stereo float32 (L, R; `out` must hold `num_frames * 2`
@@ -141,6 +182,7 @@ uint32_t ember_player_read(EmPlayer* player, uint32_t frame_offset, uint32_t num
 //   - Ahead of the committed frontier while running: renders unpaced to target.
 //   - Behind the ring window or stopped: cancels/joins the worker, resets guest
 //     memory (re-seeding song data and gm.dls), and renders unpaced to target.
+// Unsupported while ember_player_run() is active (returns -1).
 // Returns 0 on success, EMBER_PLAYER_CANCELLED if cancelled, or -1 on error.
 int32_t ember_player_seek(EmPlayer* player, uint32_t target_frame);
 
@@ -148,7 +190,9 @@ int32_t ember_player_seek(EmPlayer* player, uint32_t target_frame);
 // ember_player_join() / ember_player_destroy() returns promptly. Thread-safe.
 void ember_player_cancel(EmPlayer* player);
 
-// Block until the background render worker has finished. No-op if not started.
+// Block until the active render worker (background ember_player_start() or
+// synchronous ember_player_run() on another thread) has finished. No-op if not
+// running.
 // Note: on progressive songs (caps.is_progressive == true), the worker pauses
 // once render-ahead reaches ember_player_lead_frames(); drain via
 // ember_player_read() or call ember_player_cancel() before joining to avoid
@@ -299,11 +343,94 @@ static inline uint32_t ember_tracker_track_flags(const EmTracker* trk, uint32_t 
 // concurrent players (not thread-safe with concurrent ember_player_create()).
 void ember_set_gmdls_path(const char* path);
 
-// Inject raw `gm.dls` bytes into a player before ember_player_start().
+// Inject raw `gm.dls` bytes into a player before ember_player_start() or
+// ember_player_run().
 // When caps.needs_gmdls is true, `size` must equal caps.gmdls_size (canonical
 // Windows gm.dls is 3,440,660 bytes); passing NULL or a mismatched size clears
 // any previously auto-loaded bank and returns -1. Returns 0 on success.
 int32_t ember_player_set_gmdls_data(EmPlayer* player, const uint8_t* data, uint32_t size);
+
+// ---- Worker thread placement & host hooks ----
+
+typedef enum {
+    EMBER_THREAD_RENDER = 0,          // primary background decode worker
+    EMBER_THREAD_PARALLEL_HELPER = 1, // HOST_PARALLEL_FOR helper worker
+    EMBER_THREAD_BENCH = 2,           // ember_bench() calibration worker
+} EmThreadRole;
+
+typedef enum {
+    EMBER_THREAD_POLICY_PREFER_BIG = 0, // default: keep workers on high-capacity / P-cores on hybrid CPUs; on Linux,
+                                        // HOST_PARALLEL_FOR helpers reset affinity to the allowed/big CPU set
+    EMBER_THREAD_POLICY_OS_DEFAULT = 1, // leave thread placement & scheduling entirely to the OS
+} EmThreadPolicy;
+
+// Optional callback invoked inside each Ember-spawned worker thread before
+// executing EIR code (after the built-in thread policy has been applied).
+// `worker_index` is 0 for RENDER/BENCH and 1..N for PARALLEL_HELPER.
+// Runs on the worker thread itself so callers may configure CPU affinity,
+// priority, uclamp, or QoS directly on the current thread.
+//
+// Reentrancy: hooks must return promptly and must NOT call Ember operations
+// that wait on or destroy their own worker (for example ember_player_join(),
+// ember_player_destroy(), or a recursive ember_bench() call).
+typedef void (*EmThreadInitCallback)(EmThreadRole role, uint32_t worker_index, void* user_data);
+
+// Configure the process-wide built-in thread placement policy (default:
+// EMBER_THREAD_POLICY_PREFER_BIG). Install before starting players.
+void ember_set_thread_policy(EmThreadPolicy policy);
+
+// Query the current process-wide thread placement policy.
+EmThreadPolicy ember_get_thread_policy(void);
+
+// Install a process-wide thread-init callback (pass NULL to clear).
+// The callback is invoked only on Ember-spawned worker threads (RENDER,
+// PARALLEL_HELPER, BENCH), not on the caller thread in ember_player_run().
+// Registration is synchronized internally so workers never observe a torn
+// (cb, user_data) pair, but callers MUST ensure no players (including
+// ember_player_run(), which may spawn PARALLEL_HELPER workers) and no
+// ember_bench() calls are active before freeing `user_data`.
+void ember_set_thread_init_callback(EmThreadInitCallback cb, void* user_data);
+
+// ---- Host performance benchmark & real-time feasibility hint ----
+
+// Host EIR execution throughput calibrated by ember_bench() on the active
+// backend (native JIT or C interpreter) under the active thread policy.
+typedef struct {
+    double single_kwork_per_sec; // calibrated single-thread throughput (kilo-work-units/sec)
+    uint32_t parallel_workers;   // effective HOST_PARALLEL_FOR worker count (1 for interpreter)
+    bool is_jit;                 // true if measured on native JIT; false for C interpreter
+    double bench_ms;             // wall-clock calibration time in milliseconds
+} EmBenchResult;
+
+// Real-time decode estimate comparing an EmBenchResult against an EmSong's
+// embedded `.emr` cost hints (produced offline by ember_ripper).
+// `rt_ratio_peak` conservatively uses single-thread throughput because `.emr`
+// records whole-song rather than per-window parallelism; `rt_ratio_avg` and
+// `estimated_render_sec` apply the song's `cost_par_pct` parallel speedup.
+// Note: the estimate assumes playback runs on the same backend measured by
+// `bench` (`assumes_jit == bench->is_jit`); if JIT compilation fails for a
+// specific song in ember_player_create() and falls back to the C interpreter,
+// a JIT-based estimate does not apply to that fallback.
+typedef struct {
+    bool has_hint;               // true when the song carries embedded cost hints and bench succeeded
+    bool assumes_jit;            // true when computed from a JIT benchmark (false for interpreter)
+    bool can_realtime;           // true when rt_ratio_peak >= 1.25 (recommended headroom margin)
+    double rt_ratio_peak;        // conservative serial throughput / peak 1 s work rate (>1.0 = faster than RT)
+    double rt_ratio_avg;         // estimated effective throughput / whole-song average work rate
+    double estimated_render_sec; // estimated wall-clock seconds to render the full song
+} EmPerfEstimate;
+
+// Calibrate host EIR throughput by compiling and executing a small built-in
+// DSP kernel on a worker thread configured with EMBER_THREAD_BENCH (applying
+// the active EmThreadPolicy and EmThreadInitCallback). Takes ~15-30 ms.
+// Respects EMBER_EIR_ENGINE=interp.
+EmBenchResult ember_bench(void);
+
+// Compare a benchmark result against a song's embedded `.emr` cost hints to
+// estimate whether this host can decode the song in real time. Returns a
+// zeroed struct (has_hint == false) if either pointer is NULL, bench is empty,
+// or the song has no embedded cost hints.
+EmPerfEstimate ember_estimate_perf(const EmBenchResult* bench, const EmSong* song);
 
 // ---- Diagnostic logging ----
 

@@ -358,6 +358,12 @@ static BlockStepStatus handle_terminator(EirStepCtx* step, ActiveFunc* af, uint3
 
 static BlockStepStatus run_active_block(EirStepCtx* step, ActiveFunc* af, uint32_t saved_sp, uint64_t instr_limit,
                                         EirRunEnv* env) {
+    step->cost_fi = af->fi;
+    step->cost_bb = af->blk;
+    step->cost_seg = 0u;
+    if (step->ctx->cost_counter && step->ctx->cost_table) {
+        *step->ctx->cost_counter += eir_cost_segment_weight(step->ctx->cost_table, af->fi, af->blk, 0u);
+    }
     cur_init(&step->co, step->m->ops, af->bstart[af->blk][0], af->ops_end - af->bstart[af->blk][0]);
     cur_init(&step->cr, step->m->regs, af->bstart[af->blk][1], af->regs_end - af->bstart[af->blk][1]);
     cur_init(&step->ci, step->m->imms, af->bstart[af->blk][2], af->imms_end - af->bstart[af->blk][2]);

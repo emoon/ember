@@ -155,6 +155,14 @@ ember_player_add_lib(ember_log
     SOURCES src/ember_log.c
 )
 
+ember_player_add_lib(ember_thread
+    ASAN_VARIANT
+    PUBLIC_INCLUDES ${_ember_pub_inc}
+    PRIVATE_INCLUDES ${_ember_src_inc}
+    PRIVATE_LIBS ${_ember_sys_libs}
+    SOURCES src/ember_thread.c
+)
+
 ember_player_add_lib(ember_gsm
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc}
@@ -176,6 +184,7 @@ ember_player_add_lib(ember_eir_validate
     PRIVATE_INCLUDES ${_ember_src_inc}
     PRIVATE_LIBS ember_zstd_decompress
     SOURCES
+        src/eir/ember_eir_cost.c
         src/eir/ember_eir_validate.c
         src/eir/ember_eir_validate_cfg.c
         src/eir/ember_eir_validate_val.c
@@ -213,7 +222,7 @@ if(EMBER_ENABLE_JIT OR EMBER_BUILD_A64_HELPERS)
     ember_player_add_lib(ember_eir_jit_rt
         PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
         PRIVATE_INCLUDES ${_ember_src_inc}
-        PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
+        PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ember_thread ${_ember_sys_libs}
         SOURCES
             src/eir/ember_eir_jit_rt.c
             src/eir/ember_eir_jit_liveness.c
@@ -275,7 +284,7 @@ ember_player_add_lib(ember_player_support
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc}
     PRIVATE_INCLUDES ${_ember_src_inc}
-    PUBLIC_LIBS ember_log
+    PUBLIC_LIBS ember_log ember_thread
     SOURCES
         src/ember_player_validate.c
         src/ember_gmdls.c
@@ -287,6 +296,7 @@ ember_player_add_lib(ember_player_eir
     PRIVATE_LIBS ember_player_support ${_ember_player_backend_libs} ${_ember_sys_libs}
     COMPILE_DEFS ${_ember_jit_defs}
     SOURCES
+        src/ember_bench.c
         src/ember_player_eir.c
         src/ember_player_ring.c
         src/ember_player_seek.c
@@ -342,6 +352,10 @@ if(EMBER_BUILD_TESTS)
         LIBS ember_eir_interp
     )
     ember_unit_test(test_ember_player_api LIBS ember::ember)
+    ember_unit_test(test_ember_bench_thread LIBS ember::ember ember_eir_interp)
+    if(NOT EMBER_ENABLE_JIT)
+        target_compile_definitions(test_ember_bench_thread PRIVATE EMBER_DISABLE_EIR_JIT=1)
+    endif()
     if(NOT WIN32)
         ember_unit_test(test_eir_jit_a64_encode LIBS "")
     endif()

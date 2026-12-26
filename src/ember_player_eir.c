@@ -9,6 +9,7 @@
 #include "ember_format.h"
 #include "ember_player_state.h"
 #include "ember_player_validate.h"
+#include "ember_thread.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,15 +100,17 @@ static int player_seed_gmdls(EmPlayer* state) {
     int has_cached = (state->gmdls_injected != NULL && song->eir_gmdls_va != 0);
     if (has_cached && state->gmdls_injected_size == song->eir_gmdls_size) {
         memcpy(state->mem + song->eir_gmdls_va, state->gmdls_injected, state->gmdls_injected_size);
-        state->gmdls_status = EmGmdlsStatus_Loaded;
+        ember_atomic_u32_store_rel(&state->gmdls_status, (uint32_t)EmGmdlsStatus_Loaded);
         return 0;
     }
-    if (ember_gmdls_load_for_song(song, NULL, state->mem, EIR_PLAYER_PROG_TOP, "ember_player", &state->gmdls_status)
-        != 0) {
+    EmGmdlsStatus st = EmGmdlsStatus_NotNeeded;
+    int rc = ember_gmdls_load_for_song(song, NULL, state->mem, EIR_PLAYER_PROG_TOP, "ember_player", &st);
+    ember_atomic_u32_store_rel(&state->gmdls_status, (uint32_t)st);
+    if (rc != 0) {
         return -1;
     }
     // Cache file-loaded gm.dls so backward seeks re-seed via memcpy without disk I/O.
-    if (state->gmdls_status == EmGmdlsStatus_Loaded && song->eir_gmdls_va != 0 && song->eir_gmdls_size != 0) {
+    if (st == EmGmdlsStatus_Loaded && song->eir_gmdls_va != 0 && song->eir_gmdls_size != 0) {
         uint8_t* copy = (uint8_t*)malloc(song->eir_gmdls_size);
         if (copy) {
             memcpy(copy, state->mem + song->eir_gmdls_va, song->eir_gmdls_size);
@@ -280,7 +283,7 @@ fail:
 }
 
 static bool player_can_inject_gmdls_locked(const EmPlayer* state) {
-    return player_has_song(state) && state->mem != NULL && !state->worker_started;
+    return player_has_song(state) && state->mem != NULL && !state->worker_started && !state->caller_running;
 }
 
 static void player_clear_gmdls(EmPlayer* state) {
@@ -289,7 +292,7 @@ static void player_clear_gmdls(EmPlayer* state) {
     state->gmdls_injected = NULL;
     state->gmdls_injected_size = 0;
     memset(state->mem + song->eir_gmdls_va, 0, song->eir_gmdls_size);
-    state->gmdls_status = EmGmdlsStatus_Invalid;
+    ember_atomic_u32_store_rel(&state->gmdls_status, (uint32_t)EmGmdlsStatus_Invalid);
 }
 
 static int32_t player_install_gmdls_locked(EmPlayer* state, const uint8_t* data, uint32_t size) {
@@ -306,7 +309,7 @@ static int32_t player_install_gmdls_locked(EmPlayer* state, const uint8_t* data,
     state->gmdls_injected = copy;
     state->gmdls_injected_size = size;
     memcpy(state->mem + song->eir_gmdls_va, data, size);
-    state->gmdls_status = EmGmdlsStatus_Loaded;
+    ember_atomic_u32_store_rel(&state->gmdls_status, (uint32_t)EmGmdlsStatus_Loaded);
     return 0;
 }
 
@@ -328,8 +331,7 @@ int32_t ember_player_set_gmdls_data(EmPlayer* state, const uint8_t* data, uint32
 
 // ---- Background render thread & lifecycle ----
 
-static EMBER_THREAD_RET eir_render_thread_func(void* arg) {
-    EmPlayer* state = (EmPlayer*)arg;
+static int player_exec_backend(EmPlayer* state) {
     EirBackendExecArgs args = {
         .mem = state->mem,
         .mem_size = state->mem_size,
@@ -339,21 +341,36 @@ static EMBER_THREAD_RET eir_render_thread_func(void* arg) {
         .runtime_ud = state,
         .host_commit_cb = player_host_commit_cb,
     };
-    int rc = eir_backend_exec(&state->backend, &args);
+    return eir_backend_exec(&state->backend, &args);
+}
 
-    ember_mutex_lock(&state->mu);
+static void player_publish_finish_locked(EmPlayer* state, int rc, bool clear_caller) {
     state->render_rc = rc;
     state->worker_paused = 0;
     state->worker_active = 0;
+    if (clear_caller) {
+        state->caller_running = false;
+    }
+    if (!state->uses_host_commit && rc == 0) {
+        state->committed_frames = state->song->meta.total_samples;
+        ember_atomic_u32_store_rel(&state->committed_atomic, state->song->meta.total_samples);
+    }
     ember_atomic_bool_store_rel(&state->render_done, true);
     ember_cond_broadcast(&state->cv_commit);
+}
+
+static EMBER_THREAD_RET eir_render_thread_func(void* arg) {
+    EmPlayer* state = (EmPlayer*)arg;
+    ember_thread_init_current(EMBER_THREAD_RENDER, 0u);
+    int rc = player_exec_backend(state);
+
+    ember_mutex_lock(&state->mu);
+    player_publish_finish_locked(state, rc, false);
     ember_mutex_unlock(&state->mu);
     EMBER_THREAD_RETURN();
 }
 
-// Spawn the background worker with `state->mu` held. Preserves any external
-// ember_player_cancel() request instead of silently clearing cancel_requested.
-int32_t ember_player_spawn_worker_locked(EmPlayer* state, uint32_t initial_read_frame, uint32_t seek_target) {
+static int32_t player_prepare_run_locked(EmPlayer* state, uint32_t initial_read_frame, uint32_t seek_target) {
     if (state->user_cancelled)
         return EMBER_PLAYER_CANCELLED;
     uint32_t cursor_va = state->cursor_va;
@@ -375,6 +392,16 @@ int32_t ember_player_spawn_worker_locked(EmPlayer* state, uint32_t initial_read_
     state->render_rc = 0;
     state->worker_paused = 0;
     state->worker_active = 1;
+    state->has_run = true;
+    return 0;
+}
+
+// Spawn the background worker with `state->mu` held. Preserves any external
+// ember_player_cancel() request instead of silently clearing cancel_requested.
+int32_t ember_player_spawn_worker_locked(EmPlayer* state, uint32_t initial_read_frame, uint32_t seek_target) {
+    int32_t rc = player_prepare_run_locked(state, initial_read_frame, seek_target);
+    if (rc != 0)
+        return rc;
 
     if (ember_thread_create(&state->worker, eir_render_thread_func, state) != 0) {
         state->worker_active = 0;
@@ -385,18 +412,59 @@ int32_t ember_player_spawn_worker_locked(EmPlayer* state, uint32_t initial_read_
     return 0;
 }
 
+static int32_t player_check_idle_and_reset_locked(EmPlayer* state) {
+    if (state->worker_started || state->caller_running) {
+        ember_logf(EMBER_LOG_ERROR, "ember_player: worker already started");
+        return -1;
+    }
+    if (state->has_run && !state->user_cancelled) {
+        state->committed_frames = 0;
+        ember_atomic_u32_store_rel(&state->committed_atomic, 0);
+        ember_atomic_bool_store_rel(&state->render_done, false);
+        if (ember_player_reset_and_seed_memory(state, 1) != 0) {
+            state->render_rc = -1;
+            ember_atomic_bool_store_rel(&state->render_done, true);
+            ember_cond_broadcast(&state->cv_commit);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int32_t ember_player_start(EmPlayer* state) {
     if (!state)
         return -1;
     ember_mutex_lock(&state->mu);
-    if (state->worker_started) {
-        ember_mutex_unlock(&state->mu);
-        ember_logf(EMBER_LOG_ERROR, "ember_player: worker already started");
-        return -1;
+    int32_t rc = player_check_idle_and_reset_locked(state);
+    if (rc == 0) {
+        ember_logf(EMBER_LOG_INFO, "ember_player: memory setup done (output=0x%x, cursor=0x%x)", state->output_va,
+                   state->cursor_va);
+        rc = ember_player_spawn_worker_locked(state, 0, 0);
     }
-    ember_logf(EMBER_LOG_INFO, "ember_player: memory setup done (output=0x%x, cursor=0x%x)", state->output_va,
-               state->cursor_va);
-    int32_t rc = ember_player_spawn_worker_locked(state, 0, 0);
+    ember_mutex_unlock(&state->mu);
+    return rc;
+}
+
+int32_t ember_player_run(EmPlayer* state) {
+    if (!state)
+        return -1;
+    ember_mutex_lock(&state->mu);
+    int32_t prep_rc = player_check_idle_and_reset_locked(state);
+    if (prep_rc == 0) {
+        prep_rc = player_prepare_run_locked(state, 0, 0);
+    }
+    if (prep_rc != 0) {
+        ember_mutex_unlock(&state->mu);
+        return prep_rc;
+    }
+    state->caller_running = true;
+    state->caller_run_gen++;
+    ember_mutex_unlock(&state->mu);
+
+    int rc = player_exec_backend(state);
+
+    ember_mutex_lock(&state->mu);
+    player_publish_finish_locked(state, rc, true);
     ember_mutex_unlock(&state->mu);
     return rc;
 }
@@ -408,15 +476,21 @@ bool ember_player_is_done(const EmPlayer* state) {
 }
 
 void ember_player_join_worker_locked(EmPlayer* state) {
-    if (!state->worker_started)
-        return;
-    EmberThread worker = state->worker;
-    ember_mutex_unlock(&state->mu);
+    if (state->worker_started) {
+        EmberThread worker = state->worker;
+        ember_mutex_unlock(&state->mu);
 
-    ember_thread_join(worker);
+        ember_thread_join(worker);
 
-    ember_mutex_lock(&state->mu);
-    state->worker_started = false;
+        ember_mutex_lock(&state->mu);
+        state->worker_started = false;
+    }
+    if (state->caller_running) {
+        uint64_t target_gen = state->caller_run_gen;
+        while (state->caller_running && state->caller_run_gen == target_gen) {
+            ember_cond_wait(&state->cv_commit, &state->mu);
+        }
+    }
 }
 
 void ember_player_join(EmPlayer* state) {

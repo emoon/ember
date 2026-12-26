@@ -56,6 +56,9 @@ struct EmSong {
     uint32_t eir_scope_channel_stride;
     uint32_t eir_master_ring_frames;
     uint32_t eir_scope_ring_frames;
+    uint32_t eir_cost_avg_kwork_per_sec;
+    uint32_t eir_cost_peak_kwork_per_sec;
+    uint32_t eir_cost_par_pct;
 
     // Tracker model (optional TRAK / TRKX sections).
     int has_tracker;

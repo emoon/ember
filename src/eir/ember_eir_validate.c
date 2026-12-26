@@ -177,15 +177,45 @@ static int validate_scope_ring(const EmEirHeader* eh, char* err, size_t errlen) 
     return 0;
 }
 
-static int validate_eir_header_buf(const uint8_t* buf, size_t size, EmEirHeader* eh, char* err, size_t errlen) {
-    if (size < sizeof(*eh)) {
+static int check_eir_header_size(const uint8_t* buf, size_t size, uint32_t* out_hdr_size, char* err, size_t errlen) {
+    if (size < EMBER_EIR_HEADER_SIZE_V5) {
         return eir_val_fail(err, errlen, "EIR section too small for EmEirHeader");
     }
-    memcpy(eh, buf, sizeof(*eh));
-    if (eh->header_size < sizeof(*eh) || eh->header_size > size) {
+    uint32_t hdr_size = 0;
+    memcpy(&hdr_size, buf, sizeof(hdr_size));
+    if (hdr_size != EMBER_EIR_HEADER_SIZE_V5 && hdr_size < EMBER_EIR_HEADER_SIZE_V6) {
         return eir_val_fail(err, errlen, "EIR header_size out of range");
     }
-    if (validate_master_ring(eh, err, errlen) != 0) {
+    if (size < EMBER_EIR_HEADER_SIZE_V6 && hdr_size >= EMBER_EIR_HEADER_SIZE_V6) {
+        return eir_val_fail(err, errlen, "EIR section too small for EmEirHeader");
+    }
+    if (hdr_size > size) {
+        return eir_val_fail(err, errlen, "EIR header_size out of range");
+    }
+    *out_hdr_size = hdr_size;
+    return 0;
+}
+
+static int validate_eir_v6_fields(uint32_t hdr_size, const EmEirHeader* eh, char* err, size_t errlen) {
+    if (hdr_size >= EMBER_EIR_HEADER_SIZE_V6 && eh->cost_par_pct > 100u) {
+        return eir_val_fail(err, errlen, "EIR cost_par_pct out of range");
+    }
+    return 0;
+}
+
+static void copy_eir_header_buf(const uint8_t* buf, uint32_t hdr_size, EmEirHeader* eh) {
+    memset(eh, 0, sizeof(*eh));
+    size_t n = (hdr_size < sizeof(*eh)) ? (size_t)hdr_size : sizeof(*eh);
+    memcpy(eh, buf, n);
+}
+
+static int validate_eir_header_buf(const uint8_t* buf, size_t size, EmEirHeader* eh, char* err, size_t errlen) {
+    uint32_t hdr_size = 0;
+    if (check_eir_header_size(buf, size, &hdr_size, err, errlen) != 0) {
+        return -1;
+    }
+    copy_eir_header_buf(buf, hdr_size, eh);
+    if (validate_eir_v6_fields(hdr_size, eh, err, errlen) != 0 || validate_master_ring(eh, err, errlen) != 0) {
         return -1;
     }
     return validate_scope_ring(eh, err, errlen);

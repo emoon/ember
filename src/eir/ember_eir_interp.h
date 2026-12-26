@@ -18,6 +18,7 @@
 // eir_validate_payload) before execution.
 
 #include "ember_eir.h"
+#include "ember_eir_cost.h"
 #include "ember_eir_validate.h"
 
 #include <stddef.h>
@@ -68,7 +69,7 @@ typedef int (*EirHostCommitFn)(void* ud, int32_t frames, int32_t* out_cancelled)
 // [dst_va, dst_va + dst_samples * 2) against ctx->mem_size before calling.
 // Return 0 on success, non-zero to abort execution with an error.
 typedef int (*EirGsmDecodeFn)(void* ud, uint8_t* mem, uint64_t mem_size, uint32_t dst_va, uint32_t src_va,
-                               int32_t src_bytes, int32_t dst_samples, int32_t* out_decoded);
+                              int32_t src_bytes, int32_t dst_samples, int32_t* out_decoded);
 
 // ---- Execution context ---------------------------------------------------
 
@@ -96,6 +97,14 @@ typedef struct {
     FILE* trace;
     uint64_t trace_from;
     uint64_t trace_cap;
+
+    // Optional deterministic weighted EIR cost profiling (NULL = disabled).
+    // When cost_counter != NULL, profiled JIT or interpreter execution
+    // accumulates deterministic work units per executed basic block, and
+    // HOST_PARALLEL_FOR runs inline to record parallel_cost_counter race-free.
+    const EirCostTable* cost_table;
+    uint64_t* cost_counter;
+    uint64_t* parallel_cost_counter;
 } EirExecCtx;
 
 // Execute a validated function `fi` (must have signature () -> ()) from block 0

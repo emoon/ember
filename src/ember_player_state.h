@@ -30,7 +30,10 @@ struct EmPlayer {
 
     // Background render thread & HOST_COMMIT pacing state.
     EmberThread worker;
-    bool worker_started; // guarded by state->mu
+    bool worker_started;     // guarded by state->mu
+    bool caller_running;     // guarded by state->mu; true during synchronous ember_player_run()
+    uint64_t caller_run_gen; // guarded by state->mu; incremented on each synchronous run entry
+    bool has_run;            // guarded by state->mu; true once any run/start has executed
     bool user_cancelled; // guarded by state->mu; distinguishes external cancel from seek stop
     EmberAtomicBool render_done;
     volatile int cancel_requested;
@@ -56,7 +59,7 @@ struct EmPlayer {
     int uses_host_commit;
 
     // External gm.dls sample bank status & cached programmatic injection.
-    EmGmdlsStatus gmdls_status;
+    EmberAtomicU32 gmdls_status;
     uint8_t* gmdls_injected;
     uint32_t gmdls_injected_size;
 };

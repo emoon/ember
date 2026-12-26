@@ -163,6 +163,11 @@ typedef struct {
     // Bounded power-of-two ring buffer capacities in frames (appended in V5).
     uint32_t master_ring_frames;
     uint32_t scope_ring_frames;
+    // Deterministic EIR work-cost hints (appended in V6; 0 = unprofiled).
+    // Units: kilo-work-units per second of audio (weighted EIR ops / 1000 / sec).
+    uint32_t cost_avg_kwork_per_sec;  // whole-song average work rate
+    uint32_t cost_peak_kwork_per_sec; // peak ~1 s sliding-window work rate
+    uint32_t cost_par_pct;            // [0..100] percentage of work inside HOST_PARALLEL_FOR
 } EmEirHeader;
 
 // Per-file EIR header flags (EmEirHeader.flags).
@@ -188,12 +193,13 @@ static inline int ember_is_valid_ring_frames(uint32_t frames) {
 // Upper bound accepted by readers and players for a header-declared external gm.dls bank.
 #define EMBER_GMDLS_MAX_SIZE (16u * 1024u * 1024u)
 
-// Historical EmEirHeader sizes (readers accept V1..V5 and default absent fields).
+// Historical EmEirHeader sizes (readers accept V1..V6 and default absent fields).
 #define EMBER_EIR_HEADER_SIZE_V1 36u
 #define EMBER_EIR_HEADER_SIZE_V2 40u
 #define EMBER_EIR_HEADER_SIZE_V3 44u
 #define EMBER_EIR_HEADER_SIZE_V4 52u
 #define EMBER_EIR_HEADER_SIZE_V5 60u
+#define EMBER_EIR_HEADER_SIZE_V6 72u
 
 #ifdef __cplusplus
 }

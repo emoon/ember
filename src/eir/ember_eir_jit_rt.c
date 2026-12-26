@@ -429,14 +429,44 @@ static void rt_install_exec_tls(const EirJitModule* mod, const EirExecCtx* ctx, 
     s_tls_rt.abort_jmp = env;
     s_tls_rt.err = err;
     s_tls_rt.errlen = errlen;
+    s_tls_rt.parallel_cost_counter = ctx->parallel_cost_counter;
 }
 
-int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t errlen) {
+static int rt_validate_exec_args(const EirJitModule* mod, const EirExecCtx* ctx, char* err, size_t errlen) {
     if (!mod || !mod->entry || !ctx) {
         return rt_fail_msg(err, errlen, "NULL JIT module or execution context");
     }
     if (!ctx->mem && ctx->mem_size > 0) {
         return rt_fail_msg(err, errlen, "NULL flat memory with non-zero mem_size");
+    }
+    if (mod->profile_cost_counter && ctx->cost_counter && ctx->cost_counter != mod->profile_cost_counter) {
+        return rt_fail_msg(err, errlen, "profiled JIT module cost_counter mismatch");
+    }
+    if (!mod->profile_cost_counter && ctx->cost_counter) {
+        return rt_fail_msg(err, errlen, "unprofiled JIT module cannot accept cost_counter");
+    }
+    return 0;
+}
+
+static int rt_acquire_profile_guard(const EirJitModule* mod, char* err, size_t errlen) {
+    if (!mod->profile_active) {
+        return 0;
+    }
+    if (__atomic_exchange_n(mod->profile_active, 1, __ATOMIC_ACQ_REL) != 0) {
+        return rt_fail_msg(err, errlen, "profiled JIT module is already executing concurrently");
+    }
+    return 0;
+}
+
+static void rt_release_profile_guard(const EirJitModule* mod) {
+    if (mod->profile_active) {
+        __atomic_store_n(mod->profile_active, 0, __ATOMIC_RELEASE);
+    }
+}
+
+int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t errlen) {
+    if (rt_validate_exec_args(mod, ctx, err, errlen) != 0 || rt_acquire_profile_guard(mod, err, errlen) != 0) {
+        return -1;
     }
 
     uint64_t prev_alloca[2] = { s_tls_alloca[0], s_tls_alloca[1] };
@@ -470,6 +500,7 @@ int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t err
     s_tls_alloca[0] = prev_alloca[0];
     s_tls_alloca[1] = prev_alloca[1];
     s_tls_rt = prev_rt;
+    rt_release_profile_guard(mod);
     return rc;
 }
 
@@ -596,5 +627,19 @@ int eir_jit_ensure_blk_tables(uint32_t (**bstart)[3], size_t** blk_code, uint32_
         *capblk = nc;
     }
     memset(*blk_code, 0, (size_t)nblk * sizeof(size_t));
+    return 0;
+}
+
+int eir_jit_finalize_profiled_module(EirJitModule* out, const EirCostTable* cost_table, uint64_t* cost_counter,
+                                     double start_ms, char* err, size_t errlen) {
+    if (cost_table && cost_counter) {
+        out->profile_active = (int*)calloc(1, sizeof(int));
+        if (!out->profile_active) {
+            eir_jit_module_free(out);
+            return rt_fail_msg(err, errlen, "out of memory (profile guard)");
+        }
+        out->profile_cost_counter = cost_counter;
+    }
+    out->compile_ms = eir_jit_now_ms() - start_ms;
     return 0;
 }

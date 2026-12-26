@@ -7,6 +7,7 @@
 
 #include "ember_eir_interp_internal.h"
 #include "ember_gsm.h"
+#include "ember_thread.h"
 
 #include <string.h>
 
@@ -239,6 +240,10 @@ static int check_parallel_for_preconds(const EirStepCtx* s, int32_t count) {
     return 0;
 }
 
+static int should_credit_parallel_cost(const EirExecCtx* ctx, int32_t count) {
+    return count > 1 && ctx->cost_counter != NULL && ctx->parallel_cost_counter != NULL;
+}
+
 static int exec_runtime_parallel_for(EirStepCtx* s, const CallDecoded* dec) {
     uint32_t table_idx = (uint32_t)dec->arg_i[0];
     int32_t count = (int32_t)(uint32_t)dec->arg_i[1];
@@ -248,7 +253,14 @@ static int exec_runtime_parallel_for(EirStepCtx* s, const CallDecoded* dec) {
     if (check_parallel_for_preconds(s, count) != 0 || resolve_parallel_worker_fi(s, table_idx, &callee_fi) != 0) {
         return -1;
     }
-    return run_parallel_items(s, callee_fi, (uint32_t)count, ctx_va);
+    int credit = should_credit_parallel_cost(s->ctx, count);
+    uint64_t cost_before = credit ? *s->ctx->cost_counter : 0u;
+    int rc = run_parallel_items(s, callee_fi, (uint32_t)count, ctx_va);
+    if (rc == 0 && credit) {
+        uint64_t delta = *s->ctx->cost_counter - cost_before;
+        *s->ctx->parallel_cost_counter += eir_cost_scale_parallel_delta(delta, (uint32_t)count, EMBER_PARALLEL_MAX_WORKERS);
+    }
+    return rc;
 }
 
 static int validate_gsm_decode_args(const EirStepCtx* s, uint32_t dst_va, uint32_t src_va, int32_t src_bytes,
@@ -286,8 +298,7 @@ static int exec_runtime_gsm_decode(EirStepCtx* s, const CallDecoded* dec, int32_
     return 0;
 }
 
-static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec,
-                                      int32_t* out_ret) {
+static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec, int32_t* out_ret) {
     if (cs->target_id == EIR_INTRIN_HOST_COMMIT) {
         return exec_runtime_host_commit(s, dec, out_ret);
     }
@@ -322,7 +333,7 @@ static int resolve_indirect_callee(const EirStepCtx* s, uint64_t table_idx, unsi
     idx = s->F->i[idx_slot];
     if (idx >= (uint64_t)te.entry_count || (uint64_t)te.entries_off + idx >= (uint64_t)s->m->icall_entry_count) {
         return eir_ifailf(s->err, s->errlen, "indirect call index %llu out of bounds (table %llu has %u entries)",
-                           (unsigned long long)idx, (unsigned long long)table_idx, te.entry_count);
+                          (unsigned long long)idx, (unsigned long long)table_idx, te.entry_count);
     }
     callee_fi = s->m->icall_entries[te.entries_off + (uint32_t)idx];
     if (callee_fi >= s->m->func_count) {
@@ -404,7 +415,15 @@ static int step_typed_call(EirStepCtx* s, const CallExecSpec* cs) {
     if (!s->exec) {
         return cs->is_tail ? 1 : 0;
     }
-    return cs->is_runtime ? exec_runtime_call(s, cs, &dec) : exec_internal_call(s, cs, &dec);
+    int rc = cs->is_runtime ? exec_runtime_call(s, cs, &dec) : exec_internal_call(s, cs, &dec);
+    if (rc == 0 && eir_cost_is_call_boundary(cs->is_tail, cs->is_runtime, cs->target_id)) {
+        s->cost_seg++;
+        if (s->ctx->cost_counter && s->ctx->cost_table) {
+            *s->ctx->cost_counter
+                += eir_cost_segment_weight(s->ctx->cost_table, s->cost_fi, s->cost_bb, s->cost_seg);
+        }
+    }
+    return rc;
 }
 
 int eir_interp_step_call_runtime(EirStepCtx* s) {

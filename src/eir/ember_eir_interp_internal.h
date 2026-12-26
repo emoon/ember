@@ -94,6 +94,9 @@ typedef struct {
     RetVals* out_rets;
     TailTransfer* tail_out;
     int* out_next;
+    uint32_t cost_fi;
+    uint32_t cost_bb;
+    uint32_t cost_seg;
     EmberArena* block_arena;
     EirFnBlocks* fb;
     char* err;

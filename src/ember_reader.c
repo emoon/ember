@@ -5,6 +5,9 @@
 #include <string.h>
 #include <zstd.h>
 
+_Static_assert(sizeof(EmEirHeader) == EMBER_EIR_HEADER_SIZE_V6,
+               "EmEirHeader size must match EMBER_EIR_HEADER_SIZE_V6");
+
 // Largest decompressed:on-disk ratio a section may claim (see sect_materialize).
 // 4096 accommodates zero-pruned 64k-intro PE32 PDAT sections with multi-MB
 // interior zeroed graphics gaps while still rejecting decompression bombs
@@ -410,6 +413,19 @@ static int validate_eir_v5_rings(const EmSong* song, const EmEirHeader* eh, uint
     return 1;
 }
 
+static int validate_eir_v6_cost(const EmEirHeader* eh, uint32_t* out_avg, uint32_t* out_peak, uint32_t* out_par_pct) {
+    if (eh->header_size < EMBER_EIR_HEADER_SIZE_V6)
+        return 1;
+    if (eh->cost_par_pct > 100u) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: invalid EIR cost_par_pct %u (> 100), marking unrunnable", eh->cost_par_pct);
+        return 0;
+    }
+    *out_avg = eh->cost_avg_kwork_per_sec;
+    *out_peak = eh->cost_peak_kwork_per_sec;
+    *out_par_pct = eh->cost_par_pct;
+    return 1;
+}
+
 static void apply_eir_section(EmSong* song, uint8_t* esec, uint32_t eir_secsz, uint32_t gmdls_va, uint32_t gmdls_size) {
     const EmEirHeader* eh = (const EmEirHeader*)esec;
     song->eir_section = esec;
@@ -446,9 +462,9 @@ static int eir_scope_width_ok(uint32_t w) {
 }
 
 static int eir_header_size_known(uint32_t hs) {
-    static const uint32_t k_hist[]
-        = { EMBER_EIR_HEADER_SIZE_V1, EMBER_EIR_HEADER_SIZE_V2, EMBER_EIR_HEADER_SIZE_V3, EMBER_EIR_HEADER_SIZE_V4 };
-    if (hs >= EMBER_EIR_HEADER_SIZE_V5)
+    static const uint32_t k_hist[] = { EMBER_EIR_HEADER_SIZE_V1, EMBER_EIR_HEADER_SIZE_V2, EMBER_EIR_HEADER_SIZE_V3,
+                                       EMBER_EIR_HEADER_SIZE_V4, EMBER_EIR_HEADER_SIZE_V5 };
+    if (hs >= EMBER_EIR_HEADER_SIZE_V6)
         return 1;
     for (size_t i = 0; i < sizeof(k_hist) / sizeof(k_hist[0]); i++) {
         if (hs == k_hist[i])
@@ -553,6 +569,28 @@ static int validate_eir_payload_and_layout(const EmSong* song, const uint8_t* es
     return validate_eir_layout(song, eh);
 }
 
+typedef struct {
+    uint32_t gmdls_va;
+    uint32_t gmdls_size;
+    uint32_t master_ring;
+    uint32_t scope_ring;
+    uint32_t cost_avg;
+    uint32_t cost_peak;
+    uint32_t cost_par_pct;
+} EirSectionParsed;
+
+static int validate_eir_section_all(const EmSong* song, const uint8_t* esec, uint32_t eir_secsz,
+                                    EirSectionParsed* out) {
+    const EmEirHeader* eh = (const EmEirHeader*)esec;
+    if (!validate_eir_payload_and_layout(song, esec, eir_secsz))
+        return 0;
+    if (!validate_eir_gmdls(eh, &out->gmdls_va, &out->gmdls_size))
+        return 0;
+    if (!validate_eir_v5_rings(song, eh, &out->master_ring, &out->scope_ring))
+        return 0;
+    return validate_eir_v6_cost(eh, &out->cost_avg, &out->cost_peak, &out->cost_par_pct);
+}
+
 // EIR — custom register-IR code payload, the sole code section.
 // Decompressed into an owned buffer, since the payload must outlive the file
 // buffer and is parsed in place. Layout is EmEirHeader followed by the
@@ -565,18 +603,19 @@ static int load_eir_section(EmSong* song, const uint8_t* d, uint64_t* total_unco
     if (!esec)
         return 0;
 
-    const EmEirHeader* eh = (const EmEirHeader*)esec;
-    uint32_t gmdls_va = 0, gmdls_size = 0;
-    uint32_t master_ring = 0, scope_ring = 0;
-    if (!validate_eir_payload_and_layout(song, esec, eir_secsz) || !validate_eir_gmdls(eh, &gmdls_va, &gmdls_size)
-        || !validate_eir_v5_rings(song, eh, &master_ring, &scope_ring)) {
+    EirSectionParsed parsed;
+    memset(&parsed, 0, sizeof(parsed));
+    if (!validate_eir_section_all(song, esec, eir_secsz, &parsed)) {
         free(esec);
         return 0;
     }
 
-    apply_eir_section(song, esec, eir_secsz, gmdls_va, gmdls_size);
-    song->eir_master_ring_frames = master_ring;
-    song->eir_scope_ring_frames = scope_ring;
+    apply_eir_section(song, esec, eir_secsz, parsed.gmdls_va, parsed.gmdls_size);
+    song->eir_master_ring_frames = parsed.master_ring;
+    song->eir_scope_ring_frames = parsed.scope_ring;
+    song->eir_cost_avg_kwork_per_sec = parsed.cost_avg;
+    song->eir_cost_peak_kwork_per_sec = parsed.cost_peak;
+    song->eir_cost_par_pct = parsed.cost_par_pct;
     return 1;
 }
 
@@ -819,6 +858,19 @@ EmSongInfo ember_song_info(const EmSong* song) {
         .has_tracker = song->has_tracker != 0,
     };
     return info;
+}
+
+EmSongCost ember_song_cost(const EmSong* song) {
+    if (!song) {
+        EmSongCost empty = { 0 };
+        return empty;
+    }
+    EmSongCost cost = {
+        .cost_avg_kwork_per_sec = song->eir_cost_avg_kwork_per_sec,
+        .cost_peak_kwork_per_sec = song->eir_cost_peak_kwork_per_sec,
+        .cost_par_pct = song->eir_cost_par_pct,
+    };
+    return cost;
 }
 
 const EmTracker* ember_song_tracker(const EmSong* song) {

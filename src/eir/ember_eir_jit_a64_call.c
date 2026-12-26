@@ -389,23 +389,29 @@ static int lower_typed_call(A64Ctx* c, A64LowerCur* lc, const CallDesc* desc) {
         scan_call_frame_needs(c, desc, &dc);
         return desc->is_tail ? 1 : 0;
     }
+    int rc = 0;
     if (desc->is_runtime) {
-        return emit_runtime_call(c, desc, &dc);
+        rc = emit_runtime_call(c, desc, &dc);
+    } else {
+        if (emit_call_prep(c, desc, &dc) < 0) {
+            return -1;
+        }
+        if (desc->is_tail) {
+            emit_tail_branch(c, desc);
+            return 1;
+        }
+        emit_normal_call_insn(c, desc);
+        uint32_t skip_i = 0, skip_v = 0;
+        if (emit_hw_ret_capture(c, desc->rtypes, dc.dst_cnt, dc.dsts, &skip_i, &skip_v) < 0) {
+            return -1;
+        }
+        a64_jit_restore_live_mask(c, dc.int_live_mask, dc.vec_live_mask, skip_i, skip_v, 0);
     }
-    if (emit_call_prep(c, desc, &dc) < 0) {
-        return -1;
+    if (rc == 0 && eir_cost_is_call_boundary(desc->is_tail, desc->is_runtime, desc->target_id)) {
+        lc->cost_seg++;
+        a64_jit_emit_profile_segment_cost(c, lc->blk, lc->cost_seg);
     }
-    if (desc->is_tail) {
-        emit_tail_branch(c, desc);
-        return 1;
-    }
-    emit_normal_call_insn(c, desc);
-    uint32_t skip_i = 0, skip_v = 0;
-    if (emit_hw_ret_capture(c, desc->rtypes, dc.dst_cnt, dc.dsts, &skip_i, &skip_v) < 0) {
-        return -1;
-    }
-    a64_jit_restore_live_mask(c, dc.int_live_mask, dc.vec_live_mask, skip_i, skip_v, 0);
-    return 0;
+    return rc;
 }
 
 static void emit_ret_epilogue_jump(A64Ctx* c, uint32_t blk) {

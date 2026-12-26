@@ -203,7 +203,7 @@ static void init_section_entry(EmSectionEntry* se, uint32_t type, size_t off, si
 static EmEirHeader make_test_eir_header(const TestEmrSpec* spec) {
     EmEirHeader eh;
     memset(&eh, 0, sizeof(eh));
-    eh.header_size = EMBER_EIR_HEADER_SIZE_V5;
+    eh.header_size = (uint32_t)sizeof(eh);
     eh.flat_base_va = 0x10000;
     eh.flat_region_size = 0x10000;
     eh.output_va = 0x10000;

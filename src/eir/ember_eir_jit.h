@@ -47,13 +47,29 @@ typedef struct {
     void (*parallel_tramp)(uint8_t* membase, const void* fn_addr, uint32_t item_idx, uint32_t ctx_va);
     const void** parallel_targets; // owned array [parallel_target_count]; NULL for non-(i32,i32)->() tables
     uint32_t parallel_target_count;
-    double compile_ms; // single-pass wall compile time in milliseconds
+    uint64_t* profile_cost_counter; // non-NULL iff compiled with eir_jit_compile_module_profiled()
+    int* profile_active;            // owned atomic in-use guard for profiled modules (NULL if unprofiled)
+    double compile_ms;              // single-pass wall compile time in milliseconds
 } EirJitModule;
 
 // Compile every function of validated module `m` to host machine code in a
 // single linear pass. Returns 0 on success; -1 with a message in `err` on any
 // unlowerable op or emit failure.
 int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen);
+
+// Compile `m` with per-basic-block deterministic weighted cost instrumentation
+// updating `*cost_counter` on each block entry (uses `cost_table`). Passing
+// NULL for `cost_table` or `cost_counter` is identical to
+// eir_jit_compile_module().
+// Lifetime/threading contract: `*cost_counter` must outlive all executions of
+// `out` and is owned exclusively by `out` during `eir_jit_exec()` (concurrent
+// executions of the same profiled module are rejected). `eir_jit_exec()` binds
+// TLS cost accounting to `out->profile_cost_counter`, executes
+// HOST_PARALLEL_FOR inline so increments never race, rejects any non-NULL
+// `ctx->cost_counter` that differs from `out->profile_cost_counter`, and
+// rejects a non-NULL `ctx->cost_counter` on an unprofiled module.
+int eir_jit_compile_module_profiled(const EirModule* m, const EirCostTable* cost_table, uint64_t* cost_counter,
+                                    EirJitModule* out, char* err, size_t errlen);
 
 // Unmap a compiled module created by eir_jit_compile_module(). Safe on zeroed
 // structs.

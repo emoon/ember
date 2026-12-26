@@ -1,14 +1,15 @@
 // ember_eir_jit_parallel.c — bounded fork-join worker pool for EIR
 // HOST_PARALLEL_FOR(icall_table_idx, count, ctx_va).
 //
-// Lazily spawns up to min(4, hw_threads) - 1 persistent helper threads per
-// eir_jit_exec() invocation, partitions the caller's remaining guest alloca
-// arena into disjoint per-worker slices, executes items 0..count-1 via dynamic
-// work stealing across the immutable RX JIT code buffer, and joins at a full
-// barrier before returning. Helper threads are joined cleanly when
-// eir_jit_exec() finishes or unwinds.
+// Lazily spawns up to EMBER_PARALLEL_MAX_WORKERS - 1 persistent helper threads
+// per eir_jit_exec() invocation (sized by ember_thread_parallel_worker_count),
+// partitions the caller's remaining guest alloca arena into disjoint per-worker
+// slices, executes items 0..count-1 via dynamic work stealing across the
+// immutable RX JIT code buffer, and joins at a full barrier before returning.
+// Helper threads are joined cleanly when eir_jit_exec() finishes or unwinds.
 
 #include "ember_eir_jit_rt.h"
+#include "ember_thread.h"
 
 #include <limits.h>
 #include <pthread.h>
@@ -16,9 +17,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-#define EIR_PARALLEL_MAX_WORKERS 4u
+#define EIR_PARALLEL_MAX_WORKERS EMBER_PARALLEL_MAX_WORKERS
 #define EIR_PARALLEL_SPIN_ITERS 4000
 // Explicit worker stack size (2 MiB) so platforms with small default pthread
 // stacks (e.g., 512 KiB macOS, 128 KiB musl) safely handle large JIT frames.
@@ -74,35 +74,11 @@ static inline void parallel_cpu_relax(void) {
 #endif
 }
 
-static uint32_t detect_hw_worker_cap(void) {
-    static atomic_uint s_hw_cap = 0u;
-    uint32_t cached = atomic_load_explicit(&s_hw_cap, memory_order_relaxed);
-    if (cached != 0u) {
-        return cached;
-    }
-    long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    uint32_t cap
-        = (ncpu <= 1) ? 1u : ((ncpu >= (long)EIR_PARALLEL_MAX_WORKERS) ? EIR_PARALLEL_MAX_WORKERS : (uint32_t)ncpu);
-    atomic_store_explicit(&s_hw_cap, cap, memory_order_relaxed);
-    return cap;
-}
-
 static uint32_t choose_worker_count(EirJitTlsRt* tls) {
     if (tls->parallel_worker_count != 0u) {
         return tls->parallel_worker_count;
     }
-    uint32_t want;
-    const char* env = getenv("EMBER_PARALLEL_THREADS");
-    if (env && env[0]) {
-        long v = strtol(env, NULL, 10);
-        if (v <= 1) {
-            want = 1u;
-        } else {
-            want = (v >= (long)EIR_PARALLEL_MAX_WORKERS) ? EIR_PARALLEL_MAX_WORKERS : (uint32_t)v;
-        }
-    } else {
-        want = detect_hw_worker_cap();
-    }
+    uint32_t want = ember_thread_parallel_worker_count(EIR_PARALLEL_MAX_WORKERS);
     tls->parallel_worker_count = want;
     return want;
 }
@@ -206,6 +182,8 @@ static void* parallel_helper_main(void* arg) {
     struct EirParallelPool* p = ha->pool;
     uint32_t wid = ha->wid;
     uint32_t seen_gen = 0;
+
+    ember_thread_init_current(EMBER_THREAD_PARALLEL_HELPER, wid);
 
     for (;;) {
         seen_gen = wait_for_next_gen(p, seen_gen);
@@ -370,12 +348,13 @@ static void dispatch_pool_job(struct EirParallelPool* p, const EirJitTlsRt* tls,
     }
 }
 
-static void run_inline_job(const EirJitTlsRt* tls, const void* fn_addr, uint32_t count, uint32_t ctx_va) {
+static void run_inline_job(const EirJitTlsRt* tls, const void* fn_addr, uint32_t count, uint32_t ctx_va,
+                           uint32_t slice_divisor) {
     struct EirParallelPool local;
     memset(&local, 0, sizeof(local));
     atomic_init(&local.next_item, 0u);
     atomic_init(&local.failed, 0);
-    setup_job_fields(&local, tls, fn_addr, count, ctx_va, 1u);
+    setup_job_fields(&local, tls, fn_addr, count, ctx_va, slice_divisor ? slice_divisor : 1u);
     run_worker_items(&local, 0u);
     if (atomic_load_explicit(&local.failed, memory_order_acquire) != 0) {
         eir_jit_rt_abort(local.first_err);
@@ -406,6 +385,23 @@ static const void* validate_parallel_for_args(const EirJitTlsRt* tls, uint32_t t
     return fn_addr;
 }
 
+static uint64_t* active_profile_counter(const EirJitTlsRt* tls) {
+    return tls->mod ? tls->mod->profile_cost_counter : NULL;
+}
+
+static void run_profiled_parallel_inline(const EirJitTlsRt* tls, uint64_t* cost_counter, const void* fn_addr,
+                                         int32_t count, uint32_t ctx_va) {
+    // Preserve the worst-case multicore playback alloca slice per worker so a
+    // job that overflows its playback slice fails during profiling too.
+    uint32_t slice_div = ((uint32_t)count < EIR_PARALLEL_MAX_WORKERS) ? (uint32_t)count : EIR_PARALLEL_MAX_WORKERS;
+    uint64_t before = *cost_counter;
+    run_inline_job(tls, fn_addr, (uint32_t)count, ctx_va, slice_div);
+    if (tls->parallel_cost_counter != NULL && count > 1) {
+        uint64_t delta = *cost_counter - before;
+        *tls->parallel_cost_counter += eir_cost_scale_parallel_delta(delta, (uint32_t)count, EIR_PARALLEL_MAX_WORKERS);
+    }
+}
+
 void eir_jit_rt_parallel_for(uint32_t table_idx, int32_t count, uint32_t ctx_va) {
     EirJitTlsRt* tls = eir_jit_rt_tls();
     const void* fn_addr = validate_parallel_for_args(tls, table_idx, count);
@@ -413,16 +409,22 @@ void eir_jit_rt_parallel_for(uint32_t table_idx, int32_t count, uint32_t ctx_va)
         return;
     }
 
+    uint64_t* cost_counter = active_profile_counter(tls);
+    if (cost_counter != NULL) {
+        run_profiled_parallel_inline(tls, cost_counter, fn_addr, count, ctx_va);
+        return;
+    }
+
     uint32_t want = choose_worker_count(tls);
     if (count == 1 || want <= 1u) {
-        run_inline_job(tls, fn_addr, (uint32_t)count, ctx_va);
+        run_inline_job(tls, fn_addr, (uint32_t)count, ctx_va, 1u);
         return;
     }
     if (!tls->parallel_pool) {
         tls->parallel_pool = parallel_pool_create(want);
     }
     if (!tls->parallel_pool || tls->parallel_pool->num_helpers == 0u) {
-        run_inline_job(tls, fn_addr, (uint32_t)count, ctx_va);
+        run_inline_job(tls, fn_addr, (uint32_t)count, ctx_va, 1u);
         return;
     }
     dispatch_pool_job(tls->parallel_pool, tls, fn_addr, (uint32_t)count, ctx_va);

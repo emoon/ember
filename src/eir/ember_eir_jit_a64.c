@@ -420,6 +420,25 @@ static void emit_prologue_runtime_init(A64Ctx* c) {
     a64_jit_restore_live_mask(c, ipm, vpm, 0, 0, 1);
 }
 
+void a64_jit_emit_profile_segment_cost(A64Ctx* c, uint32_t blk, uint32_t seg) {
+    if (!c->cost_counter || !c->cost_table) {
+        return;
+    }
+    uint32_t w = eir_cost_segment_weight(c->cost_table, c->cur_fi, blk, seg);
+    if (w == 0u) {
+        return;
+    }
+    a64_mov_ri(&c->a, A64_S0G, (uint64_t)(uintptr_t)c->cost_counter);
+    a64_ldst_uimm(&c->a, 3, 0, 1, A64_S1G, A64_S0G, 0);
+    if (w < 4096u) {
+        a64_addsub_imm(&c->a, 1, 0, 0, A64_S1G, A64_S1G, w, 0);
+    } else {
+        a64_mov_ri(&c->a, A64_S2G, (uint64_t)w);
+        a64_addsub_reg(&c->a, 1, 0, 0, A64_S1G, A64_S1G, A64_S2G, 0, 0);
+    }
+    a64_ldst_uimm(&c->a, 3, 0, 0, A64_S1G, A64_S0G, 0);
+}
+
 static int emit_function_blocks(A64Ctx* c) {
     uint32_t ops_end = c->cur_fe.ops_off + c->cur_fe.ops_len;
     uint32_t regs_end = c->cur_fe.regs_off + c->cur_fe.regs_len;
@@ -428,6 +447,7 @@ static int emit_function_blocks(A64Ctx* c) {
     for (uint32_t b = 0; b < c->nblk; b++) {
         c->blk_code[b] = c->a.len;
         a64_track_reset(&c->a);
+        a64_jit_emit_profile_segment_cost(c, b, 0u);
         c->flags.valid = 0;
         A64LowerCur lc = { 0 };
         lc.emit = 1;
@@ -615,6 +635,7 @@ static int emit_function_body_pass(A64Ctx* c, uint32_t fi, size_t jtab_start) {
 }
 
 static int compile_function(A64Ctx* c, uint32_t fi) {
+    c->cur_fi = fi;
     a64_load_func(c->m, fi, &c->cur_fe);
     if (c->cur_fe.sig_idx >= c->m->sig_count) {
         return a64_jit_fail(c, "function sig_idx out of range");
@@ -1083,38 +1104,52 @@ static int validate_compile_args(const EirModule* m, EirJitModule* out, char* er
     return 0;
 }
 
-int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
+static void init_a64_ctx(A64Ctx* c, const EirModule* m, const EirCostTable* cost_table, uint64_t* cost_counter,
+                         char* err, size_t errlen) {
+    memset(c, 0, sizeof(*c));
+    ember_arena_init(&c->arena, 0);
+    c->m = m;
+    c->cost_table = cost_table;
+    c->cost_counter = cost_counter;
+    c->err = err;
+    c->errlen = errlen;
+}
+
+static void ensure_a64_err_msg(const A64Ctx* c, int rc, char* err, size_t errlen) {
+    if (rc >= 0 || c->failed) {
+        return;
+    }
+    if (err && errlen && err[0] == 0) {
+        snprintf(err, errlen, "compile failed");
+    }
+}
+
+int eir_jit_compile_module_profiled(const EirModule* m, const EirCostTable* cost_table, uint64_t* cost_counter,
+                                    EirJitModule* out, char* err, size_t errlen) {
     if (validate_compile_args(m, out, err, errlen) < 0) {
         return -1;
     }
     double t0 = eir_jit_now_ms();
-    A64Ctx c = { 0 };
-    ember_arena_init(&c.arena, 0);
-    c.m = m;
-    c.err = err;
-    c.errlen = errlen;
+    A64Ctx c;
+    init_a64_ctx(&c, m, cost_table, cost_counter, err, errlen);
 
     int rc = compile_module_body(&c, out);
     if (rc < 0 && c.lit_overflow) {
         ctx_free(&c);
-        memset(&c, 0, sizeof(c));
-        ember_arena_init(&c.arena, 0);
-        c.m = m;
-        c.err = err;
-        c.errlen = errlen;
+        init_a64_ctx(&c, m, cost_table, cost_counter, err, errlen);
         c.force_adrp_pool = 1;
         rc = compile_module_body(&c, out);
     }
     if (rc == 0) {
-        out->compile_ms = eir_jit_now_ms() - t0;
+        rc = eir_jit_finalize_profiled_module(out, cost_table, cost_counter, t0, err, errlen);
     }
     ctx_free(&c);
-    if (rc < 0 && !c.failed) {
-        if (err && errlen && err[0] == 0) {
-            snprintf(err, errlen, "compile failed");
-        }
-    }
+    ensure_a64_err_msg(&c, rc, err, errlen);
     return rc;
+}
+
+int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
+    return eir_jit_compile_module_profiled(m, NULL, NULL, out, err, errlen);
 }
 
 void eir_jit_module_free(EirJitModule* mod) {
@@ -1125,5 +1160,6 @@ void eir_jit_module_free(EirJitModule* mod) {
         munmap(mod->code, mod->code_cap);
     }
     free((void*)mod->parallel_targets);
+    free(mod->profile_active);
     memset(mod, 0, sizeof(*mod));
 }
