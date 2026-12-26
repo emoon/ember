@@ -70,7 +70,8 @@ typedef struct {
     bool has_tracker;
 } EmSongInfo;
 
-// Load a `.emr` file from disk. Always safe to pass res.song to ember_free().
+// Load a `.emr` file from disk (`path` is UTF-8; converted to UTF-16 on
+// Windows). Always safe to pass res.song to ember_free().
 EmLoadResult ember_load(const char* path);
 
 // Load a `.emr` image from an in-memory buffer (no alignment requirement). The
@@ -288,13 +289,15 @@ static inline uint32_t ember_tracker_track_flags(const EmTracker* trk, uint32_t 
 
 // ---- External gm.dls sample bank ----
 
-// Set a process-wide default path to Windows' `gm.dls` sample bank.
+// Set a process-wide default UTF-8 path to Windows' `gm.dls` sample bank
+// (converted to UTF-16 on Windows).
 // Lookup order: this default path -> EMBER_GMDLS env var ->
 // $XDG_DATA_HOME/ember/gm.dls (or ~/.local/share/ember/gm.dls) -> ./gm.dls ->
 // %WINDIR%\System32\drivers\gm.dls (Windows).
 // Passing NULL restores default lookup; passing "" or "none" disables
-// auto-discovery. Configure before starting concurrent players (not thread-safe
-// with concurrent ember_player_create()).
+// auto-discovery. Paths exceeding 4095 UTF-8 bytes are treated as an invalid
+// override (no fallback to auto-discovery). Configure before starting
+// concurrent players (not thread-safe with concurrent ember_player_create()).
 void ember_set_gmdls_path(const char* path);
 
 // Inject raw `gm.dls` bytes into a player before ember_player_start().

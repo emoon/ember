@@ -167,18 +167,10 @@ static uint64_t meta_frame_bytes(const EmMeta* m) {
     return ch * ss;
 }
 
-// Are the META output dimensions ones a player could act on? A file that lies
-// here hands every consumer a bogus buffer size — play_eir sizes its output as
-// total_samples * num_channels, which wraps silently into an undersized calloc.
-//
-// META is an *optional* section: the reader's contract is that a malformed one
-// is ignored (song->meta stays zeroed), not that it fails the load — same as a
-// too-short META section, which tests/test_ember_reader_bounds.c pins. Bad
-// dimensions take that same path, so a song stays readable-but-unrunnable
-// rather than being rejected wholesale.
-//
-// Zero means "not applicable" throughout EmMeta, so only nonzero garbage is
-// rejected here.
+// Validate META output dimensions so total_samples * frame_bytes cannot wrap
+// consumer allocations. Zero means "not applicable"; implausible nonzero
+// dimensions cause the optional META section to be ignored (song stays
+// readable-but-unrunnable).
 static int meta_dims_sane(const EmMeta* m) {
     if (m->sample_rate > 768000 || m->num_channels > 8)
         return 0;
@@ -203,7 +195,7 @@ static int32_t read_file_size(FILE* f, const char* path, long* out_size) {
 }
 
 static int32_t read_file_bytes(EmSong* song, const char* path) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = ember_fopen_rb(path);
     if (!f) {
         ember_logf(EMBER_LOG_ERROR, "Cannot open %s", path);
         return -1;

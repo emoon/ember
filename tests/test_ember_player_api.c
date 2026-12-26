@@ -3,6 +3,10 @@
 // ember_song_tracker(), ember_tracker_position(), multichannel read sizing,
 // caps.gmdls_size, log callbacks, pre-cancel render_all, and playback + seek.
 
+#if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "eir_test_builder.h"
 #include "ember_format.h"
 #include <ember/ember.h>
@@ -11,6 +15,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <wchar.h>
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 static int g_fails = 0;
 
@@ -419,6 +434,388 @@ static void test_log_callback(void) {
     ember_set_log_level(EMBER_LOG_WARN);
 }
 
+#ifdef _WIN32
+
+static int utf8_to_wide_buf(const char* utf8, wchar_t* wbuf, int wcap) {
+    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, wbuf, wcap) > 0 ? 0 : -1;
+}
+
+static FILE* open_utf8_wb(const char* utf8_path) {
+    wchar_t wpath[1024];
+    if (utf8_to_wide_buf(utf8_path, wpath, 1024) != 0) {
+        return NULL;
+    }
+    return _wfopen(wpath, L"wb");
+}
+
+static void remove_utf8_file(const char* utf8_path) {
+    wchar_t wpath[1024];
+    if (utf8_to_wide_buf(utf8_path, wpath, 1024) == 0) {
+        _wremove(wpath);
+    }
+}
+
+static int make_utf8_dir(const char* utf8_path) {
+    wchar_t wpath[1024];
+    if (utf8_to_wide_buf(utf8_path, wpath, 1024) != 0) {
+        return -1;
+    }
+    return CreateDirectoryW(wpath, NULL) ? 0 : -1;
+}
+
+static void remove_utf8_dir(const char* utf8_path) {
+    wchar_t wpath[1024];
+    if (utf8_to_wide_buf(utf8_path, wpath, 1024) == 0) {
+        RemoveDirectoryW(wpath);
+    }
+}
+
+static int try_create_temp_dir_attempt(const wchar_t* wtmp, DWORD pid, DWORD tick, unsigned attempt, char* out,
+                                       size_t cap) {
+    wchar_t wdir[768];
+    int wn = swprintf(wdir, 768, L"%lsember_utf8_%lu_%lu_%u", wtmp, (unsigned long)pid, (unsigned long)tick, attempt);
+    if (wn <= 0 || wn >= 768) {
+        return -1;
+    }
+    if (CreateDirectoryW(wdir, NULL)) {
+        return WideCharToMultiByte(CP_UTF8, 0, wdir, -1, out, (int)cap, NULL, NULL) > 0 ? 1 : -1;
+    }
+    return GetLastError() == ERROR_ALREADY_EXISTS ? 0 : -1;
+}
+
+static int make_unique_temp_dir(char* out, size_t cap) {
+    wchar_t wtmp[512];
+    DWORD n = GetTempPathW(512, wtmp);
+    if (n == 0 || n >= 512) {
+        return -1;
+    }
+    DWORD pid = GetCurrentProcessId();
+    DWORD tick = GetTickCount();
+    for (unsigned attempt = 0; attempt < 64u; attempt++) {
+        int rc = try_create_temp_dir_attempt(wtmp, pid, tick, attempt, out, cap);
+        if (rc != 0) {
+            return rc > 0 ? 0 : -1;
+        }
+    }
+    return -1;
+}
+
+typedef struct {
+    char name[32];
+    int had_value;
+    wchar_t* saved_w;
+} TestEnvGuard;
+
+static void env_guard_save(TestEnvGuard* g, const char* name) {
+    memset(g, 0, sizeof(*g));
+    snprintf(g->name, sizeof(g->name), "%s", name);
+    wchar_t wname[32];
+    if (utf8_to_wide_buf(name, wname, 32) != 0) {
+        return;
+    }
+    SetLastError(ERROR_SUCCESS);
+    DWORD need = GetEnvironmentVariableW(wname, NULL, 0);
+    if (need == 0 && GetLastError() != ERROR_SUCCESS) {
+        return;
+    }
+    g->saved_w = (wchar_t*)calloc(need ? (size_t)need : 1u, sizeof(wchar_t));
+    if (!g->saved_w) {
+        return;
+    }
+    if (need > 0) {
+        GetEnvironmentVariableW(wname, g->saved_w, need);
+    }
+    g->had_value = 1;
+}
+
+static void env_set_utf8(const char* name, const char* utf8_val) {
+    wchar_t wname[32];
+    if (utf8_to_wide_buf(name, wname, 32) != 0) {
+        return;
+    }
+    if (!utf8_val) {
+        SetEnvironmentVariableW(wname, NULL);
+        return;
+    }
+    int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_val, -1, NULL, 0);
+    if (wlen <= 0) {
+        return;
+    }
+    wchar_t* wval = (wchar_t*)malloc((size_t)wlen * sizeof(wchar_t));
+    if (!wval) {
+        return;
+    }
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8_val, -1, wval, wlen) > 0) {
+        SetEnvironmentVariableW(wname, wval);
+    }
+    free(wval);
+}
+
+static void env_guard_restore(TestEnvGuard* g) {
+    wchar_t wname[32];
+    if (utf8_to_wide_buf(g->name, wname, 32) == 0) {
+        SetEnvironmentVariableW(wname, g->had_value ? g->saved_w : NULL);
+    }
+    free(g->saved_w);
+    g->saved_w = NULL;
+}
+
+#else
+
+static FILE* open_utf8_wb(const char* utf8_path) {
+    return fopen(utf8_path, "wb");
+}
+
+static void remove_utf8_file(const char* utf8_path) {
+    remove(utf8_path);
+}
+
+static int make_utf8_dir(const char* utf8_path) {
+    return mkdir(utf8_path, 0700);
+}
+
+static void remove_utf8_dir(const char* utf8_path) {
+    rmdir(utf8_path);
+}
+
+static int make_unique_temp_dir(char* out, size_t cap) {
+    const char* tmp = getenv("TMPDIR");
+    if (!tmp || !tmp[0]) {
+        tmp = "/tmp";
+    }
+    int n = snprintf(out, cap, "%s/ember_utf8_XXXXXX", tmp);
+    if (n <= 0 || (size_t)n >= cap) {
+        return -1;
+    }
+    return mkdtemp(out) != NULL ? 0 : -1;
+}
+
+typedef struct {
+    char name[32];
+    int had_value;
+    char* saved;
+} TestEnvGuard;
+
+static void env_guard_save(TestEnvGuard* g, const char* name) {
+    memset(g, 0, sizeof(*g));
+    snprintf(g->name, sizeof(g->name), "%s", name);
+    const char* prev = getenv(name);
+    if (!prev) {
+        return;
+    }
+    size_t len = strlen(prev) + 1u;
+    g->saved = (char*)malloc(len);
+    if (g->saved) {
+        memcpy(g->saved, prev, len);
+        g->had_value = 1;
+    }
+}
+
+static void env_set_utf8(const char* name, const char* utf8_val) {
+    if (!utf8_val) {
+        unsetenv(name);
+    } else {
+        setenv(name, utf8_val, 1);
+    }
+}
+
+static void env_guard_restore(TestEnvGuard* g) {
+    if (g->had_value && g->saved) {
+        setenv(g->name, g->saved, 1);
+    } else {
+        unsetenv(g->name);
+    }
+    free(g->saved);
+    g->saved = NULL;
+}
+
+#endif
+
+static int write_utf8_file(const char* utf8_path, const void* data, size_t size) {
+    FILE* f = open_utf8_wb(utf8_path);
+    if (!f) {
+        return -1;
+    }
+    int ok = (fwrite(data, 1, size, f) == size);
+    fclose(f);
+    return ok ? 0 : -1;
+}
+
+typedef struct {
+    char tmp_dir[512];
+    char xdg_sub[640];
+    char xdg_dls[768];
+    char emr_path[768];
+    char dls_path[768];
+    int made_tmp;
+    int made_sub;
+    int wrote_xdg;
+    int wrote_emr;
+    int wrote_dls;
+} Utf8Fixture;
+
+static int setup_utf8_fixture(Utf8Fixture* fx) {
+    memset(fx, 0, sizeof(*fx));
+    if (make_unique_temp_dir(fx->tmp_dir, sizeof(fx->tmp_dir)) != 0) {
+        return -1;
+    }
+    fx->made_tmp = 1;
+    snprintf(fx->xdg_sub, sizeof(fx->xdg_sub), "%s/ember", fx->tmp_dir);
+    snprintf(fx->xdg_dls, sizeof(fx->xdg_dls), "%s/ember/gm.dls", fx->tmp_dir);
+    // Non-ASCII UTF-8 filenames with both Latin-1 (U+00E9) and non-ACP (U+266A).
+    snprintf(fx->emr_path, sizeof(fx->emr_path), "%s/song_\xC3\xA9_\xE2\x99\xAA.emr", fx->tmp_dir);
+    snprintf(fx->dls_path, sizeof(fx->dls_path), "%s/bank_\xC3\xA9_\xE2\x99\xAA.dls", fx->tmp_dir);
+
+    TestEmrSpec spec = { .include_eir = 1, .include_trak = 0, .num_channels = 2u, .gmdls_size = 64u };
+    EmrImage img = build_test_emr_spec(&spec);
+    if (!img.data) {
+        return -1;
+    }
+    uint8_t dls_bytes[64];
+    memset(dls_bytes, 0x5A, sizeof(dls_bytes));
+
+    fx->wrote_emr = (write_utf8_file(fx->emr_path, img.data, img.size) == 0);
+    fx->wrote_dls = (write_utf8_file(fx->dls_path, dls_bytes, sizeof(dls_bytes)) == 0);
+    free(img.data);
+    return (fx->wrote_emr && fx->wrote_dls) ? 0 : -1;
+}
+
+static int arm_xdg_fallback_bank(Utf8Fixture* fx) {
+    uint8_t dls_bytes[64];
+    memset(dls_bytes, 0x5A, sizeof(dls_bytes));
+    fx->made_sub = (make_utf8_dir(fx->xdg_sub) == 0);
+    fx->wrote_xdg = fx->made_sub && (write_utf8_file(fx->xdg_dls, dls_bytes, sizeof(dls_bytes)) == 0);
+    return fx->wrote_xdg ? 0 : -1;
+}
+
+static void cleanup_utf8_fixture(const Utf8Fixture* fx) {
+    if (fx->wrote_emr) {
+        remove_utf8_file(fx->emr_path);
+    }
+    if (fx->wrote_dls) {
+        remove_utf8_file(fx->dls_path);
+    }
+    if (fx->wrote_xdg) {
+        remove_utf8_file(fx->xdg_dls);
+    }
+    if (fx->made_sub) {
+        remove_utf8_dir(fx->xdg_sub);
+    }
+    if (fx->made_tmp) {
+        remove_utf8_dir(fx->tmp_dir);
+    }
+}
+
+static int player_gmdls_loaded(const EmSong* song) {
+    EmPlayer* player = ember_player_create(song);
+    CHECK(player != NULL, "ember_player_create() succeeded for gm.dls test");
+    if (!player) {
+        return -1;
+    }
+    EmPlaybackCaps caps = ember_player_caps(player);
+    CHECK(caps.needs_gmdls, "song caps.needs_gmdls is true");
+    int loaded = caps.gmdls_loaded ? 1 : 0;
+    ember_player_destroy(player);
+    return loaded;
+}
+
+static void check_truncated_prefix_rejected(const EmSong* song, const Utf8Fixture* fx) {
+#ifndef _WIN32
+    // Pad the valid bank path with repeated '/' so its first 4095 bytes are a
+    // loadable path, then append a suffix so total length exceeds 4095 bytes.
+    static const char k_suffix[] = "_extra";
+    const char* leaf = strrchr(fx->dls_path, '/');
+    if (!leaf) {
+        return;
+    }
+    size_t dir_len = (size_t)(leaf - fx->dls_path);
+    size_t leaf_len = strlen(leaf);
+    if (dir_len + leaf_len >= 4095u) {
+        return;
+    }
+    size_t pad_slashes = 4095u - dir_len - leaf_len;
+    char padded[4095u + sizeof(k_suffix)];
+    memcpy(padded, fx->dls_path, dir_len);
+    memset(padded + dir_len, '/', pad_slashes);
+    memcpy(padded + dir_len + pad_slashes, leaf, leaf_len);
+    memcpy(padded + 4095u, k_suffix, sizeof(k_suffix));
+
+    ember_set_gmdls_path(padded);
+    CHECK(player_gmdls_loaded(song) == 0, "oversized ember_set_gmdls_path() does not open truncated 4095-byte prefix");
+#else
+    (void)song;
+    (void)fx;
+#endif
+}
+
+static void verify_utf8_and_override_paths(const EmSong* song, Utf8Fixture* fx) {
+    TestEnvGuard saved_gmdls;
+    TestEnvGuard saved_xdg;
+    env_guard_save(&saved_gmdls, "EMBER_GMDLS");
+    env_guard_save(&saved_xdg, "XDG_DATA_HOME");
+
+    // Point XDG_DATA_HOME at empty temp dir before creating the fallback bank so
+    // positive override checks cannot accidentally pass via XDG auto-discovery.
+    env_set_utf8("XDG_DATA_HOME", fx->tmp_dir);
+    env_set_utf8("EMBER_GMDLS", NULL);
+
+    // 1. UTF-8 default path via ember_set_gmdls_path().
+    ember_set_gmdls_path(fx->dls_path);
+    CHECK(player_gmdls_loaded(song) == 1, "ember_set_gmdls_path() loaded UTF-8 path");
+
+    // 2. UTF-8 env var via EMBER_GMDLS (clears default path).
+    ember_set_gmdls_path(NULL);
+    env_set_utf8("EMBER_GMDLS", fx->dls_path);
+    CHECK(player_gmdls_loaded(song) == 1, "EMBER_GMDLS loaded UTF-8 path");
+
+    // Now arm a valid XDG fallback bank so any accidental fallthrough is detected.
+    CHECK(arm_xdg_fallback_bank(fx) == 0, "armed XDG fallback gm.dls");
+    env_set_utf8("EMBER_GMDLS", NULL);
+    ember_set_gmdls_path(NULL);
+    CHECK(player_gmdls_loaded(song) == 1, "XDG fallback gm.dls loads when no override is set");
+
+    // 3. Empty EMBER_GMDLS disables discovery even with XDG fallback armed.
+    env_set_utf8("EMBER_GMDLS", "");
+    CHECK(player_gmdls_loaded(song) == 0, "empty EMBER_GMDLS disables auto-discovery");
+
+    // 4. Oversized (>= 4096 bytes) EMBER_GMDLS must NOT fall through to XDG fallback.
+    char oversized[4200];
+    memset(oversized, 'a', sizeof(oversized) - 1u);
+    oversized[sizeof(oversized) - 1u] = '\0';
+    env_set_utf8("EMBER_GMDLS", oversized);
+    CHECK(player_gmdls_loaded(song) == 0, "oversized EMBER_GMDLS does not fall through to fallback bank");
+
+    // 5. Oversized ember_set_gmdls_path() must NOT fall through or open a truncated prefix.
+    env_set_utf8("EMBER_GMDLS", NULL);
+    ember_set_gmdls_path(oversized);
+    CHECK(player_gmdls_loaded(song) == 0, "oversized ember_set_gmdls_path() does not fall through");
+    check_truncated_prefix_rejected(song, fx);
+
+    // 6. Invalid UTF-8 byte sequence fails ember_load() cleanly.
+    EmLoadResult bad_utf8 = ember_load("\xFF\xFE.emr");
+    CHECK(bad_utf8.status == EMBER_LOAD_ERROR && bad_utf8.song == NULL,
+          "ember_load() rejects invalid UTF-8 path cleanly");
+
+    ember_set_gmdls_path(NULL);
+    env_guard_restore(&saved_gmdls);
+    env_guard_restore(&saved_xdg);
+}
+
+static void test_utf8_file_and_gmdls_paths(void) {
+    Utf8Fixture fx;
+    int ok = setup_utf8_fixture(&fx);
+    CHECK(ok == 0, "created UTF-8 temp fixture");
+    if (ok == 0) {
+        EmLoadResult loaded = ember_load(fx.emr_path);
+        CHECK(loaded.status == EMBER_LOAD_OK && loaded.song != NULL, "ember_load() opened UTF-8 path");
+        if (loaded.song) {
+            verify_utf8_and_override_paths(loaded.song, &fx);
+            ember_free(loaded.song);
+        }
+    }
+    cleanup_utf8_fixture(&fx);
+}
+
 int main(void) {
     test_log_callback();
     test_load_memory_errors();
@@ -426,6 +823,7 @@ int main(void) {
     test_unaligned_memory_and_tracker_accessors();
     check_multichannel_read_bounds();
     test_playback_and_precancel();
+    test_utf8_file_and_gmdls_paths();
     if (g_fails == 0) {
         printf("PASS: test_ember_player_api\n");
     }

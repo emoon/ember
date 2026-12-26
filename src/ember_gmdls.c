@@ -14,8 +14,16 @@ typedef struct {
     size_t loaded_path_cap;
 } GmdlsLoadTarget;
 
-static char s_default_gmdls_path[1024];
-static int s_has_default_gmdls_path = 0;
+#define EMBER_GMDLS_PATH_MAX 4096
+
+typedef enum {
+    DEFAULT_GMDLS_UNSET = 0,
+    DEFAULT_GMDLS_SET = 1,
+    DEFAULT_GMDLS_OVERSIZED = 2,
+} DefaultGmdlsState;
+
+static char s_default_gmdls_path[EMBER_GMDLS_PATH_MAX];
+static DefaultGmdlsState s_default_gmdls_state = DEFAULT_GMDLS_UNSET;
 
 static int is_none_sentinel(const char* s) {
     static const char k_none[] = "none";
@@ -49,7 +57,7 @@ static int file_exists_readable(const char* path) {
     if (!path || !path[0]) {
         return 0;
     }
-    FILE* f = fopen(path, "rb");
+    FILE* f = ember_fopen_rb(path);
     if (!f) {
         return 0;
     }
@@ -93,7 +101,7 @@ static int read_exact_size(FILE* f, const GmdlsLoadTarget* t, const char* path) 
 }
 
 static EmGmdlsStatus load_exact_file(const GmdlsLoadTarget* t, const char* path) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = ember_fopen_rb(path);
     if (!f) {
         return EmGmdlsStatus_Missing;
     }
@@ -137,7 +145,7 @@ static int try_load_candidate(const GmdlsLoadTarget* t, const char* path, EmGmdl
 
 static int try_env_subpath(const GmdlsLoadTarget* t, const char* env_val, const char* suffix,
                            EmGmdlsStatus* out_status) {
-    char cand[1024];
+    char cand[EMBER_GMDLS_PATH_MAX];
     int n = snprintf(cand, sizeof(cand), "%s%s", env_val, suffix);
     if (n <= 0 || (size_t)n >= sizeof(cand)) {
         return 0;
@@ -146,21 +154,25 @@ static int try_env_subpath(const GmdlsLoadTarget* t, const char* env_val, const 
 }
 
 static int try_xdg_candidate(const GmdlsLoadTarget* t, EmGmdlsStatus* out_status) {
-    const char* xdg = getenv("XDG_DATA_HOME");
-    if (xdg && xdg[0] != '\0') {
-        return try_env_subpath(t, xdg, "/ember/gm.dls", out_status);
-    }
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
+    char env_buf[EMBER_GMDLS_PATH_MAX];
+    int xdg_rc = ember_getenv_utf8("XDG_DATA_HOME", env_buf, sizeof(env_buf));
+    if (xdg_rc < 0) {
         return 0;
     }
-    return try_env_subpath(t, home, "/.local/share/ember/gm.dls", out_status);
+    if (xdg_rc > 0 && env_buf[0] != '\0') {
+        return try_env_subpath(t, env_buf, "/ember/gm.dls", out_status);
+    }
+    if (ember_getenv_utf8("HOME", env_buf, sizeof(env_buf)) <= 0 || env_buf[0] == '\0') {
+        return 0;
+    }
+    return try_env_subpath(t, env_buf, "/.local/share/ember/gm.dls", out_status);
 }
 
 static int try_windows_candidates(const GmdlsLoadTarget* t, EmGmdlsStatus* out_status) {
 #ifdef _WIN32
-    const char* windir = getenv("WINDIR");
-    if (windir && windir[0] != '\0' && try_env_subpath(t, windir, "\\System32\\drivers\\gm.dls", out_status)) {
+    char windir[EMBER_GMDLS_PATH_MAX];
+    if (ember_getenv_utf8("WINDIR", windir, sizeof(windir)) > 0 && windir[0] != '\0'
+        && try_env_subpath(t, windir, "\\System32\\drivers\\gm.dls", out_status)) {
         return 1;
     }
     return try_load_candidate(t, "C:\\Windows\\System32\\drivers\\gm.dls", out_status);
@@ -212,11 +224,25 @@ static void log_gmdls_outcome(const EmSong* song, EmGmdlsStatus st, const char* 
 void ember_set_gmdls_path(const char* path) {
     if (!path) {
         s_default_gmdls_path[0] = '\0';
-        s_has_default_gmdls_path = 0;
+        s_default_gmdls_state = DEFAULT_GMDLS_UNSET;
         return;
     }
-    snprintf(s_default_gmdls_path, sizeof(s_default_gmdls_path), "%s", path);
-    s_has_default_gmdls_path = 1;
+    int n = snprintf(s_default_gmdls_path, sizeof(s_default_gmdls_path), "%s", path);
+    if (n < 0 || (size_t)n >= sizeof(s_default_gmdls_path)) {
+        // Retain a disabled/oversized override so discovery neither opens a
+        // truncated prefix nor falls through to unrelated system banks.
+        s_default_gmdls_path[0] = '\0';
+        s_default_gmdls_state = DEFAULT_GMDLS_OVERSIZED;
+        return;
+    }
+    s_default_gmdls_state = DEFAULT_GMDLS_SET;
+}
+
+static EmGmdlsStatus fail_oversized_override(const GmdlsLoadTarget* t, const char* source) {
+    ember_logf(EMBER_LOG_ERROR, "gm.dls: %s path exceeds %u bytes or could not be read", source,
+               (unsigned)(EMBER_GMDLS_PATH_MAX - 1u));
+    memset(t->dst, 0, t->expected_size);
+    return EmGmdlsStatus_Missing;
 }
 
 static int try_override_sources(const GmdlsLoadTarget* t, const char* explicit_path, EmGmdlsStatus* out_status) {
@@ -224,13 +250,16 @@ static int try_override_sources(const GmdlsLoadTarget* t, const char* explicit_p
         *out_status = load_override_path(t, "", explicit_path);
         return 1;
     }
-    if (s_has_default_gmdls_path) {
-        *out_status = load_override_path(t, "", s_default_gmdls_path);
+    if (s_default_gmdls_state != DEFAULT_GMDLS_UNSET) {
+        *out_status = (s_default_gmdls_state == DEFAULT_GMDLS_SET) ? load_override_path(t, "", s_default_gmdls_path)
+                                                                   : fail_oversized_override(t, "default");
         return 1;
     }
-    const char* env_path = getenv("EMBER_GMDLS");
-    if (env_path != NULL) {
-        *out_status = load_override_path(t, "EMBER_GMDLS=", env_path);
+    char env_path[EMBER_GMDLS_PATH_MAX];
+    int env_rc = ember_getenv_utf8("EMBER_GMDLS", env_path, sizeof(env_path));
+    if (env_rc != 0) {
+        *out_status = (env_rc > 0) ? load_override_path(t, "EMBER_GMDLS=", env_path)
+                                   : fail_oversized_override(t, "EMBER_GMDLS");
         return 1;
     }
     return 0;
@@ -282,7 +311,7 @@ int32_t ember_gmdls_load_for_song(const EmSong* song, const char* explicit_path,
         return -1;
     }
 
-    char gpath[1024] = { 0 };
+    char gpath[EMBER_GMDLS_PATH_MAX] = { 0 };
     EmGmdlsStatus st
         = ember_gmdls_load_into(explicit_path, mem + song->eir_gmdls_va, song->eir_gmdls_size, gpath, sizeof(gpath));
     set_status_out(out_status, st);
