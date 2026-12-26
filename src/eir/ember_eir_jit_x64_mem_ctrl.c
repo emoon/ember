@@ -550,7 +550,7 @@ static void emit_switch_sub_min(X64Ctx* c, uint64_t min_v) {
 
 static int emit_switch_dense(X64Ctx* c, const EirJitSwitchCase* cases, uint64_t ncases, uint64_t min_v, uint32_t span,
                              uint32_t def) {
-    uint32_t* targets = (uint32_t*)malloc(span * sizeof(uint32_t));
+    uint32_t* targets = (uint32_t*)ember_arena_alloc_array(&c->arena, span, sizeof(uint32_t));
     if (!targets) {
         return x64_jit_fail(c, "out of memory (jump table targets)");
     }

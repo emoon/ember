@@ -230,17 +230,17 @@ static int build_blocks(const EirModule* m, uint32_t fi, EirExecCtx* ctx, EirRun
     if (fe.bb_count == 0) {
         return eir_ifail(env->err, env->errlen, "function has zero basic blocks");
     }
-    bstart = (uint32_t (*)[3])malloc((size_t)fe.bb_count * sizeof(*bstart));
+    bstart = (uint32_t (*)[3])ember_arena_alloc_array(env->block_arena, fe.bb_count, sizeof(*bstart));
     if (!bstart) {
         return eir_ifail(env->err, env->errlen, "out of memory allocating block table");
     }
     init_scan_step_ctx(&scan, m, &fe, &se, ctx, &dummy);
+    scan.block_arena = env->block_arena;
     scan.fb = env->fb;
     scan.err = env->err;
     scan.errlen = env->errlen;
 
     if (scan_func_blocks(m, &fe, &scan, bstart) != 0) {
-        free(bstart);
         return -1;
     }
     env->fb[fi].bstart = bstart;
@@ -393,6 +393,7 @@ static void init_exec_step_ctx(EirStepCtx* step, const EirModule* m, EirExecCtx*
     step->ctx = ctx;
     step->F = F;
     step->out_rets = out_rets;
+    step->block_arena = env->block_arena;
     step->fb = env->fb;
     step->err = env->err;
     step->errlen = env->errlen;
@@ -470,14 +471,8 @@ static int validate_exec_entry(const EirModule* m, uint32_t fi, const EirExecCtx
     return check_entry_func_signature(m, fi, err, errlen);
 }
 
-static void free_block_cache(EirFnBlocks* fb, uint32_t func_count) {
-    for (uint32_t i = 0; i < func_count; i++) {
-        free(fb[i].bstart);
-    }
-    free(fb);
-}
-
 int eir_exec(const EirModule* m, uint32_t fi, EirExecCtx* ctx, char* err, size_t errlen) {
+    EmberArena block_arena;
     EirFnBlocks* fb;
     FtzScope ftz_scope;
     EirCallArgs no_args = { NULL, 0, NULL, 0 };
@@ -487,15 +482,17 @@ int eir_exec(const EirModule* m, uint32_t fi, EirExecCtx* ctx, char* err, size_t
     if (validate_exec_entry(m, fi, ctx, err, errlen) != 0) {
         return -1;
     }
-    fb = (EirFnBlocks*)calloc(m->func_count, sizeof(EirFnBlocks));
+    ember_arena_init(&block_arena, 0);
+    fb = (EirFnBlocks*)ember_arena_calloc(&block_arena, m->func_count, sizeof(EirFnBlocks));
     if (!fb) {
+        ember_arena_destroy(&block_arena);
         return eir_ifail(err, errlen, "out of memory allocating block cache");
     }
-    env = (EirRunEnv) { fb, err, errlen };
+    env = (EirRunEnv) { &block_arena, fb, err, errlen };
     ftz_enter(&ftz_scope, m->flags);
     rc = eir_interp_run_function(m, fi, ctx, &no_args, NULL, &env);
     ftz_leave(&ftz_scope);
-    free_block_cache(fb, m->func_count);
+    ember_arena_destroy(&block_arena);
     return rc;
 }
 

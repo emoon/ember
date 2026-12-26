@@ -243,7 +243,8 @@ static int cfg_grow_edges(EirValState* v) {
     if (ncap > EIR_MAX_CFG_EDGES) {
         ncap = EIR_MAX_CFG_EDGES;
     }
-    uint32_t* grown = (uint32_t*)realloc(v->edges, ncap * sizeof(uint32_t));
+    uint32_t* grown
+        = (uint32_t*)ember_arena_grow_array(&v->cfg_arena, v->edges, v->edge_len, v->edge_cap, ncap, sizeof(uint32_t));
     if (!grown) {
         eir_vfail(v, "out of memory recording CFG edges");
         return -1;
@@ -558,86 +559,30 @@ int eir_val_verify_cfg(EirValState* v, unsigned n_int_params, unsigned n_vec_par
     return rc;
 }
 
-static size_t next_pow2_cap(size_t cur, size_t need, size_t init_cap) {
-    size_t nc = cur ? cur : init_cap;
-    while (nc < need) {
-        nc = (nc <= SIZE_MAX / 2u) ? (nc * 2u) : need;
-    }
-    return nc;
-}
-
-static int grow_scratch_array(void** ptr, size_t nbytes) {
-    void* p = realloc(*ptr, nbytes ? nbytes : 1u);
-    if (!p) {
-        return -1;
-    }
-    *ptr = p;
-    return 0;
-}
-
-static int grow_v2_word_arrays(EirValState* v, size_t nwords) {
-    if (nwords <= v->cap_nwords) {
-        return 0;
-    }
-    size_t nc = next_pow2_cap(v->cap_nwords, nwords, 64u);
-    size_t bytes = nc * sizeof(uint64_t);
-    void** targets[4] = { (void**)&v->must_in, (void**)&v->known_def, (void**)&v->killed, (void**)&v->cs_in_bits };
-    for (int i = 0; i < 4; i++) {
-        if (grow_scratch_array(targets[i], bytes) != 0) {
-            return -1;
-        }
-    }
-    v->cap_nwords = nc;
-    return 0;
-}
-
-static int grow_v2_tw_arrays(EirValState* v) {
-    if (v->tw <= v->cap_tw) {
-        return 0;
-    }
-    size_t bytes = (size_t)v->tw * sizeof(uint64_t);
-    if (grow_scratch_array((void**)&v->pcopy_seen, bytes) != 0
-        || grow_scratch_array((void**)&v->cs_out_tmp, bytes) != 0) {
-        return -1;
-    }
-    v->cap_tw = v->tw;
-    return 0;
-}
-
-static int ensure_v2_cfg_bitsets(EirValState* v) {
+static int alloc_v2_cfg_bitsets(EirValState* v) {
     size_t nwords = (size_t)v->bb_count * v->tw;
-    if (grow_v2_word_arrays(v, nwords) != 0 || grow_v2_tw_arrays(v) != 0) {
+    v->must_in = (uint64_t*)ember_arena_calloc(&v->cfg_arena, nwords, sizeof(uint64_t));
+    v->known_def = (uint64_t*)ember_arena_calloc(&v->cfg_arena, nwords, sizeof(uint64_t));
+    v->killed = (uint64_t*)ember_arena_calloc(&v->cfg_arena, nwords, sizeof(uint64_t));
+    v->cs_in_bits = (uint64_t*)ember_arena_alloc_array(&v->cfg_arena, nwords, sizeof(uint64_t));
+    v->pcopy_seen = (uint64_t*)ember_arena_calloc(&v->cfg_arena, v->tw, sizeof(uint64_t));
+    v->cs_out_tmp = (uint64_t*)ember_arena_alloc_array(&v->cfg_arena, v->tw, sizeof(uint64_t));
+    int ok_main = (v->must_in != NULL) && (v->known_def != NULL) && (v->killed != NULL);
+    int ok_aux = (v->cs_in_bits != NULL) && (v->pcopy_seen != NULL) && (v->cs_out_tmp != NULL);
+    if (!ok_main || !ok_aux) {
         return eir_val_fail(v->err, v->errlen, "out of memory allocating CFG bitsets");
     }
-    memset(v->must_in, 0, nwords * sizeof(uint64_t));
-    memset(v->known_def, 0, nwords * sizeof(uint64_t));
-    memset(v->killed, 0, nwords * sizeof(uint64_t));
-    memset(v->pcopy_seen, 0, (size_t)v->tw * sizeof(uint64_t));
     return 0;
 }
 
-static int grow_v2_bb_arrays(EirValState* v) {
-    if (v->bb_count <= v->cap_bb) {
-        return 0;
-    }
-    uint32_t nc = (uint32_t)next_pow2_cap(v->cap_bb, v->bb_count, 32u);
-    struct {
-        void** ptr;
-        size_t bytes;
-    } specs[5] = {
-        { (void**)&v->edge_off, (size_t)nc * sizeof(uint32_t) },
-        { (void**)&v->edge_cnt, (size_t)nc * sizeof(uint32_t) },
-        { (void**)&v->cs_visited, (size_t)nc },
-        { (void**)&v->cs_in_queue, (size_t)nc },
-        { (void**)&v->cs_queue, ((size_t)nc + 1u) * sizeof(uint32_t) },
-    };
-    for (int i = 0; i < 5; i++) {
-        if (grow_scratch_array(specs[i].ptr, specs[i].bytes) != 0) {
-            return -1;
-        }
-    }
-    v->cap_bb = nc;
-    return 0;
+static int alloc_v2_bb_arrays(EirValState* v) {
+    size_t n = v->bb_count;
+    v->edge_off = (uint32_t*)ember_arena_calloc(&v->cfg_arena, n, sizeof(uint32_t));
+    v->edge_cnt = (uint32_t*)ember_arena_calloc(&v->cfg_arena, n, sizeof(uint32_t));
+    v->cs_visited = (uint8_t*)ember_arena_alloc_array(&v->cfg_arena, n, 1u);
+    v->cs_in_queue = (uint8_t*)ember_arena_alloc_array(&v->cfg_arena, n, 1u);
+    v->cs_queue = (uint32_t*)ember_arena_alloc_array(&v->cfg_arena, n + 1u, sizeof(uint32_t));
+    return (v->edge_off && v->edge_cnt && v->cs_visited && v->cs_in_queue && v->cs_queue) ? 0 : -1;
 }
 
 int eir_val_ensure_cfg_buffers(EirValState* v) {
@@ -645,25 +590,15 @@ int eir_val_ensure_cfg_buffers(EirValState* v) {
     if (bs_bytes > EIR_MAX_CFG_BITSET_BYTES) {
         return eir_val_failf(v->err, v->errlen, "func %u CFG verification working set exceeds limit", v->fi);
     }
-    if (grow_v2_bb_arrays(v) != 0) {
+    ember_arena_clear(&v->cfg_arena);
+    v->edges = NULL;
+    v->edge_cap = 0;
+    if (alloc_v2_bb_arrays(v) != 0) {
         return eir_val_fail(v->err, v->errlen, "out of memory allocating CFG edge tables");
     }
-    memset(v->edge_off, 0, (size_t)v->bb_count * sizeof(uint32_t));
-    memset(v->edge_cnt, 0, (size_t)v->bb_count * sizeof(uint32_t));
-    return v->tw > 0 ? ensure_v2_cfg_bitsets(v) : 0;
+    return v->tw > 0 ? alloc_v2_cfg_bitsets(v) : 0;
 }
 
 void eir_val_free_cfg(EirValState* v) {
-    free(v->must_in);
-    free(v->known_def);
-    free(v->killed);
-    free(v->pcopy_seen);
-    free(v->cs_in_bits);
-    free(v->cs_out_tmp);
-    free(v->cs_visited);
-    free(v->cs_in_queue);
-    free(v->cs_queue);
-    free(v->edge_off);
-    free(v->edge_cnt);
-    free(v->edges);
+    ember_arena_destroy(&v->cfg_arena);
 }

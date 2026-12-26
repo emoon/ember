@@ -15,6 +15,7 @@
 #define EIR_IPRA_MAX_EDGES 524288u
 
 typedef struct {
+    EmberArena* arena;
     const EirModule* m;
     EirJitIpraAbi abi;
     EirJitCur co;
@@ -117,7 +118,8 @@ static void add_call_edge(IpraCtx* c, uint32_t callee) {
     }
     if (c->edge_len == c->edge_cap) {
         size_t ncap = c->edge_cap ? c->edge_cap * 2u : 64u;
-        uint32_t* g = (uint32_t*)realloc(c->edges, ncap * sizeof(uint32_t));
+        uint32_t* g
+            = (uint32_t*)ember_arena_grow_array(c->arena, c->edges, c->edge_len, c->edge_cap, ncap, sizeof(uint32_t));
         if (!g) {
             c->failed = 1;
             return;
@@ -648,23 +650,19 @@ static int propagate_one_func(const IpraCtx* c, EirJitFuncClobber* funcs, uint32
     return 1;
 }
 
-static const uint32_t* resolve_call_order(const IpraCtx* c, uint32_t func_count, uint32_t** out_owned) {
-    *out_owned = NULL;
+static const uint32_t* resolve_call_order(const IpraCtx* c, uint32_t func_count) {
     if (c->ra && c->ra->call_order && c->ra->func_count == func_count) {
         return c->ra->call_order;
     }
-    uint32_t* buf = (uint32_t*)malloc(func_count * sizeof(uint32_t));
-    if (!buf || eir_jit_compute_postorder(c->fn_edges, func_count, c->edges, c->m->entry_func, buf) < 0) {
-        free(buf);
+    uint32_t* buf = (uint32_t*)ember_arena_alloc_array(c->arena, func_count, sizeof(uint32_t));
+    if (!buf || eir_jit_compute_postorder_arena(c->fn_edges, func_count, c->edges, c->m->entry_func, buf, c->arena) < 0) {
         return NULL;
     }
-    *out_owned = buf;
     return buf;
 }
 
 static int propagate_call_graph(const IpraCtx* c, EirJitFuncClobber* funcs, uint32_t func_count) {
-    uint32_t* own_order = NULL;
-    const uint32_t* order = resolve_call_order(c, func_count, &own_order);
+    const uint32_t* order = resolve_call_order(c, func_count);
     if (!order) {
         return -1;
     }
@@ -675,7 +673,6 @@ static int propagate_call_graph(const IpraCtx* c, EirJitFuncClobber* funcs, uint
             changed |= propagate_one_func(c, funcs, order[idx]);
         }
     }
-    free(own_order);
     return 0;
 }
 
@@ -710,7 +707,7 @@ static void populate_ipra_from_ra(const EirJitIpraAbi* abi, const EirJitModuleRe
 }
 
 static int scan_all_ipra_funcs(IpraCtx* c, EirJitFuncClobber* funcs) {
-    c->fn_edges = (EirJitCfgBlock*)calloc(c->m->func_count, sizeof(EirJitCfgBlock));
+    c->fn_edges = (EirJitCfgBlock*)ember_arena_calloc(c->arena, c->m->func_count, sizeof(EirJitCfgBlock));
     if (!c->fn_edges) {
         return -1;
     }
@@ -733,7 +730,11 @@ int eir_jit_compute_ipra(const EirModule* m, const EirJitIpraAbi* abi, const Eir
         return -1;
     }
 
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+
     IpraCtx c = { 0 };
+    c.arena = &scratch;
     c.m = m;
     c.abi = *abi;
     c.ra = ra;
@@ -751,10 +752,7 @@ int eir_jit_compute_ipra(const EirModule* m, const EirJitIpraAbi* abi, const Eir
         apply_extra_clobbers(funcs, m->func_count, extra_clobbers);
         rc = propagate_call_graph(&c, funcs, m->func_count);
     }
-    if (own_cg) {
-        free(c.edges);
-        free(c.fn_edges);
-    }
+    ember_arena_destroy(&scratch);
     if (rc == 0) {
         out->funcs = funcs;
         out->func_count = m->func_count;

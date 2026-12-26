@@ -8,6 +8,7 @@
 // state, stream cursors, and switch jump-table planning in one place so the
 // per-ISA files own machine codegen and nothing else.
 
+#include "ember_arena.h"
 #include "ember_eir.h"
 #include "ember_eir_jit.h"
 #include "ember_eir_stream.h"
@@ -348,8 +349,12 @@ typedef struct {
 
 int eir_jit_compute_loop_weights(const EirJitCfgBlock* blocks, uint32_t bb_count, const uint32_t* edges,
                                   size_t edge_len, uint32_t* out_weights);
+int eir_jit_compute_loop_weights_arena(const EirJitCfgBlock* blocks, uint32_t bb_count, const uint32_t* edges,
+                                        size_t edge_len, uint32_t* out_weights, EmberArena* scratch);
 int eir_jit_compute_postorder(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
                                uint32_t entry_node, uint32_t* out_order);
+int eir_jit_compute_postorder_arena(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
+                                     uint32_t entry_node, uint32_t* out_order, EmberArena* scratch);
 
 // ---- Per-function call-site liveness (ember_eir_jit_liveness.c) ---------
 
@@ -402,6 +407,7 @@ typedef struct {
 } EirJitFuncRegalloc;
 
 typedef struct {
+    EmberArena arena;
     EirJitFuncRegalloc* funcs;
     uint32_t* call_order;      // [func_count]: bottom-up call-graph order (shared with IPRA)
     EirJitCfgBlock* cg_nodes; // [func_count]: module call graph (including tail calls)
@@ -524,6 +530,8 @@ typedef struct {
 
 int eir_jit_compute_licm(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
                           EirJitFuncLicm* out);
+int eir_jit_compute_licm_arena(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
+                                EirJitFuncLicm* out, EmberArena* scratch);
 
 #ifdef __cplusplus
 }

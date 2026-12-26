@@ -321,7 +321,7 @@ static int ensure_ver_buf(X64Ctx* c, uint32_t** buf, size_t* cap, size_t need) {
         while (nc < need) {
             nc *= 2u;
         }
-        uint32_t* p = (uint32_t*)realloc(*buf, nc * sizeof(uint32_t));
+        uint32_t* p = (uint32_t*)ember_arena_alloc_array(&c->arena, nc, sizeof(uint32_t));
         if (!p) {
             return x64_jit_fail(c, "out of memory (cmp version table)");
         }
@@ -339,17 +339,6 @@ int x64_jit_cmp_prepare_func(X64Ctx* c) {
         return -1;
     }
     return ensure_ver_buf(c, &c->cmp.vec_ver, &c->cmp.vec_ver_cap, c->cur_fe.vec_slots);
-}
-
-void x64_jit_cmp_free(X64Ctx* c) {
-    free(c->cmp.ent);
-    free(c->cmp.int_ver);
-    free(c->cmp.vec_ver);
-    free(c->cmp.defs);
-    c->cmp.ent = NULL;
-    c->cmp.int_ver = NULL;
-    c->cmp.vec_ver = NULL;
-    c->cmp.defs = NULL;
 }
 
 void x64_jit_cmp_block_begin(X64Ctx* c, int pass) {
@@ -452,7 +441,7 @@ static int cmp_ent_ok(const X64CmpFuse* cf, unsigned slot) {
 
 static int cmp_reserve_def(X64Ctx* c, uint32_t* out_def) {
     if (!c->cmp.ent) {
-        c->cmp.ent = (X64CmpEnt*)malloc(X64_CMP_FUSE_SLOTS * sizeof(X64CmpEnt));
+        c->cmp.ent = (X64CmpEnt*)ember_arena_alloc_array(&c->arena, X64_CMP_FUSE_SLOTS, sizeof(X64CmpEnt));
         if (!c->cmp.ent) {
             return x64_jit_fail(c, "out of memory (cmp fuse table)");
         }

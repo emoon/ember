@@ -25,46 +25,32 @@ typedef struct {
     uint32_t* depth;
 } LoopCfg;
 
-static void loop_cfg_free(LoopCfg* g) {
-    free(g->rpo_order);
-    free(g->dfs_num);
-    free(g->dfs_vertex);
-    free(g->dfs_parent);
-    free(g->idom);
-    free(g->dom_in);
-    free(g->dom_out);
-    free(g->pred_start);
-    free(g->pred_count);
-    free(g->preds);
-    free(g->depth);
-}
-
-static int loop_cfg_alloc_dom(LoopCfg* g, uint32_t n) {
-    g->rpo_order = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->dfs_num = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->dfs_vertex = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->dfs_parent = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->idom = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->dom_in = (uint32_t*)calloc(n, sizeof(uint32_t));
-    g->dom_out = (uint32_t*)calloc(n, sizeof(uint32_t));
+static int loop_cfg_alloc_dom(LoopCfg* g, uint32_t n, EmberArena* a) {
+    g->rpo_order = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->dfs_num = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->dfs_vertex = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->dfs_parent = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->idom = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->dom_in = (uint32_t*)ember_arena_calloc(a, n, sizeof(uint32_t));
+    g->dom_out = (uint32_t*)ember_arena_calloc(a, n, sizeof(uint32_t));
     return (g->rpo_order && g->dfs_num && g->dfs_vertex && g->dfs_parent && g->idom && g->dom_in && g->dom_out) ? 0
                                                                                                                  : -1;
 }
 
-static int loop_cfg_alloc_preds(LoopCfg* g, uint32_t n, size_t edge_len) {
-    g->pred_start = (uint32_t*)malloc(n * sizeof(uint32_t));
-    g->pred_count = (uint32_t*)calloc(n, sizeof(uint32_t));
-    g->preds = (uint32_t*)malloc((edge_len ? edge_len : 1u) * sizeof(uint32_t));
-    g->depth = (uint32_t*)calloc(n, sizeof(uint32_t));
+static int loop_cfg_alloc_preds(LoopCfg* g, uint32_t n, size_t edge_len, EmberArena* a) {
+    g->pred_start = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    g->pred_count = (uint32_t*)ember_arena_calloc(a, n, sizeof(uint32_t));
+    g->preds = (uint32_t*)ember_arena_alloc_array(a, edge_len ? edge_len : 1u, sizeof(uint32_t));
+    g->depth = (uint32_t*)ember_arena_calloc(a, n, sizeof(uint32_t));
     return (g->pred_start && g->pred_count && g->preds && g->depth) ? 0 : -1;
 }
 
-static int loop_cfg_alloc(LoopCfg* g, uint32_t n, size_t edge_len) {
+static int loop_cfg_alloc(LoopCfg* g, uint32_t n, size_t edge_len, EmberArena* a) {
     g->bb_count = n;
-    if (loop_cfg_alloc_preds(g, n, edge_len) < 0) {
+    if (loop_cfg_alloc_preds(g, n, edge_len, a) < 0) {
         return -1;
     }
-    return loop_cfg_alloc_dom(g, n);
+    return loop_cfg_alloc_dom(g, n, a);
 }
 
 static void reverse_u32(uint32_t* arr, uint32_t n) {
@@ -121,18 +107,27 @@ static void collect_all_postorder(PostorderDfs* d, uint32_t entry_node) {
     }
 }
 
-int eir_jit_compute_postorder(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
-                               uint32_t entry_node, uint32_t* out_order) {
-    if (!nodes || !out_order || node_count == 0) {
+static int postorder_args_ok(const EirJitCfgBlock* nodes, const uint32_t* out_order, const EmberArena* scratch,
+                             uint32_t node_count) {
+    if (!nodes || !out_order) {
+        return 0;
+    }
+    return scratch != NULL && node_count != 0u;
+}
+
+int eir_jit_compute_postorder_arena(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
+                                     uint32_t entry_node, uint32_t* out_order, EmberArena* scratch) {
+    if (!postorder_args_ok(nodes, out_order, scratch, node_count)) {
         return -1;
     }
+    EmberArenaMark mark = ember_arena_mark(scratch);
     PostorderDfs d = {
         nodes,
         node_count,
         edges,
-        (uint32_t*)malloc(node_count * sizeof(uint32_t)),
-        (uint32_t*)malloc(node_count * sizeof(uint32_t)),
-        (uint8_t*)calloc(node_count, 1),
+        (uint32_t*)ember_arena_alloc_array(scratch, node_count, sizeof(uint32_t)),
+        (uint32_t*)ember_arena_alloc_array(scratch, node_count, sizeof(uint32_t)),
+        (uint8_t*)ember_arena_calloc(scratch, node_count, 1),
         out_order,
         0,
     };
@@ -140,9 +135,16 @@ int eir_jit_compute_postorder(const EirJitCfgBlock* nodes, uint32_t node_count, 
     if (rc == 0) {
         collect_all_postorder(&d, entry_node);
     }
-    free(d.stk_node);
-    free(d.stk_ei);
-    free(d.seen);
+    ember_arena_reset(scratch, mark);
+    return rc;
+}
+
+int eir_jit_compute_postorder(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
+                               uint32_t entry_node, uint32_t* out_order) {
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+    int rc = eir_jit_compute_postorder_arena(nodes, node_count, edges, entry_node, out_order, &scratch);
+    ember_arena_destroy(&scratch);
     return rc;
 }
 
@@ -182,14 +184,14 @@ static void dfs_rpo_and_tree(const EirJitCfgBlock* blocks, const uint32_t* edges
 }
 
 static int compute_rpo(const EirJitCfgBlock* blocks, const uint32_t* edges, LoopCfg* g, uint32_t* stk_bb,
-                       uint32_t* stk_ei) {
-    uint32_t n = g->bb_count;
-    uint8_t* seen = (uint8_t*)calloc(n, 1);
+                       uint32_t* stk_ei, EmberArena* scratch) {
+    EmberArenaMark mark = ember_arena_mark(scratch);
+    uint8_t* seen = (uint8_t*)ember_arena_calloc(scratch, g->bb_count, 1);
     int rc = seen ? 0 : -1;
     if (rc == 0) {
         dfs_rpo_and_tree(blocks, edges, g, stk_bb, stk_ei, seen);
     }
-    free(seen);
+    ember_arena_reset(scratch, mark);
     return rc;
 }
 
@@ -289,14 +291,6 @@ static void lt_run_passes(LoopCfg* g, LtState* lt) {
     }
 }
 
-static void lt_free_state(LtState* lt) {
-    free(lt->semi);
-    free(lt->ancestor);
-    free(lt->best);
-    free(lt->bucket_head);
-    free(lt->bucket_next);
-}
-
 static void lt_init_arrays(LoopCfg* g, LtState* lt, uint32_t n) {
     for (uint32_t b = 0; b < n; b++) {
         g->idom[b] = UINT32_MAX;
@@ -308,24 +302,25 @@ static void lt_init_arrays(LoopCfg* g, LtState* lt, uint32_t n) {
     g->idom[0] = 0;
 }
 
-static int lt_alloc_state(LtState* lt, uint32_t n, uint32_t* stk) {
-    lt->semi = (uint32_t*)malloc(n * sizeof(uint32_t));
-    lt->ancestor = (uint32_t*)malloc(n * sizeof(uint32_t));
-    lt->best = (uint32_t*)malloc(n * sizeof(uint32_t));
-    lt->bucket_head = (uint32_t*)malloc(n * sizeof(uint32_t));
-    lt->bucket_next = (uint32_t*)malloc(n * sizeof(uint32_t));
+static int lt_alloc_state(LtState* lt, uint32_t n, uint32_t* stk, EmberArena* a) {
+    lt->semi = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    lt->ancestor = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    lt->best = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    lt->bucket_head = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    lt->bucket_next = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
     lt->stk = stk;
     return (lt->semi && lt->ancestor && lt->best && lt->bucket_head && lt->bucket_next) ? 0 : -1;
 }
 
-static int compute_idom(LoopCfg* g, uint32_t* stk) {
+static int compute_idom(LoopCfg* g, uint32_t* stk, EmberArena* scratch) {
+    EmberArenaMark mark = ember_arena_mark(scratch);
     LtState lt = { 0 };
-    int rc = lt_alloc_state(&lt, g->bb_count, stk);
+    int rc = lt_alloc_state(&lt, g->bb_count, stk, scratch);
     if (rc == 0) {
         lt_init_arrays(g, &lt, g->bb_count);
         lt_run_passes(g, &lt);
     }
-    lt_free_state(&lt);
+    ember_arena_reset(scratch, mark);
     return rc;
 }
 
@@ -341,13 +336,13 @@ static void build_dom_tree_children(const LoopCfg* g, uint32_t* dom_head, uint32
     }
 }
 
-static int compute_dom_dfs(LoopCfg* g, uint32_t* stk_node, uint32_t* stk_child) {
+static int compute_dom_dfs(LoopCfg* g, uint32_t* stk_node, uint32_t* stk_child, EmberArena* scratch) {
+    EmberArenaMark mark = ember_arena_mark(scratch);
     uint32_t n = g->bb_count;
-    uint32_t* dom_head = (uint32_t*)malloc(n * sizeof(uint32_t));
-    uint32_t* dom_next = (uint32_t*)malloc(n * sizeof(uint32_t));
+    uint32_t* dom_head = (uint32_t*)ember_arena_alloc_array(scratch, n, sizeof(uint32_t));
+    uint32_t* dom_next = (uint32_t*)ember_arena_alloc_array(scratch, n, sizeof(uint32_t));
     if (!dom_head || !dom_next) {
-        free(dom_head);
-        free(dom_next);
+        ember_arena_reset(scratch, mark);
         return -1;
     }
     build_dom_tree_children(g, dom_head, dom_next);
@@ -370,8 +365,7 @@ static int compute_dom_dfs(LoopCfg* g, uint32_t* stk_node, uint32_t* stk_child) 
             sp--;
         }
     }
-    free(dom_head);
-    free(dom_next);
+    ember_arena_reset(scratch, mark);
     return 0;
 }
 
@@ -495,37 +489,31 @@ static void collapse_all_loops(LoopCollapseCtx* c, const BackEdgeTable* bt) {
     }
 }
 
-static void loop_collapse_free(BackEdgeTable* bt, LoopCollapseCtx* cc) {
-    free(bt->count);
-    free(bt->tails);
-    free(cc->stamp);
-    free(cc->uf);
-    free(cc->loop_parent);
-}
-
-static int loop_collapse_alloc(BackEdgeTable* bt, LoopCollapseCtx* cc, uint32_t n) {
-    bt->tails = (uint32_t*)malloc(bt->total * sizeof(uint32_t));
-    cc->stamp = (uint32_t*)calloc(n, sizeof(uint32_t));
-    cc->uf = (uint32_t*)malloc(n * sizeof(uint32_t));
-    cc->loop_parent = (uint32_t*)malloc(n * sizeof(uint32_t));
+static int loop_collapse_alloc(BackEdgeTable* bt, LoopCollapseCtx* cc, uint32_t n, EmberArena* a) {
+    bt->tails = (uint32_t*)ember_arena_alloc_array(a, bt->total, sizeof(uint32_t));
+    cc->stamp = (uint32_t*)ember_arena_calloc(a, n, sizeof(uint32_t));
+    cc->uf = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
+    cc->loop_parent = (uint32_t*)ember_arena_alloc_array(a, n, sizeof(uint32_t));
     return (bt->tails && cc->stamp && cc->uf && cc->loop_parent) ? 0 : -1;
 }
 
 static int mark_all_natural_loops(const EirJitCfgBlock* blocks, const uint32_t* edges, LoopCfg* g, uint32_t* work,
-                                  uint32_t* start_buf) {
-    BackEdgeTable bt = { start_buf, (uint32_t*)calloc(g->bb_count, sizeof(uint32_t)), NULL, 0 };
+                                  uint32_t* start_buf, EmberArena* scratch) {
+    EmberArenaMark mark = ember_arena_mark(scratch);
+    BackEdgeTable bt = { start_buf, (uint32_t*)ember_arena_calloc(scratch, g->bb_count, sizeof(uint32_t)), NULL, 0 };
     if (!bt.count) {
+        ember_arena_reset(scratch, mark);
         return -1;
     }
     count_backedges(blocks, edges, g, &bt);
     LoopCollapseCtx cc = { g, NULL, NULL, NULL, work };
-    int rc = (bt.total > 0) ? loop_collapse_alloc(&bt, &cc, g->bb_count) : 0;
+    int rc = (bt.total > 0) ? loop_collapse_alloc(&bt, &cc, g->bb_count, scratch) : 0;
     if (rc == 0 && bt.total > 0) {
         fill_backedges(blocks, edges, g, &bt);
         collapse_all_loops(&cc, &bt);
         assign_loop_depths(g, bt.count, cc.loop_parent);
     }
-    loop_collapse_free(&bt, &cc);
+    ember_arena_reset(scratch, mark);
     return rc;
 }
 
@@ -536,32 +524,52 @@ static void write_loop_weights(const LoopCfg* g, uint32_t* out_weights) {
     }
 }
 
-int eir_jit_compute_loop_weights(const EirJitCfgBlock* blocks, uint32_t bb_count, const uint32_t* edges,
-                                  size_t edge_len, uint32_t* out_weights) {
-    if (!blocks || !out_weights || bb_count == 0) {
+static int loop_weights_args_ok(const EirJitCfgBlock* blocks, const uint32_t* out_weights, const EmberArena* scratch,
+                                uint32_t bb_count) {
+    if (!blocks || !out_weights) {
+        return 0;
+    }
+    return scratch != NULL && bb_count != 0u;
+}
+
+static int run_loop_weight_passes(const EirJitCfgBlock* blocks, const uint32_t* edges, LoopCfg* g, uint32_t* work,
+                                  uint32_t* stk, EmberArena* scratch) {
+    if (compute_rpo(blocks, edges, g, work, stk, scratch) < 0) {
         return -1;
     }
+    build_preds(blocks, edges, g);
+    if (compute_idom(g, stk, scratch) < 0) {
+        return -1;
+    }
+    if (compute_dom_dfs(g, work, stk, scratch) < 0) {
+        return -1;
+    }
+    return mark_all_natural_loops(blocks, edges, g, work, stk, scratch);
+}
+
+int eir_jit_compute_loop_weights_arena(const EirJitCfgBlock* blocks, uint32_t bb_count, const uint32_t* edges,
+                                        size_t edge_len, uint32_t* out_weights, EmberArena* scratch) {
+    if (!loop_weights_args_ok(blocks, out_weights, scratch, bb_count)) {
+        return -1;
+    }
+    EmberArenaMark mark = ember_arena_mark(scratch);
     LoopCfg g = { 0 };
-    uint32_t* work = (uint32_t*)malloc(bb_count * sizeof(uint32_t));
-    uint32_t* stk = (uint32_t*)malloc(bb_count * sizeof(uint32_t));
-    int rc = (!work || !stk || loop_cfg_alloc(&g, bb_count, edge_len) < 0)
-                 ? -1
-                 : compute_rpo(blocks, edges, &g, work, stk);
-    if (rc == 0) {
-        build_preds(blocks, edges, &g);
-        rc = compute_idom(&g, stk);
-    }
-    if (rc == 0) {
-        rc = compute_dom_dfs(&g, work, stk);
-    }
-    if (rc == 0) {
-        rc = mark_all_natural_loops(blocks, edges, &g, work, stk);
-    }
+    uint32_t* work = (uint32_t*)ember_arena_alloc_array(scratch, bb_count, sizeof(uint32_t));
+    uint32_t* stk = (uint32_t*)ember_arena_alloc_array(scratch, bb_count, sizeof(uint32_t));
+    int alloc_ok = (work != NULL) && (stk != NULL) && (loop_cfg_alloc(&g, bb_count, edge_len, scratch) == 0);
+    int rc = alloc_ok ? run_loop_weight_passes(blocks, edges, &g, work, stk, scratch) : -1;
     if (rc == 0) {
         write_loop_weights(&g, out_weights);
     }
-    free(work);
-    free(stk);
-    loop_cfg_free(&g);
+    ember_arena_reset(scratch, mark);
+    return rc;
+}
+
+int eir_jit_compute_loop_weights(const EirJitCfgBlock* blocks, uint32_t bb_count, const uint32_t* edges,
+                                  size_t edge_len, uint32_t* out_weights) {
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+    int rc = eir_jit_compute_loop_weights_arena(blocks, bb_count, edges, edge_len, out_weights, &scratch);
+    ember_arena_destroy(&scratch);
     return rc;
 }

@@ -141,6 +141,7 @@ typedef struct {
 } A64FlagTrack;
 
 typedef struct {
+    EmberArena arena;
     const EirModule* m;
     A64Asm a;
     A64FlagTrack flags;

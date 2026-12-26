@@ -457,21 +457,17 @@ int x64_jit_lower_pcopy(X64Ctx* c, X64LowerCur* lc) {
         return x64_jit_fail(c, "EIR pcopy count out of range");
     }
     X64PcopyOp stk_mv[64];
-    X64PcopyOp* mv = (lc->emit && count > 64u) ? (X64PcopyOp*)malloc((size_t)count * sizeof(X64PcopyOp)) : stk_mv;
+    X64PcopyOp* mv = (lc->emit && count > 64u)
+                         ? (X64PcopyOp*)ember_arena_alloc_array(&c->arena, (size_t)count, sizeof(X64PcopyOp))
+                         : stk_mv;
     if (!mv) {
         return x64_jit_fail(c, "out of memory (pcopy buffer)");
     }
     for (uint64_t k = 0; k < count; k++) {
         decode_pcopy_entry(c, lc, lc->emit ? &mv[k] : NULL);
     }
-    int rc = 0;
     if (x64_cur_overrun(lc)) {
-        rc = x64_jit_fail(c, "EIR pcopy ran past stream end");
-    } else if (lc->emit) {
-        rc = x64_jit_emit_pcopy_moves(c, mv, (unsigned)count);
+        return x64_jit_fail(c, "EIR pcopy ran past stream end");
     }
-    if (mv != stk_mv) {
-        free(mv);
-    }
-    return rc;
+    return lc->emit ? x64_jit_emit_pcopy_moves(c, mv, (unsigned)count) : 0;
 }

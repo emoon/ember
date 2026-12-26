@@ -115,6 +115,7 @@ typedef struct {
 } X64CmpFuse;
 
 typedef struct {
+    EmberArena arena;
     const EirModule* m;
     X64Asm a;
 
@@ -413,7 +414,6 @@ int x64_jit_lower_one(X64Ctx* c, X64LowerCur* lc);
 // ---- Compare & conditional branch (ember_eir_jit_x64_cmp.c) -------------
 
 int x64_jit_cmp_prepare_func(X64Ctx* c);
-void x64_jit_cmp_free(X64Ctx* c);
 void x64_jit_cmp_block_begin(X64Ctx* c, int pass);
 int x64_jit_cmp_pass0_finish(X64Ctx* c);
 void x64_jit_cmp_flush(X64Ctx* c);

@@ -759,7 +759,9 @@ int a64_jit_lower_pcopy(A64Ctx* c, A64LowerCur* lc) {
         return a64_jit_fail(c, "EIR pcopy count out of range");
     }
     A64PcopyOp stk_mv[64];
-    A64PcopyOp* mv = (lc->emit && count > 64u) ? (A64PcopyOp*)malloc((size_t)count * sizeof(A64PcopyOp)) : stk_mv;
+    A64PcopyOp* mv = (lc->emit && count > 64u)
+                         ? (A64PcopyOp*)ember_arena_alloc_array(&c->arena, (size_t)count, sizeof(A64PcopyOp))
+                         : stk_mv;
     if (!mv) {
         return a64_jit_fail(c, "out of memory (pcopy buffer)");
     }
@@ -769,14 +771,8 @@ int a64_jit_lower_pcopy(A64Ctx* c, A64LowerCur* lc) {
             mv[k] = op;
         }
     }
-    int rc = 0;
     if (a64_cur_overrun(lc)) {
-        rc = a64_jit_fail(c, "EIR pcopy ran past stream end");
-    } else if (lc->emit) {
-        rc = a64_jit_emit_pcopy_moves(c, mv, (unsigned)count);
+        return a64_jit_fail(c, "EIR pcopy ran past stream end");
     }
-    if (mv != stk_mv) {
-        free(mv);
-    }
-    return rc;
+    return lc->emit ? a64_jit_emit_pcopy_moves(c, mv, (unsigned)count) : 0;
 }

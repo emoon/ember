@@ -4,6 +4,7 @@
 // the ember_eir_validate*.c translation units (pure C, zero disasm deps).
 // /
 
+#include "ember_arena.h"
 #include "ember_eir_stream.h"
 #include "ember_eir_validate.h"
 
@@ -73,15 +74,16 @@ typedef struct {
     int last_was_term;
     uint64_t instr_count;
 
+    // Per-function CFG scratch arena (cleared between functions, destroyed once).
+    EmberArena cfg_arena;
+
     // Per-block def-before-use summaries: each array is [bb_count * tw].
     uint64_t* must_in;
     uint64_t* known_def;
     uint64_t* killed;
     uint64_t* pcopy_seen; // scratch [tw] for duplicate dst detection
-    size_t cap_nwords;
-    size_t cap_tw;
 
-    // Reusable CFG dataflow solver buffers (persisted across functions).
+    // CFG dataflow solver buffers (allocated from cfg_arena).
     uint64_t* cs_in_bits;
     uint64_t* cs_out_tmp;
     uint8_t* cs_visited;
@@ -91,7 +93,6 @@ typedef struct {
     // CFG successor edge list built during decode
     uint32_t* edge_off;
     uint32_t* edge_cnt;
-    uint32_t cap_bb;
     uint32_t* edges;
     size_t edge_len;
     size_t edge_cap;

@@ -3,6 +3,7 @@
 //
 // Pure C, zero LLVM dependencies.
 
+#include "ember_arena.h"
 #include "ember_eir_wire_internal.h"
 
 #define WIRE_MAX_SWITCH_CASES 524288u
@@ -743,13 +744,13 @@ int eir_wire_unpack(const uint8_t* v7_pay, size_t v7_size, EirWireOut* out, char
         || eir_wire_validate_sigs(&wh, v7_pay + L.sig_tab_off, err, errlen) != 0) {
         return -1;
     }
-    UnpackCtx* u = (UnpackCtx*)calloc(1, sizeof(*u));
-    UnpackFuncMeta* meta = (UnpackFuncMeta*)calloc(wh.func_count, sizeof(*meta));
-    EirFuncEntry* ftab = (EirFuncEntry*)calloc(wh.func_count, sizeof(*ftab));
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+    UnpackCtx* u = (UnpackCtx*)ember_arena_calloc(&scratch, 1, sizeof(*u));
+    UnpackFuncMeta* meta = (UnpackFuncMeta*)ember_arena_calloc(&scratch, wh.func_count, sizeof(*meta));
+    EirFuncEntry* ftab = (EirFuncEntry*)ember_arena_calloc(&scratch, wh.func_count, sizeof(*ftab));
     if (!u || !meta || !ftab) {
-        free(u);
-        free(meta);
-        free(ftab);
+        ember_arena_destroy(&scratch);
         return eir_wire_fail(err, errlen, "wire v7: out of memory");
     }
     if (eir_wire_decode_soa_ftab(&wh, v7_pay + L.ftab_off, meta, err, errlen) == 0) {
@@ -768,8 +769,6 @@ int eir_wire_unpack(const uint8_t* v7_pay, size_t v7_size, EirWireOut* out, char
     wbuf_free(&u->o_ops);
     wbuf_free(&u->o_regs);
     wbuf_free(&u->o_imms);
-    free(u);
-    free(meta);
-    free(ftab);
+    ember_arena_destroy(&scratch);
     return rc;
 }

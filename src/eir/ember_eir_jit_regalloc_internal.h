@@ -68,6 +68,7 @@ typedef struct {
 } RaCgTarget;
 
 typedef struct {
+    EmberArena* arena;
     const EirModule* m;
     EirJitRegallocAbi abi;
     EirJitCur co;
@@ -113,12 +114,17 @@ typedef struct {
     int failed;
 } RaFuncScan;
 
+typedef struct {
+    EmberArena* work;
+    EmberArena* out;
+} RaArenas;
+
 void eir_ra_load_sig(const EirModule* m, uint32_t si, EirSigEntry* out);
 void eir_ra_count_type_list(const uint8_t* types, unsigned count, unsigned* out_i, unsigned* out_v);
-int eir_ra_grow_buf(int* failed, void** ptr, size_t len, size_t* cap, size_t elem_sz);
-int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegallocAbi* abi, RaFuncScan* s);
+int eir_ra_grow_buf(EmberArena* arena, int* failed, void** ptr, size_t len, size_t* cap, size_t elem_sz);
+int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegallocAbi* abi, EmberArena* arena,
+                              RaFuncScan* s);
 int eir_ra_scan_function_body(RaFuncScan* s);
-void eir_ra_scan_function_free(RaFuncScan* s);
-int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, uint32_t func_count,
-                           EirJitCfgBlock** out_nodes, uint32_t** out_edges, uint32_t* out_order);
-int eir_ra_solve_scan_call_liveness(RaFuncScan* s, EirJitFuncLiveness* out);
+int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, const RaArenas* arenas,
+                               EirJitModuleRegalloc* out);
+int eir_ra_solve_scan_call_liveness(RaFuncScan* s, EmberArena* arena, EirJitFuncLiveness* out);

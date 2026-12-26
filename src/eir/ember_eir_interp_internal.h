@@ -4,6 +4,7 @@
 // and cross-TU declarations for the EIR C reference interpreter.
 // /
 
+#include "ember_arena.h"
 #include "ember_eir_interp.h"
 #include "ember_eir_stream.h"
 
@@ -74,6 +75,7 @@ typedef struct {
 } EirCallArgs;
 
 typedef struct {
+    EmberArena* block_arena;
     EirFnBlocks* fb;
     char* err;
     size_t errlen;
@@ -92,6 +94,7 @@ typedef struct {
     RetVals* out_rets;
     TailTransfer* tail_out;
     int* out_next;
+    EmberArena* block_arena;
     EirFnBlocks* fb;
     char* err;
     size_t errlen;

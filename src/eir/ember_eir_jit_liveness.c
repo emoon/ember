@@ -35,6 +35,7 @@ typedef struct {
 } LiveBb;
 
 typedef struct {
+    EmberArena* arena;
     const EirModule* m;
     EirJitCur co;
     EirJitCur cr;
@@ -117,7 +118,8 @@ static void add_edge(LiveCtx* lv, uint64_t tgt) {
     }
     if (lv->edge_len == lv->edge_cap) {
         size_t ncap = lv->edge_cap ? lv->edge_cap * 2u : 64u;
-        uint32_t* g = (uint32_t*)realloc(lv->edges, ncap * sizeof(uint32_t));
+        uint32_t* g = (uint32_t*)ember_arena_grow_array(lv->arena, lv->edges, lv->edge_len, lv->edge_cap, ncap,
+                                                        sizeof(uint32_t));
         if (!g) {
             lv->failed = 1;
             return;
@@ -540,7 +542,8 @@ static void scan_one_instr(LiveCtx* lv, EirOp op, LiveIns* li) {
 static int append_ins(LiveCtx* lv, const LiveIns* li) {
     if (lv->ins_len == lv->ins_cap) {
         size_t ncap = lv->ins_cap ? lv->ins_cap * 2u : 128u;
-        LiveIns* g = (LiveIns*)realloc(lv->ins, ncap * sizeof(LiveIns));
+        LiveIns* g
+            = (LiveIns*)ember_arena_grow_array(lv->arena, lv->ins, lv->ins_len, lv->ins_cap, ncap, sizeof(LiveIns));
         if (!g) {
             lv->failed = 1;
             return -1;
@@ -671,8 +674,12 @@ int eir_jit_compute_call_liveness(const EirModule* m, uint32_t fi, const EirJitF
     eir_jit_cur_init(&lv.cr, m->regs, fe.regs_off, fe.regs_len);
     eir_jit_cur_init(&lv.ci, m->imms, fe.imms_off, fe.imms_len);
 
-    lv.bbs = (LiveBb*)calloc(fe.bb_count, sizeof(LiveBb));
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+    lv.arena = &scratch;
+    lv.bbs = (LiveBb*)ember_arena_calloc(&scratch, fe.bb_count, sizeof(LiveBb));
     if (!lv.bbs) {
+        ember_arena_destroy(&scratch);
         return -1;
     }
 
@@ -694,9 +701,7 @@ int eir_jit_compute_call_liveness(const EirModule* m, uint32_t fi, const EirJitF
         }
     }
 
-    free(lv.bbs);
-    free(lv.ins);
-    free(lv.edges);
+    ember_arena_destroy(&scratch);
     return rc;
 }
 

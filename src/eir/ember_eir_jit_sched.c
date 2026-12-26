@@ -10,6 +10,7 @@
 // ---- PCOPY topological & cycle-peeling scheduler -------------------------
 
 typedef struct {
+    EmberArena arena;
     unsigned max_int;
     unsigned max_vec;
     unsigned rtop;
@@ -24,18 +25,7 @@ typedef struct {
 } PcopySched;
 
 static void pcopy_sched_free(PcopySched* ps) {
-    if (ps->done != ps->done_stk) {
-        free(ps->done);
-    }
-    if (ps->ready != ps->ready_stk) {
-        free(ps->ready);
-    }
-    if (ps->use_cnt != ps->use_stk) {
-        free(ps->use_cnt);
-    }
-    if (ps->owner != ps->owner_stk) {
-        free(ps->owner);
-    }
+    ember_arena_destroy(&ps->arena);
 }
 
 static unsigned pcopy_slot_key(const PcopySched* ps, int is_vec, unsigned slot) {
@@ -57,18 +47,19 @@ static void pcopy_compute_bounds(const EirJitPcopyOp* mv, unsigned n, unsigned m
     }
 }
 
-static void* pcopy_alloc_or_stack(void* stk, unsigned count, unsigned stk_cap, size_t elem_size) {
+static void* pcopy_alloc_or_stack(EmberArena* arena, void* stk, unsigned count, unsigned stk_cap, size_t elem_size) {
     if (count <= stk_cap) {
         return stk;
     }
-    return malloc((size_t)count * elem_size);
+    return ember_arena_alloc_array(arena, count, elem_size);
 }
 
 static int pcopy_alloc_buffers(unsigned n, unsigned total, PcopySched* ps) {
-    ps->done = (uint8_t*)pcopy_alloc_or_stack(ps->done_stk, n, 64u, sizeof(uint8_t));
-    ps->ready = (uint32_t*)pcopy_alloc_or_stack(ps->ready_stk, n, 64u, sizeof(uint32_t));
-    ps->use_cnt = (uint16_t*)pcopy_alloc_or_stack(ps->use_stk, total, 128u, sizeof(uint16_t));
-    ps->owner = (int32_t*)pcopy_alloc_or_stack(ps->owner_stk, total, 128u, sizeof(int32_t));
+    ember_arena_init(&ps->arena, 0);
+    ps->done = (uint8_t*)pcopy_alloc_or_stack(&ps->arena, ps->done_stk, n, 64u, sizeof(uint8_t));
+    ps->ready = (uint32_t*)pcopy_alloc_or_stack(&ps->arena, ps->ready_stk, n, 64u, sizeof(uint32_t));
+    ps->use_cnt = (uint16_t*)pcopy_alloc_or_stack(&ps->arena, ps->use_stk, total, 128u, sizeof(uint16_t));
+    ps->owner = (int32_t*)pcopy_alloc_or_stack(&ps->arena, ps->owner_stk, total, 128u, sizeof(int32_t));
     if (!ps->done || !ps->ready) {
         pcopy_sched_free(ps);
         return -1;

@@ -89,7 +89,7 @@ int x64_jit_grow(X64Ctx* c, void** buf, size_t* cap, size_t len, size_t elem_sz,
         return 0;
     }
     size_t nc = *cap ? *cap * 2u : 64u;
-    void* p = realloc(*buf, nc * elem_sz);
+    void* p = ember_arena_grow_array(&c->arena, *buf, len, *cap, nc, elem_sz);
     if (!p) {
         return x64_jit_fail(c, what);
     }
@@ -129,17 +129,13 @@ void x64_jit_add_fixup(X64Ctx* c, size_t at, uint32_t blk) {
     c->nfx++;
 }
 
-static void free_jtabs(X64Ctx* c) {
-    for (size_t i = 0; i < c->njtabs; i++) {
-        free(c->jtabs[i].targets);
-    }
+static void reset_jtabs(X64Ctx* c) {
     c->njtabs = 0;
 }
 
 void x64_jit_add_jtab(X64Ctx* c, size_t lea_at, size_t lea_end, uint32_t count, uint32_t* targets) {
     if (x64_jit_grow(c, (void**)&c->jtabs, &c->capjtabs, c->njtabs, sizeof(X64JTab), "out of memory (jump tables)")
         < 0) {
-        free(targets);
         return;
     }
     c->jtabs[c->njtabs].lea_at = lea_at;
@@ -437,7 +433,7 @@ static void count_sig_classes(const X64Ctx* c, uint32_t types_off, unsigned coun
 
 static void reset_func_state(X64Ctx* c) {
     c->nfx = 0;
-    free_jtabs(c);
+    reset_jtabs(c);
     c->has_alloca = 0;
     c->need_xfer = 0;
     c->need_vtmp = 0;
@@ -546,11 +542,9 @@ static void restore_blk_state(X64Ctx* c, const X64BlkSnap* s) {
     c->npfx = s->npfx;
     c->ncfx = s->ncfx;
     c->nicfx = s->nicfx;
+    c->njtabs = s->njtabs;
     c->call_idx = s->call_idx;
     c->math_stubs_used = s->math_stubs_used;
-    while (c->njtabs > s->njtabs) {
-        free(c->jtabs[--c->njtabs].targets);
-    }
 }
 
 static int emit_single_block_pass(X64Ctx* c, uint32_t b, uint32_t ops_end, uint32_t regs_end, uint32_t imms_end) {
@@ -630,7 +624,7 @@ static int patch_func_jtabs(X64Ctx* c) {
             return -1;
         }
     }
-    free_jtabs(c);
+    reset_jtabs(c);
     return 0;
 }
 
@@ -721,18 +715,11 @@ static void ctx_free(X64Ctx* c) {
     free(c->a.buf);
     free(c->bstart);
     free(c->blk_code);
-    free(c->fx);
-    free_jtabs(c);
-    free(c->jtabs);
-    free(c->cfx);
-    free(c->icfx);
     eir_jit_pool_free(&c->pool);
     eir_jit_func_liveness_free(&c->liveness);
     eir_jit_regalloc_free(&c->ra);
     eir_jit_ipra_free(&c->ipra);
-    free(c->pfx);
-    free(c->func_code);
-    x64_jit_cmp_free(c);
+    ember_arena_destroy(&c->arena);
 }
 
 // ---- Module compiler helpers & entry point -------------------------------
@@ -1067,8 +1054,10 @@ static int compile_module_body(X64Ctx* c, size_t* icall_tbl_off, EirJitModule* o
 }
 
 static int alloc_module_tables(X64Ctx* c, size_t** out_icall_off) {
-    c->func_code = (size_t*)calloc(c->m->func_count, sizeof(size_t));
-    *out_icall_off = c->m->icall_table_count ? (size_t*)calloc(c->m->icall_table_count, sizeof(size_t)) : NULL;
+    c->func_code = (size_t*)ember_arena_calloc(&c->arena, c->m->func_count, sizeof(size_t));
+    *out_icall_off = c->m->icall_table_count
+                         ? (size_t*)ember_arena_calloc(&c->arena, c->m->icall_table_count, sizeof(size_t))
+                         : NULL;
     if (!c->func_code || (c->m->icall_table_count && !*out_icall_off)) {
         return x64_jit_fail(c, "out of memory (module tables)");
     }
@@ -1094,6 +1083,7 @@ int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, siz
     }
 
     X64Ctx c = { 0 };
+    ember_arena_init(&c.arena, 0);
     c.m = m;
     c.err = err;
     c.errlen = errlen;
@@ -1107,7 +1097,6 @@ int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, siz
     }
 
     ctx_free(&c);
-    free(icall_tbl_off);
     ensure_err_message(&c, rc, err, errlen);
     return rc;
 }

@@ -185,46 +185,51 @@ static uint32_t assign_spill_homes(const RaClassInput* in, const uint8_t* in_hw,
     return sp_idx;
 }
 
-static int alloc_class_scratch(uint32_t slot_count, uint32_t spills, int want_sc, uint8_t** in_hw, uint8_t** placed,
-                               uint8_t** sc_arr) {
-    *in_hw = (uint8_t*)calloc(slot_count, 1);
-    *placed = (uint8_t*)calloc(slot_count, 1);
-    int need_sc = want_sc && spills > 0;
-    *sc_arr = need_sc ? (uint8_t*)calloc(spills, 1) : NULL;
-    int ok = (*in_hw != NULL) && (*placed != NULL) && (!need_sc || *sc_arr != NULL);
-    if (!ok) {
-        free(*in_hw);
-        free(*placed);
-        free(*sc_arr);
-        return -1;
+typedef struct {
+    uint16_t* loc;
+    uint32_t* spills;
+    uint64_t* used_mask;
+    uint64_t* scalar_hw_mask;
+    uint8_t** spill_scalar;
+} RaClassOut;
+
+static int alloc_class_scratch(const RaArenas* arenas, uint32_t slot_count, uint32_t spills, uint8_t** in_hw,
+                               uint8_t** placed, uint8_t** sc_arr) {
+    *in_hw = (uint8_t*)ember_arena_calloc(arenas->work, slot_count, 1);
+    *placed = (uint8_t*)ember_arena_calloc(arenas->work, slot_count, 1);
+    if (sc_arr) {
+        *sc_arr = spills ? (uint8_t*)ember_arena_calloc(arenas->out, spills, 1) : NULL;
     }
-    return 0;
+    int ok_sc = (!sc_arr || spills == 0 || *sc_arr != NULL);
+    return (*in_hw != NULL && *placed != NULL && ok_sc) ? 0 : -1;
 }
 
-static int assign_class_locations(const RaClassInput* in, uint16_t* out_loc, uint32_t* out_spills,
-                                  uint64_t* out_used_mask, uint64_t* out_scalar_hw_mask, uint8_t** out_spill_scalar) {
-    *out_spills = 0;
-    *out_used_mask = 0;
-    if (out_scalar_hw_mask) {
-        *out_scalar_hw_mask = 0;
+static void reset_class_out(const RaClassOut* out) {
+    *out->spills = 0;
+    *out->used_mask = 0;
+    if (out->scalar_hw_mask) {
+        *out->scalar_hw_mask = 0;
     }
+}
+
+static int assign_class_locations(const RaArenas* arenas, const RaClassInput* in, const RaClassOut* out) {
+    reset_class_out(out);
     if (in->slot_count == 0) {
         return 0;
     }
     uint8_t *in_hw = NULL, *placed = NULL, *sc_arr = NULL;
     uint32_t spills = in->slot_count > in->nreg ? (in->slot_count - in->nreg) : 0u;
-    if (alloc_class_scratch(in->slot_count, spills, out_spill_scalar != NULL, &in_hw, &placed, &sc_arr) < 0) {
+    uint8_t** sc_ptr = out->spill_scalar ? &sc_arr : NULL;
+    if (alloc_class_scratch(arenas, in->slot_count, spills, &in_hw, &placed, sc_ptr) < 0) {
         return -1;
     }
     unsigned hw_cnt = in->slot_count < in->nreg ? in->slot_count : in->nreg;
     select_hw_candidates(in, hw_cnt, in_hw);
-    *out_used_mask = assign_hw_regs(in, hw_cnt, in_hw, placed, out_loc, out_scalar_hw_mask);
-    *out_spills = assign_spill_homes(in, in_hw, out_loc, sc_arr);
-    if (out_spill_scalar) {
-        *out_spill_scalar = sc_arr;
+    *out->used_mask = assign_hw_regs(in, hw_cnt, in_hw, placed, out->loc, out->scalar_hw_mask);
+    *out->spills = assign_spill_homes(in, in_hw, out->loc, sc_arr);
+    if (out->spill_scalar) {
+        *out->spill_scalar = sc_arr;
     }
-    free(in_hw);
-    free(placed);
     return 0;
 }
 
@@ -275,37 +280,25 @@ static RaClobber lookup_call_clobber(const EirModule* m, const EirJitRegallocAbi
     return r;
 }
 
-static void free_func_costs(RaFuncCosts* fc) {
-    free(fc->int_w);
-    free(fc->vec_w);
-    free(fc->int_ccall_w);
-    free(fc->vec_ccall_w);
-    free(fc->int_icall_w);
-    free(fc->vec_icall_w);
-    free(fc->int_reg_pen);
-    free(fc->vec_reg_pen);
-    free(fc->int_aff);
-    free(fc->vec_aff);
+static int alloc_u64_pair(EmberArena* a, size_t n, uint64_t** out_a, uint64_t** out_b) {
+    *out_a = (uint64_t*)ember_arena_calloc(a, n, sizeof(uint64_t));
+    *out_b = (uint64_t*)ember_arena_calloc(a, n, sizeof(uint64_t));
+    return (*out_a && *out_b) ? 0 : -1;
 }
 
-static int alloc_u64_pair(size_t n, uint64_t** a, uint64_t** b) {
-    *a = (uint64_t*)calloc(n, sizeof(uint64_t));
-    *b = (uint64_t*)calloc(n, sizeof(uint64_t));
-    return (*a && *b) ? 0 : -1;
-}
-
-static int alloc_func_costs(RaFuncCosts* fc, uint32_t ni, uint32_t nv, unsigned nint_reg, unsigned nvec_reg) {
+static int alloc_func_costs(EmberArena* work, RaFuncCosts* fc, uint32_t ni, uint32_t nv, unsigned nint_reg,
+                            unsigned nvec_reg) {
     size_t si = ni ? ni : 1u;
     size_t sv = nv ? nv : 1u;
-    int rc = alloc_u64_pair(si, &fc->int_w, &fc->int_ccall_w);
-    rc |= alloc_u64_pair(sv, &fc->vec_w, &fc->vec_ccall_w);
-    fc->int_icall_w = (uint64_t*)calloc(si, sizeof(uint64_t));
-    fc->vec_icall_w = (uint64_t*)calloc(sv, sizeof(uint64_t));
+    int rc = alloc_u64_pair(work, si, &fc->int_w, &fc->int_ccall_w);
+    rc |= alloc_u64_pair(work, sv, &fc->vec_w, &fc->vec_ccall_w);
+    fc->int_icall_w = (uint64_t*)ember_arena_calloc(work, si, sizeof(uint64_t));
+    fc->vec_icall_w = (uint64_t*)ember_arena_calloc(work, sv, sizeof(uint64_t));
     if (!fc->int_icall_w || !fc->vec_icall_w) {
         rc = -1;
     }
-    rc |= alloc_u64_pair(si * nint_reg, &fc->int_reg_pen, &fc->int_aff);
-    rc |= alloc_u64_pair(sv * nvec_reg, &fc->vec_reg_pen, &fc->vec_aff);
+    rc |= alloc_u64_pair(work, si * nint_reg, &fc->int_reg_pen, &fc->int_aff);
+    rc |= alloc_u64_pair(work, sv * nvec_reg, &fc->vec_reg_pen, &fc->vec_aff);
     return rc ? -1 : 0;
 }
 
@@ -423,13 +416,19 @@ static void summarize_func_clobber(const RaFuncScan* s, const EirJitFuncRegalloc
     *out = (RaClobber) { ci, cvf, cvs, 1 };
 }
 
-static int solve_func_regalloc(const RaFuncScan* s, const uint32_t* bb_w, const EirJitFuncLiveness* lv,
-                               const RaClobber* clobs, RaFuncCosts* fc, EirJitFuncRegalloc* fra) {
+typedef struct {
+    const RaArenas* arenas;
+    const EirJitRegallocAbi* abi;
+    RaClobber* clobs;
+} RaSolveCtx;
+
+static int solve_func_regalloc(const RaSolveCtx* rctx, const RaFuncScan* s, const EirJitFuncLiveness* lv,
+                               RaFuncCosts* fc, EirJitFuncRegalloc* fra) {
     unsigned np_i = 0, np_v = 0;
     eir_ra_count_type_list(s->m->sig_types + s->cur_sig.types_off, s->cur_sig.param_count, &np_i, &np_v);
-    accumulate_uses_and_affs(s, bb_w, fc);
+    accumulate_uses_and_affs(s, fra->bb_weights, fc);
     if (s->call_len > 0) {
-        accumulate_call_costs(s, lv, bb_w, clobs, fc);
+        accumulate_call_costs(s, lv, fra->bb_weights, rctx->clobs, fc);
     }
     RaClassInput in_i = { s->fe.int_slots,
                           s->abi.nint_reg,
@@ -453,24 +452,27 @@ static int solve_func_regalloc(const RaFuncScan* s, const uint32_t* bb_w, const 
                           fc->vec_reg_pen,
                           fc->vec_aff,
                           s->vec_non_scalar };
-    if (assign_class_locations(&in_i, fra->int_loc, &fra->int_spill_count, &fra->used_hw_int_mask, NULL, NULL) < 0) {
+    RaClassOut out_i = { fra->int_loc, &fra->int_spill_count, &fra->used_hw_int_mask, NULL, NULL };
+    RaClassOut out_v = { fra->vec_loc, &fra->vec_spill_count, &fra->used_hw_vec_mask, &fra->scalar_vec_hw_mask,
+                         &fra->vec_spill_is_scalar };
+    if (assign_class_locations(rctx->arenas, &in_i, &out_i) < 0) {
         return -1;
     }
-    return assign_class_locations(&in_v, fra->vec_loc, &fra->vec_spill_count, &fra->used_hw_vec_mask,
-                                  &fra->scalar_vec_hw_mask, &fra->vec_spill_is_scalar);
+    return assign_class_locations(rctx->arenas, &in_v, &out_v);
 }
 
-static int alloc_func_outputs(const RaFuncScan* s, const EirJitRegallocAbi* abi, EirJitFuncRegalloc* fra,
-                              RaFuncCosts* fc) {
-    fra->int_loc = s->fe.int_slots ? (uint16_t*)calloc(s->fe.int_slots, sizeof(uint16_t)) : NULL;
-    fra->vec_loc = s->fe.vec_slots ? (uint16_t*)calloc(s->fe.vec_slots, sizeof(uint16_t)) : NULL;
-    fra->bb_weights = (uint32_t*)malloc(s->fe.bb_count * sizeof(uint32_t));
-    fra->bb_narrow32_in = (uint64_t*)malloc(s->fe.bb_count * sizeof(uint64_t));
+static int alloc_func_outputs(const RaSolveCtx* rctx, const RaFuncScan* s, EirJitFuncRegalloc* fra, RaFuncCosts* fc) {
+    EmberArena* oa = rctx->arenas->out;
+    fra->int_loc = s->fe.int_slots ? (uint16_t*)ember_arena_calloc(oa, s->fe.int_slots, sizeof(uint16_t)) : NULL;
+    fra->vec_loc = s->fe.vec_slots ? (uint16_t*)ember_arena_calloc(oa, s->fe.vec_slots, sizeof(uint16_t)) : NULL;
+    fra->bb_weights = (uint32_t*)ember_arena_alloc_array(oa, s->fe.bb_count, sizeof(uint32_t));
+    fra->bb_narrow32_in = (uint64_t*)ember_arena_alloc_array(oa, s->fe.bb_count, sizeof(uint64_t));
     int ok_loc = (!s->fe.int_slots || fra->int_loc) && (!s->fe.vec_slots || fra->vec_loc);
     if (!ok_loc || !fra->bb_weights || !fra->bb_narrow32_in) {
         return -1;
     }
-    return alloc_func_costs(fc, s->fe.int_slots, s->fe.vec_slots, abi->nint_reg, abi->nvec_reg);
+    return alloc_func_costs(rctx->arenas->work, fc, s->fe.int_slots, s->fe.vec_slots, rctx->abi->nint_reg,
+                            rctx->abi->nvec_reg);
 }
 
 typedef struct {
@@ -531,27 +533,25 @@ static void n32_run_worklist(const RaFuncScan* s, RaN32Worklist* wl, uint64_t* o
     }
 }
 
-static int solve_narrow32(const RaFuncScan* s, uint64_t* out_bb_in) {
+static int solve_narrow32(EmberArena* work, const RaFuncScan* s, uint64_t* out_bb_in) {
     uint32_t nbb = s->fe.bb_count;
     memset(out_bb_in, 0, nbb * sizeof(uint64_t));
     if (s->bbs[0].edge_count == 0) {
         out_bb_in[0] = s->narrow32_entry_in;
         return 0;
     }
+    EmberArenaMark mark = ember_arena_mark(work);
     uint8_t stk_flags[64];
     uint32_t stk_queue[65];
     int heap = (nbb > 64u);
-    uint8_t* flags = heap ? (uint8_t*)calloc(nbb, 1) : (memset(stk_flags, 0, nbb), stk_flags);
-    uint32_t* queue = heap ? (uint32_t*)malloc(((size_t)nbb + 1u) * sizeof(uint32_t)) : stk_queue;
+    uint8_t* flags = heap ? (uint8_t*)ember_arena_calloc(work, nbb, 1) : (memset(stk_flags, 0, nbb), stk_flags);
+    uint32_t* queue = heap ? (uint32_t*)ember_arena_alloc_array(work, (size_t)nbb + 1u, sizeof(uint32_t)) : stk_queue;
     int ok = (flags != NULL) && (queue != NULL);
     if (ok) {
         RaN32Worklist wl = { flags, queue, 0, 0, nbb + 1u };
         n32_run_worklist(s, &wl, out_bb_in);
     }
-    if (heap) {
-        free(flags);
-        free(queue);
-    }
+    ember_arena_reset(work, mark);
     return ok ? 0 : -1;
 }
 
@@ -612,73 +612,75 @@ static uint64_t remap_live_mask(uint64_t vmask, const uint16_t* locs, uint32_t s
     return pmask;
 }
 
-static void materialize_post_ra_liveness(const RaFuncScan* s, EirJitFuncLiveness* lv, EirJitFuncRegalloc* fra) {
+static int materialize_post_ra_liveness(EmberArena* out_arena, const RaFuncScan* s, const EirJitFuncLiveness* lv,
+                                        EirJitFuncRegalloc* fra) {
     fra->call_live_nint = (uint8_t)s->abi.nint_reg;
     fra->call_live_nvec = (uint8_t)s->abi.nvec_reg;
     if (s->lv_call_count == 0) {
         fra->call_live_ready = 1;
         fra->call_live_count = 0;
-        return;
+        return 0;
     }
     if (any_ge64_in_hw(fra->int_loc, fra->int_slot_count, s->abi.nint_reg)
         || any_ge64_in_hw(fra->vec_loc, fra->vec_slot_count, s->abi.nvec_reg)) {
-        return; // rare >64-slot promotion: caller falls back to full liveness
+        return 0; // rare >64-slot promotion: caller falls back to full liveness
+    }
+    EirJitCallLive* dst = (EirJitCallLive*)ember_arena_alloc_array(out_arena, lv->count, sizeof(EirJitCallLive));
+    if (!dst) {
+        return -1;
     }
     for (size_t k = 0; k < lv->count; k++) {
-        lv->calls[k].int_mask
-            = remap_live_mask(lv->calls[k].int_mask, fra->int_loc, fra->int_slot_count, s->abi.nint_reg);
-        lv->calls[k].vec_mask
-            = remap_live_mask(lv->calls[k].vec_mask, fra->vec_loc, fra->vec_slot_count, s->abi.nvec_reg);
+        dst[k].int_mask = remap_live_mask(lv->calls[k].int_mask, fra->int_loc, fra->int_slot_count, s->abi.nint_reg);
+        dst[k].vec_mask = remap_live_mask(lv->calls[k].vec_mask, fra->vec_loc, fra->vec_slot_count, s->abi.nvec_reg);
     }
-    fra->call_live = lv->calls;
+    fra->call_live = dst;
     fra->call_live_count = (uint32_t)lv->count;
     fra->call_live_ready = 1;
-    lv->calls = NULL;
-    lv->count = 0;
-    lv->cap = 0;
+    return 0;
 }
 
-static int run_func_pipeline(uint32_t fi, RaFuncScan* s, RaFuncCosts* fc, RaClobber* clobs, EirJitFuncRegalloc* fra) {
+static int run_func_pipeline(const RaSolveCtx* rctx, uint32_t fi, RaFuncScan* s, RaFuncCosts* fc,
+                             EirJitFuncRegalloc* fra) {
+    EmberArena* work = rctx->arenas->work;
     EirJitFuncLiveness lv = { 0 };
-    int rc = eir_jit_compute_loop_weights(s->bbs, s->fe.bb_count, s->edges, s->edge_len, fra->bb_weights);
+    int rc = eir_jit_compute_loop_weights_arena(s->bbs, s->fe.bb_count, s->edges, s->edge_len, fra->bb_weights, work);
     if (rc == 0) {
         fra->narrow32_int_mask = s->narrow32_mask;
-        rc = solve_narrow32(s, fra->bb_narrow32_in);
+        rc = solve_narrow32(work, s, fra->bb_narrow32_in);
     }
     if (rc == 0 && s->lv_call_count > 0) {
-        rc = eir_ra_solve_scan_call_liveness(s, &lv);
+        rc = eir_ra_solve_scan_call_liveness(s, work, &lv);
     }
     if (rc == 0) {
-        rc = solve_func_regalloc(s, fra->bb_weights, &lv, clobs, fc, fra);
+        rc = solve_func_regalloc(rctx, s, &lv, fc, fra);
     }
     if (rc == 0) {
         record_ipra_local_summary(s, fra);
-        materialize_post_ra_liveness(s, &lv, fra);
-        summarize_func_clobber(s, fra, clobs, &clobs[fi]);
+        rc = materialize_post_ra_liveness(rctx->arenas->out, s, &lv, fra);
     }
-    eir_jit_func_liveness_free(&lv);
+    if (rc == 0) {
+        summarize_func_clobber(s, fra, rctx->clobs, &rctx->clobs[fi]);
+    }
     return rc;
 }
 
-static int allocate_scanned_function(uint32_t fi, RaFuncScan* s, const EirJitRegallocAbi* abi, RaClobber* clobs,
-                                     EirJitFuncRegalloc* fra) {
+static int allocate_scanned_function(const RaSolveCtx* rctx, uint32_t fi, RaFuncScan* s, EirJitFuncRegalloc* fra) {
     if (s->fe.bb_count == 0) {
         fra->call_live_ready = 1;
-        fra->call_live_nint = (uint8_t)abi->nint_reg;
-        fra->call_live_nvec = (uint8_t)abi->nvec_reg;
+        fra->call_live_nint = (uint8_t)rctx->abi->nint_reg;
+        fra->call_live_nvec = (uint8_t)rctx->abi->nvec_reg;
         record_ipra_local_summary(s, fra);
-        clobs[fi].computed = 1;
+        rctx->clobs[fi].computed = 1;
         return 0;
     }
     RaFuncCosts fc = { 0 };
-    int rc = alloc_func_outputs(s, abi, fra, &fc);
+    int rc = alloc_func_outputs(rctx, s, fra, &fc);
     if (rc == 0) {
         fra->int_slot_count = s->fe.int_slots;
         fra->vec_slot_count = s->fe.vec_slots;
         fra->bb_count = s->fe.bb_count;
-        rc = run_func_pipeline(fi, s, &fc, clobs, fra);
+        rc = run_func_pipeline(rctx, fi, s, &fc, fra);
     }
-    free_func_costs(&fc);
     return rc;
 }
 
@@ -713,20 +715,7 @@ void eir_jit_regalloc_free(EirJitModuleRegalloc* ra) {
     if (!ra) {
         return;
     }
-    if (ra->funcs) {
-        for (uint32_t i = 0; i < ra->func_count; i++) {
-            free(ra->funcs[i].int_loc);
-            free(ra->funcs[i].vec_loc);
-            free(ra->funcs[i].vec_spill_is_scalar);
-            free(ra->funcs[i].bb_weights);
-            free(ra->funcs[i].bb_narrow32_in);
-            free(ra->funcs[i].call_live);
-        }
-        free(ra->funcs);
-    }
-    free(ra->call_order);
-    free(ra->cg_nodes);
-    free(ra->cg_edges);
+    ember_arena_destroy(&ra->arena);
     memset(ra, 0, sizeof(*ra));
 }
 
@@ -737,9 +726,10 @@ static int ra_args_valid(const EirModule* m, const EirJitRegallocAbi* abi, const
     return abi->nint_reg > 0 && abi->nint_reg <= 64u && abi->nvec_reg > 0 && abi->nvec_reg <= 64u;
 }
 
-static int scan_all_module_funcs(const EirModule* m, const EirJitRegallocAbi* abi, RaFuncScan* scans) {
+static int scan_all_module_funcs(const EirModule* m, const EirJitRegallocAbi* abi, EmberArena* scan_arena,
+                                 RaFuncScan* scans) {
     for (uint32_t fi = 0; fi < m->func_count; fi++) {
-        if (eir_ra_scan_function_init(m, fi, abi, &scans[fi]) < 0) {
+        if (eir_ra_scan_function_init(m, fi, abi, scan_arena, &scans[fi]) < 0) {
             return -1;
         }
         if (scans[fi].fe.bb_count > 0 && eir_ra_scan_function_body(&scans[fi]) < 0) {
@@ -747,16 +737,6 @@ static int scan_all_module_funcs(const EirModule* m, const EirJitRegallocAbi* ab
         }
     }
     return 0;
-}
-
-static void free_all_scans(RaFuncScan* scans, uint32_t count) {
-    if (!scans) {
-        return;
-    }
-    for (uint32_t fi = 0; fi < count; fi++) {
-        eir_ra_scan_function_free(&scans[fi]);
-    }
-    free(scans);
 }
 
 int eir_jit_compute_regalloc(const EirModule* m, const EirJitRegallocAbi* abi, EirJitModuleRegalloc* out) {
@@ -767,25 +747,34 @@ int eir_jit_compute_regalloc(const EirModule* m, const EirJitRegallocAbi* abi, E
     if (m->func_count == 0) {
         return 0;
     }
-    out->funcs = (EirJitFuncRegalloc*)calloc(m->func_count, sizeof(EirJitFuncRegalloc));
-    out->call_order = (uint32_t*)malloc(m->func_count * sizeof(uint32_t));
+    ember_arena_init(&out->arena, 0);
+    EmberArena scan_arena, work_arena;
+    ember_arena_init(&scan_arena, 0);
+    ember_arena_init(&work_arena, 0);
+
+    out->funcs = (EirJitFuncRegalloc*)ember_arena_calloc(&out->arena, m->func_count, sizeof(EirJitFuncRegalloc));
+    out->call_order = (uint32_t*)ember_arena_alloc_array(&out->arena, m->func_count, sizeof(uint32_t));
     out->func_count = m->func_count;
     out->nint_reg = abi->nint_reg;
     out->nvec_reg = abi->nvec_reg;
     out->inline_math_caps = abi->inline_math_caps;
-    RaClobber* clobs = (RaClobber*)calloc(m->func_count, sizeof(RaClobber));
-    RaFuncScan* scans = (RaFuncScan*)calloc(m->func_count, sizeof(RaFuncScan));
-    int rc = (!out->funcs || !out->call_order || !clobs || !scans) ? -1 : scan_all_module_funcs(m, abi, scans);
+    RaClobber* clobs = (RaClobber*)ember_arena_calloc(&scan_arena, m->func_count, sizeof(RaClobber));
+    RaFuncScan* scans = (RaFuncScan*)ember_arena_calloc(&scan_arena, m->func_count, sizeof(RaFuncScan));
+    int rc = (!out->funcs || !out->call_order || !clobs || !scans)
+                 ? -1
+                 : scan_all_module_funcs(m, abi, &scan_arena, scans);
+    RaArenas arenas = { &work_arena, &out->arena };
+    RaSolveCtx rctx = { &arenas, abi, clobs };
     if (rc == 0) {
-        rc = eir_ra_build_cg_from_scans(m, scans, m->func_count, &out->cg_nodes, &out->cg_edges, out->call_order);
+        rc = eir_ra_build_cg_from_scans(m, scans, &arenas, out);
     }
     for (uint32_t idx = 0; idx < m->func_count && rc == 0; idx++) {
         uint32_t fi = out->call_order[idx];
-        rc = allocate_scanned_function(fi, &scans[fi], abi, clobs, &out->funcs[fi]);
-        eir_ra_scan_function_free(&scans[fi]);
+        ember_arena_clear(&work_arena);
+        rc = allocate_scanned_function(&rctx, fi, &scans[fi], &out->funcs[fi]);
     }
-    free_all_scans(scans, m->func_count);
-    free(clobs);
+    ember_arena_destroy(&work_arena);
+    ember_arena_destroy(&scan_arena);
     if (rc < 0) {
         eir_jit_regalloc_free(out);
     }

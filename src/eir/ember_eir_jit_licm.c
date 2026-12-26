@@ -784,15 +784,17 @@ static int scan_function_blocks(LicmCtx* c) {
 }
 
 static int compute_loop_depths(const LicmCtx* c, uint32_t* out_weights) {
-    EirJitCfgBlock* blks = (EirJitCfgBlock*)malloc(c->bb_count * sizeof(EirJitCfgBlock));
+    EmberArenaMark mark = ember_arena_mark(c->arena);
+    EirJitCfgBlock* blks = (EirJitCfgBlock*)ember_arena_alloc_array(c->arena, c->bb_count, sizeof(EirJitCfgBlock));
     if (!blks) {
+        ember_arena_reset(c->arena, mark);
         return -1;
     }
     for (uint32_t b = 0; b < c->bb_count; b++) {
         blks[b] = c->bbs[b].cfg;
     }
-    int rc = eir_jit_compute_loop_weights(blks, c->bb_count, c->edges, c->edge_len, out_weights);
-    free(blks);
+    int rc = eir_jit_compute_loop_weights_arena(blks, c->bb_count, c->edges, c->edge_len, out_weights, c->arena);
+    ember_arena_reset(c->arena, mark);
     return rc;
 }
 
@@ -880,33 +882,43 @@ static void maybe_hoist_candidates(const LicmCtx* c, const EirFuncEntry* fe, con
     }
 }
 
-int eir_jit_compute_licm(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
-                          EirJitFuncLicm* out) {
+int eir_jit_compute_licm_arena(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
+                                EirJitFuncLicm* out, EmberArena* scratch) {
     memset(out, 0, sizeof(*out));
+    if (!scratch) {
+        return -1;
+    }
+    EmberArenaMark mark = ember_arena_mark(scratch);
     EirFuncEntry fe = { 0 };
     LicmCtx c = { 0 };
+    c.arena = scratch;
     if (init_licm_func(m, fi, abi, &fe, &c) < 0) {
+        ember_arena_reset(scratch, mark);
         return -1;
     }
     if (fe.bb_count == 0) {
+        ember_arena_reset(scratch, mark);
         return 0;
     }
     const uint32_t* shared_w = shared_loop_weights(ra, fe.bb_count);
     c.skip_edges = (shared_w != NULL);
-    c.bbs = (LicmBb*)calloc(fe.bb_count, sizeof(LicmBb));
-    uint32_t* own_w = shared_w ? NULL : (uint32_t*)malloc(fe.bb_count * sizeof(uint32_t));
+    c.bbs = (LicmBb*)ember_arena_calloc(scratch, fe.bb_count, sizeof(LicmBb));
+    uint32_t* own_w = shared_w ? NULL : (uint32_t*)ember_arena_alloc_array(scratch, fe.bb_count, sizeof(uint32_t));
     int alloc_ok = c.bbs && (shared_w || own_w);
     int rc = alloc_ok ? scan_function_blocks(&c) : -1;
     if (rc == 0) {
         out->narrow32_int_mask = c.narrow32_mask;
         maybe_hoist_candidates(&c, &fe, ra, shared_w, own_w, out);
     }
-    free(own_w);
-    free(c.bbs);
-    free(c.edges);
-    free(c.page_uses);
-    free(c.int_uses);
-    free(c.fp_uses);
-    free(c.v128_uses);
+    ember_arena_reset(scratch, mark);
+    return rc;
+}
+
+int eir_jit_compute_licm(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,
+                          EirJitFuncLicm* out) {
+    EmberArena scratch;
+    ember_arena_init(&scratch, 0);
+    int rc = eir_jit_compute_licm_arena(m, fi, abi, ra, out, &scratch);
+    ember_arena_destroy(&scratch);
     return rc;
 }

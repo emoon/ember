@@ -215,7 +215,7 @@ static int resolve_parallel_worker_fi(const EirStepCtx* s, uint32_t table_idx, u
 }
 
 static int run_parallel_items(EirStepCtx* s, uint32_t callee_fi, uint32_t count, uint32_t ctx_va) {
-    EirRunEnv env = { s->fb, s->err, s->errlen };
+    EirRunEnv env = { s->block_arena, s->fb, s->err, s->errlen };
     s->ctx->in_parallel_worker = 1;
     for (uint32_t idx = 0; idx < count; idx++) {
         uint64_t arg_i[2] = { (uint64_t)idx, (uint64_t)ctx_va };
@@ -381,7 +381,7 @@ static int exec_internal_call(EirStepCtx* s, const CallExecSpec* cs, const CallD
     }
     memset(&rets, 0, sizeof(rets));
     cargs = (EirCallArgs) { dec->arg_i, dec->n_int_p, dec->arg_v, dec->n_vec_p };
-    env = (EirRunEnv) { s->fb, s->err, s->errlen };
+    env = (EirRunEnv) { s->block_arena, s->fb, s->err, s->errlen };
     if (eir_interp_run_function(s->m, callee_fi, s->ctx, &cargs, &rets, &env) != 0) {
         return -1;
     }

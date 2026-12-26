@@ -47,6 +47,7 @@ typedef struct {
 } LicmBb;
 
 typedef struct {
+    EmberArena* arena;
     const EirModule* m;
     EirJitLicmAbi abi;
     EirJitCur co;
@@ -120,7 +121,7 @@ static inline int licm_grow(LicmCtx* c, void** ptr, size_t len, size_t* cap, siz
         return 0;
     }
     size_t ncap = *cap ? *cap * 2u : 64u;
-    void* g = realloc(*ptr, ncap * elem_sz);
+    void* g = ember_arena_grow_array(c->arena, *ptr, len, *cap, ncap, elem_sz);
     if (!g) {
         c->failed = 1;
         return -1;

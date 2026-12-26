@@ -7,6 +7,7 @@
 #include <string.h>
 
 typedef struct {
+    EmberArena* arena;
     const EirModule* m;
     EirJitCfgBlock* nodes;
     uint32_t* edges;
@@ -21,12 +22,12 @@ static inline int ra_overrun(const RaFuncScan* s) {
            || s->ci.overrun != EIR_STREAM_OK;
 }
 
-int eir_ra_grow_buf(int* failed, void** ptr, size_t len, size_t* cap, size_t elem_sz) {
+int eir_ra_grow_buf(EmberArena* arena, int* failed, void** ptr, size_t len, size_t* cap, size_t elem_sz) {
     if (len < *cap) {
         return 0;
     }
     size_t ncap = *cap ? *cap * 2u : 64u;
-    void* g = realloc(*ptr, ncap * elem_sz);
+    void* g = ember_arena_grow_array(arena, *ptr, len, *cap, ncap, elem_sz);
     if (!g) {
         *failed = 1;
         return -1;
@@ -58,7 +59,7 @@ static void ra_add_edge(RaFuncScan* s, uint64_t tgt) {
         s->failed = 1;
         return;
     }
-    if (eir_ra_grow_buf(&s->failed, (void**)&s->edges, s->edge_len, &s->edge_cap, sizeof(uint32_t)) == 0) {
+    if (eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->edges, s->edge_len, &s->edge_cap, sizeof(uint32_t)) == 0) {
         s->edges[s->edge_len++] = (uint32_t)tgt;
         s->bbs[s->cur_bb].edge_count++;
     }
@@ -68,7 +69,7 @@ static void ra_record_slot_common(RaFuncScan* s, int is_vec, unsigned slot, EirT
     if (is_vec && slot < s->fe.vec_slots && !eir_type_is_fp_scalar(ty)) {
         s->vec_non_scalar[slot] = 1;
     }
-    if (eir_ra_grow_buf(&s->failed, (void**)&s->uses, s->use_len, &s->use_cap, sizeof(RaSlotUse)) == 0) {
+    if (eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->uses, s->use_len, &s->use_cap, sizeof(RaSlotUse)) == 0) {
         s->uses[s->use_len++] = (RaSlotUse) { slot, s->cur_bb, (uint8_t)is_vec };
     }
 }
@@ -134,7 +135,9 @@ static void ra_note_vec_def_non_scalar(RaFuncScan* s, unsigned slot) {
 }
 
 static void ra_add_cg_target(RaFuncScan* s, uint32_t target, int is_icall) {
-    if (!s->failed && eir_ra_grow_buf(&s->failed, (void**)&s->cg_targets, s->cg_len, &s->cg_cap, sizeof(RaCgTarget)) == 0) {
+    if (!s->failed
+        && eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->cg_targets, s->cg_len, &s->cg_cap, sizeof(RaCgTarget))
+               == 0) {
         s->cg_targets[s->cg_len++] = (RaCgTarget) { target, (uint8_t)is_icall };
     }
 }
@@ -144,13 +147,15 @@ static void ra_note_aff(RaFuncScan* s, int is_vec, unsigned slot, unsigned pref_
     if (s->failed || pref_reg >= limit) {
         return;
     }
-    if (eir_ra_grow_buf(&s->failed, (void**)&s->affs, s->aff_len, &s->aff_cap, sizeof(RaAffinity)) == 0) {
+    if (eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->affs, s->aff_len, &s->aff_cap, sizeof(RaAffinity)) == 0) {
         s->affs[s->aff_len++] = (RaAffinity) { slot, s->cur_bb, (uint8_t)is_vec, (uint8_t)pref_reg };
     }
 }
 
 static void ra_add_call(RaFuncScan* s, RaCallSite cs) {
-    if (!s->failed && eir_ra_grow_buf(&s->failed, (void**)&s->calls, s->call_len, &s->call_cap, sizeof(RaCallSite)) == 0) {
+    if (!s->failed
+        && eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->calls, s->call_len, &s->call_cap, sizeof(RaCallSite))
+               == 0) {
         s->calls[s->call_len++] = cs;
     }
 }
@@ -623,7 +628,7 @@ static int commit_scanned_ins(RaFuncScan* s, RaBbInfo* bb) {
     if (!bb->has_call) {
         return 0;
     }
-    if (eir_ra_grow_buf(&s->failed, (void**)&s->ins, s->ins_len, &s->ins_cap, sizeof(RaLiveIns)) != 0) {
+    if (eir_ra_grow_buf(s->arena, &s->failed, (void**)&s->ins, s->ins_len, &s->ins_cap, sizeof(RaLiveIns)) != 0) {
         return -1;
     }
     s->ins[s->ins_len++] = s->cur_ins;
@@ -702,15 +707,15 @@ static void note_sig_params(RaFuncScan* s) {
 }
 
 static int alloc_scan_buffers(RaFuncScan* s) {
-    s->bbs = (EirJitCfgBlock*)calloc(s->fe.bb_count, sizeof(EirJitCfgBlock));
-    s->bb_info = (RaBbInfo*)calloc(s->fe.bb_count, sizeof(RaBbInfo));
-    s->bb_n32_set = (uint64_t*)calloc((size_t)s->fe.bb_count * 2u, sizeof(uint64_t));
+    s->bbs = (EirJitCfgBlock*)ember_arena_calloc(s->arena, s->fe.bb_count, sizeof(EirJitCfgBlock));
+    s->bb_info = (RaBbInfo*)ember_arena_calloc(s->arena, s->fe.bb_count, sizeof(RaBbInfo));
+    s->bb_n32_set = (uint64_t*)ember_arena_calloc(s->arena, (size_t)s->fe.bb_count * 2u, sizeof(uint64_t));
     s->bb_n32_clr = s->bb_n32_set ? (s->bb_n32_set + s->fe.bb_count) : NULL;
     size_t ni = s->fe.int_slots ? s->fe.int_slots : 1u;
     size_t nv = s->fe.vec_slots ? s->fe.vec_slots : 1u;
-    s->vec_non_scalar = (uint8_t*)calloc(nv, 1);
-    s->int_def = (uint8_t*)calloc(ni, 1);
-    s->vec_def = (uint8_t*)calloc(nv, 1);
+    s->vec_non_scalar = (uint8_t*)ember_arena_calloc(s->arena, nv, 1);
+    s->int_def = (uint8_t*)ember_arena_calloc(s->arena, ni, 1);
+    s->vec_def = (uint8_t*)ember_arena_calloc(s->arena, nv, 1);
     int ok_bb = (s->bbs != NULL) && (s->bb_info != NULL) && (s->bb_n32_set != NULL);
     int ok_sl = (s->vec_non_scalar != NULL) && (s->int_def != NULL) && (s->vec_def != NULL);
     return (ok_bb && ok_sl) ? 0 : -1;
@@ -723,8 +728,10 @@ static int validate_scan_sig(const EirModule* m, const EirSigEntry* sig) {
     return ((uint64_t)sig->types_off + sig->param_count + sig->ret_count <= m->sig_types_size) ? 0 : -1;
 }
 
-int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegallocAbi* abi, RaFuncScan* s) {
+int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegallocAbi* abi, EmberArena* arena,
+                              RaFuncScan* s) {
     memset(s, 0, sizeof(*s));
+    s->arena = arena;
     s->m = m;
     s->abi = *abi;
     s->narrow32_mask = ~UINT64_C(0);
@@ -750,22 +757,6 @@ int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegal
     return 0;
 }
 
-void eir_ra_scan_function_free(RaFuncScan* s) {
-    free(s->bbs);
-    free(s->bb_info);
-    free(s->bb_n32_set);
-    free(s->edges);
-    free(s->ins);
-    free(s->uses);
-    free(s->calls);
-    free(s->cg_targets);
-    free(s->affs);
-    free(s->vec_non_scalar);
-    free(s->int_def);
-    free(s->vec_def);
-    memset(s, 0, sizeof(*s));
-}
-
 // ---- Call-graph construction from single-pass scans ----------------------
 
 static void cg_add_edge(RaCgBuilder* b, uint32_t callee) {
@@ -776,7 +767,7 @@ static void cg_add_edge(RaCgBuilder* b, uint32_t callee) {
     if (callee == b->cur_fi) {
         return;
     }
-    if (eir_ra_grow_buf(&b->failed, (void**)&b->edges, b->edge_len, &b->edge_cap, sizeof(uint32_t)) == 0) {
+    if (eir_ra_grow_buf(b->arena, &b->failed, (void**)&b->edges, b->edge_len, &b->edge_cap, sizeof(uint32_t)) == 0) {
         b->edges[b->edge_len++] = callee;
         b->nodes[b->cur_fi].edge_count++;
     }
@@ -813,21 +804,28 @@ static int collect_cg_edges_from_scans(RaCgBuilder* b, const RaFuncScan* scans, 
     return b->failed ? -1 : 0;
 }
 
-int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, uint32_t func_count,
-                           EirJitCfgBlock** out_nodes, uint32_t** out_edges, uint32_t* out_order) {
+static int cg_init_nodes(RaCgBuilder* b, const EirModule* m, EmberArena* out_arena, uint32_t func_count) {
+    b->arena = out_arena;
+    b->m = m;
+    b->nodes = (EirJitCfgBlock*)ember_arena_calloc(out_arena, func_count, sizeof(EirJitCfgBlock));
+    return b->nodes ? 0 : -1;
+}
+
+int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, const RaArenas* arenas,
+                               EirJitModuleRegalloc* out) {
     RaCgBuilder b = { 0 };
-    b.m = m;
-    b.nodes = (EirJitCfgBlock*)calloc(func_count, sizeof(EirJitCfgBlock));
-    int rc = b.nodes ? collect_cg_edges_from_scans(&b, scans, func_count) : -1;
+    uint32_t func_count = out->func_count;
+    int rc = cg_init_nodes(&b, m, arenas->out, func_count);
     if (rc == 0) {
-        rc = eir_jit_compute_postorder(b.nodes, func_count, b.edges, m->entry_func, out_order);
+        rc = collect_cg_edges_from_scans(&b, scans, func_count);
     }
     if (rc == 0) {
-        *out_nodes = b.nodes;
-        *out_edges = b.edges;
-    } else {
-        free(b.nodes);
-        free(b.edges);
+        rc = eir_jit_compute_postorder_arena(b.nodes, func_count, b.edges, m->entry_func, out->call_order,
+                                             arenas->work);
+    }
+    if (rc == 0) {
+        out->cg_nodes = b.nodes;
+        out->cg_edges = b.edges;
     }
     return rc;
 }
@@ -893,21 +891,21 @@ static void populate_scan_call_masks(const RaFuncScan* s, EirJitCallLive* calls)
     }
 }
 
-int eir_ra_solve_scan_call_liveness(RaFuncScan* s, EirJitFuncLiveness* out) {
+int eir_ra_solve_scan_call_liveness(RaFuncScan* s, EmberArena* arena, EirJitFuncLiveness* out) {
+    out->calls = NULL;
     out->count = 0;
+    out->cap = 0;
     if (s->lv_call_count == 0) {
         return 0;
     }
-    if (s->lv_call_count > out->cap) {
-        EirJitCallLive* g = (EirJitCallLive*)realloc(out->calls, s->lv_call_count * sizeof(EirJitCallLive));
-        if (!g) {
-            return -1;
-        }
-        out->calls = g;
-        out->cap = s->lv_call_count;
+    EirJitCallLive* calls = (EirJitCallLive*)ember_arena_alloc_array(arena, s->lv_call_count, sizeof(EirJitCallLive));
+    if (!calls) {
+        return -1;
     }
     solve_scan_liveness_dataflow(s);
-    populate_scan_call_masks(s, out->calls);
+    populate_scan_call_masks(s, calls);
+    out->calls = calls;
     out->count = s->lv_call_count;
+    out->cap = s->lv_call_count;
     return 0;
 }
