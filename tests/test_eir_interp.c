@@ -1,5 +1,5 @@
 // test_eir_interp.c — synthetic semantics test suite for the dependency-free
-// EIR C reference interpreter (issue #133, ADR 0008).
+// EIR C reference interpreter.
 //
 // Exercises:
 //   1. Authoritative C load-time validation gate rejection + 4 GiB OS
@@ -504,7 +504,7 @@ static void test_guard_reservation_and_validation_gate(void) {
     mod_free(&oob);
 
     // 64-bit base narrowing: base = 0x3000000C0 lands at VA 0xC0 for store,
-    // load, and memset (ADR 0006 §3 row 12).
+    // load, and memset.
     ModBuild bn;
     mod_init(&bn);
     s_void = mod_add_sig(&bn, NULL, 0, NULL, 0);

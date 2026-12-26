@@ -1,5 +1,5 @@
 // ember_eir_jit_a64.c — single-pass AArch64 (NEON) JIT backend driver for
-// Ember IR v2 (EIR_VERSION = 6, ADR 0008, issue #136): compiler context,
+// Ember IR (EIR_VERSION = 6): compiler context,
 // fixup & pool management, block scan, frame layout, per-function compilation,
 // host-ABI entry shim, and module W^X finalization.
 // /

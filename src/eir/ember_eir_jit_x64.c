@@ -1,5 +1,5 @@
 // ember_eir_jit_x64.c — single-pass x86-64 (SSE2 + SSE4.1) JIT backend for
-// Ember IR v2 (EIR_VERSION = 6, ADR 0008, issue #135).
+// Ember IR (EIR_VERSION = 6).
 //
 // Register roles (System V AMD64):
 //   r15         : pinned flat-memory base (host pointer to guest VA 0)

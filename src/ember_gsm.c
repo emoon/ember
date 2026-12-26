@@ -1,7 +1,7 @@
 // ember_gsm.c — Self-contained pure-C MS-GSM 6.10 (WAV49) RPE-LTP decoder.
 //
 // Implements ETSI EN 300 961 (GSM 06.10) §4.3 fixed-point decoding with
-// Microsoft WAV49 65-byte LSB-first dual-frame packing and ADR 0006 guest
+// Microsoft WAV49 65-byte LSB-first dual-frame packing and guest
 // memory bounds validation. Zero external dependencies.
 
 #include "ember_gsm.h"

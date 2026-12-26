@@ -1,4 +1,4 @@
-// ember_eir_jit_a64_mem_ctrl.c — ADR 0006 UXTW flat-memory addressing,
+// ember_eir_jit_a64_mem_ctrl.c — UXTW flat-memory addressing,
 // LOAD/STORE/MEMSET/ALLOCA, SWITCH, simple branches/moves, and top-level
 // instruction dispatch for the EIR AArch64 JIT backend.
 // /
@@ -7,7 +7,7 @@
 
 #include <stdlib.h>
 
-// ---- ADR 0006 §3 / ADR 0008 row 14: flat guest-memory addressing ---------
+// ---- Flat guest-memory addressing ----------------------------------------
 
 // Unsigned negation ensures d32 == 0x80000000 (INT32_MIN) never triggers UB
 // or miscompiles to `sub #0`.

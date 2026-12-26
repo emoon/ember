@@ -1,6 +1,6 @@
 #pragma once
 
-// Per-point narrow32 forward must-analysis, ADR 0006 containment across loop
+// Per-point narrow32 forward must-analysis, 32-bit containment across loop
 // back edges / joins / self-def loads / PCOPY / entry-block back edges, and
 // single-decode shared-analysis equivalence tests. Included by test_eir_jit_x64.c.
 
@@ -129,13 +129,13 @@ static Buf build_back_edge_hostile_mod(void) {
 }
 
 static void check_narrow32_loop_back_edge_soundness(void) {
-    // ADR 0006 hostile test: slot 0 enters loop header bb1 as narrow PTR (0x40),
+    // Hostile test: slot 0 enters loop header bb1 as narrow PTR (0x40),
     // is redefined as dirty I64 (0x3_0000_0044 = +12 GiB) on back edge bb2->bb1.
     Buf pay = build_back_edge_hostile_mod();
     EirModule mod = { 0 };
     EirJitModuleRegalloc ra = { 0 };
     parse_and_regalloc_x64(&pay, 0u, &mod, &ra, "n32 backedge");
-    check_n32_bb_bit(&ra.funcs[0], 1u, 0u, 0u, "ADR 0006 VIOLATION: back-edge i64 did not clear slot 0 at bb1");
+    check_n32_bb_bit(&ra.funcs[0], 1u, 0u, 0u, "containment violation: back-edge i64 did not clear slot 0 at bb1");
     eir_jit_regalloc_free(&ra);
     eir_module_free(&mod);
 
@@ -183,7 +183,7 @@ static void check_narrow32_diamond_join_soundness(void) {
     EirModule mod = { 0 };
     EirJitModuleRegalloc ra = { 0 };
     parse_and_regalloc_x64(&pay, 0u, &mod, &ra, "n32 join");
-    check_n32_bb_bit(&ra.funcs[1], 3u, 1u, 0u, "ADR 0006 VIOLATION: diamond join did not clear slot 1 at bb3");
+    check_n32_bb_bit(&ra.funcs[1], 3u, 1u, 0u, "containment violation: diamond join did not clear slot 1 at bb3");
     eir_jit_regalloc_free(&ra);
     eir_module_free(&mod);
 
@@ -232,7 +232,7 @@ static void check_narrow32_self_def_pcopy_and_bb0_loop(void) {
     EirModule mod = { 0 };
     EirJitModuleRegalloc ra = { 0 };
     parse_and_regalloc_x64(&pay, 0u, &mod, &ra, "n32 bb0-loop");
-    check_n32_bb_bit(&ra.funcs[1], 0u, 0u, 0u, "ADR 0006 VIOLATION: bb0 back-edge pcopy i64 must clear bit 0");
+    check_n32_bb_bit(&ra.funcs[1], 0u, 0u, 0u, "containment violation: bb0 back-edge pcopy i64 must clear bit 0");
     check_n32_bb_bit(&ra.funcs[1], 0u, 1u, 1u, "expected bb0 back-edge pcopy i32 to preserve bit 1");
     eir_jit_regalloc_free(&ra);
     eir_module_free(&mod);
@@ -357,7 +357,7 @@ static void check_single_decode_equivalence(void) {
 }
 
 static void test_x64_per_point_narrow32(void) {
-    printf("  Per-point narrow32 (precision, back-edge/join/bb0-loop ADR 0006, single-decode equiv) ... ");
+    printf("  Per-point narrow32 (precision, back-edge/join/bb0-loop containment, single-decode equiv) ... ");
     fflush(stdout);
     size_t sz_clean = compile_per_point_narrow32_witness(0);
     size_t sz_reused = compile_per_point_narrow32_witness(1);

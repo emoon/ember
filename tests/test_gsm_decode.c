@@ -1,4 +1,4 @@
-// test_gsm_decode.c — Unit, golden-vector, ADR 0006 bounds, and seeded fuzz
+// test_gsm_decode.c — Unit, golden-vector, bounds, and seeded fuzz
 // tests for the embedded zero-dependency MS-GSM 6.10 (WAV49) decoder
 // (src/ember_gsm.{h,c}).
 
@@ -149,7 +149,7 @@ static void test_zero_and_truncated_and_bounds(void) {
     CHECK(call_gsm_guest(tm, 0u, 0u, 65, -1, &dec) != 0, "dst_samples=-1 accepted");
     CHECK(call_gsm_guest(tm, 0u, 0u, 65, INT32_MIN, &dec) != 0, "dst_samples=INT_MIN accepted");
 
-    // Out-of-bounds and 32-bit wrap guest spans (ADR 0006).
+    // Out-of-bounds and 32-bit wrap guest spans.
     const struct {
         uint32_t dst_va;
         uint32_t src_va;

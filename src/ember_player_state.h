@@ -16,7 +16,7 @@
 #define EIR_PLAYER_ALLOCA_ARENA (1u << 20)
 // Margin kept behind an in-window seek target so trailing scope windows stay resident.
 #define EIR_PLAYER_SEEK_SCOPE_MARGIN 4096u
-// Initial in-flight chunk estimate covering up to 2048-frame chunked wrappers (ADR 0009).
+// Initial in-flight chunk estimate covering up to 2048-frame chunked wrappers.
 #define EIR_PLAYER_DEFAULT_COMMIT_MARGIN 2048u
 
 struct EirPlayerState {
@@ -27,7 +27,7 @@ struct EirPlayerState {
     uint64_t mem_size;
     uint64_t commit_low_end; // active guest span [0, commit_low_end) committed on Win32
 
-    // Background render thread & HOST_COMMIT pacing state (ADR 0009).
+    // Background render thread & HOST_COMMIT pacing state.
     EmberThread worker;
     bool worker_started; // guarded by state->mu
     bool user_cancelled; // guarded by state->mu; distinguishes external cancel from seek stop
@@ -55,7 +55,7 @@ struct EirPlayerState {
     uint32_t scope_ring_frames;
     int uses_host_commit;
 
-    // External gm.dls sample bank status & cached programmatic injection (ADR 0007).
+    // External gm.dls sample bank status & cached programmatic injection.
     Ember_GmdlsStatus gmdls_status;
     uint8_t* gmdls_injected;
     uint32_t gmdls_injected_size;

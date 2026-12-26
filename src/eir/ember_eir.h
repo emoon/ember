@@ -11,7 +11,6 @@
 // disassembler all include the exact same contract without drift.
 //
 // Companion prose spec: docs/design/eir-format-v2.md
-// Architecture decision: docs/adr/0008-eir-v2-priority-ranked-slots.md
 
 #include <stdint.h>
 
@@ -44,7 +43,7 @@ extern "C" {
 #define EIR_WIRE_FLAG_DISP_DELTA 0x08u // per-function per-base delta on disp stream
 #define EIR_WIRE_FLAGS_KNOWN (EIR_FLAGS_KNOWN | EIR_WIRE_FLAG_REG_MTF | EIR_WIRE_FLAG_DISP_DELTA)
 
-// ---- Generous validator caps (ADR 0006 + ADR 0008) -----------------------
+// ---- Generous validator caps ---------------------------------------------
 
 #define EIR_MAX_SLOTS 4096u                       // max int_slots or vec_slots per function
 #define EIR_MAX_PARAMS 64u                        // max parameters per signature / function

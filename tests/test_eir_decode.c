@@ -2,8 +2,7 @@
 // authoritative load-time validator and module parser (issue #132).
 //
 // Pure C, linked intentionally WITHOUT ember_eir_disasm.c so a successful
-// link also proves the validator/parser carries zero disassembly dependency
-// (ADR 0006 §2).
+// link also proves the validator/parser carries zero disassembly dependency.
 
 #include "test_eir_decode_internal.h"
 

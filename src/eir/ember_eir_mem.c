@@ -1,4 +1,4 @@
-// ember_eir_mem.c — guard-reserved 4 GiB flat-memory reservation (ADR 0006)
+// ember_eir_mem.c — guard-reserved 4 GiB flat-memory reservation
 // shared by the EIR reference interpreter and JIT runtime.
 
 #include "ember_eir_interp.h"

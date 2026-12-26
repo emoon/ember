@@ -2,7 +2,7 @@
 
 // ember_eir_a64_asm.h — dependency-free pure-C AArch64 + NEON instruction
 // encoder shared by tools/ember_eir_jit_a64.c and
-// tests/test_eir_jit_a64_encode.c (ADR 0008, issue #136).
+// tests/test_eir_jit_a64_encode.c.
 //
 // Every emitter produces one or more 32-bit little-endian AArch64 words.
 // Frame SP helpers transparently widen offsets past the 12-bit scaled
@@ -257,7 +257,7 @@ static inline void a64_addsub_reg(A64Asm* a, int sf, int op, int S, int Rd, int 
 }
 
 // ADD (extended register), 64-bit: `add Xd, Xn, Wm, uxtw #0`.
-// ADR 0006 §3 / ADR 0008 row 14: bounds guest VA to the 4 GiB window.
+// Bounds guest VA to the 4 GiB window.
 static inline void a64_add_uxtw(A64Asm* a, int Rd, int Rn, int Rm) {
     a64_e32(a, (1u << 31) | (0x0Bu << 24) | (1u << 21) | ((uint32_t)Rm << 16) | (0x2u << 13) | ((uint32_t)Rn << 5)
                    | (uint32_t)Rd);
@@ -691,7 +691,7 @@ static inline void a64_ldp_stp128_sp(A64Asm* a, int is_load, int Rt, int Rt2, in
                    | ((uint32_t)Rt2 << 10) | (31u << 5) | (uint32_t)Rt);
 }
 
-// Register-offset form [Rn, Wm, UXTW #0] — ADR 0006 §3 guest-memory containment.
+// Register-offset form [Rn, Wm, UXTW #0] — guest-memory containment.
 static inline void a64_ldst_reg_uxtw(A64Asm* a, int size, int V, int opc, int Rt, int Rn, int Rm) {
     a64_e32(a, ((uint32_t)size << 30) | (0x7u << 27) | ((uint32_t)V << 26) | ((uint32_t)opc << 22) | (1u << 21)
                    | ((uint32_t)Rm << 16) | (0x2u << 13) | (0x2u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rt);

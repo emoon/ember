@@ -5,11 +5,10 @@
 // ember_eir_jit_x64.c; AArch64 in ember_eir_jit_a64.c).
 //
 // Single-pass, dependency-free pure C compilation from a validated EirModule
-// directly to native W^X RX machine code with zero runtime register allocation
-// (ADR 0008, issue #135). Every payload reaches the compiler only after
-// eir_module_parse() has passed the authoritative C load-time validator
-// (ADR 0006 + ADR 0008), including the CFG must-def-before-use fixpoint, so
-// callees emit zero prologue register zeroing and size their stack frames
+// directly to native W^X RX machine code with zero runtime register allocation.
+// Every payload reaches the compiler only after eir_module_parse() has passed
+// the authoritative C load-time validator, including the CFG must-def-before-use
+// fixpoint, so callees emit zero prologue register zeroing and size their stack frames
 // tightly to actual frame-backed slots, call-save high-water mark, and scratch
 // needs.
 

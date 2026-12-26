@@ -1,6 +1,5 @@
 // test_eir_jit_x64.c — comprehensive synthetic stress, semantics, SIMD, and
-// hostile-input parity suite for the single-pass EIR x86-64 JIT backend
-// (ADR 0006 + ADR 0008, issue #135).
+// hostile-input parity suite for the single-pass EIR x86-64 JIT backend.
 //
 // Pure C (no LLVM, no Capstone, no legacy EIR v5). Every functional test
 // compiles a validated EIR module, asserts compile time < 50 ms, runs both
@@ -2562,7 +2561,7 @@ static int hc_unwind_cb(void* ud, int32_t frames, int32_t* out_cancelled) {
 }
 
 static void test_hostile_and_security(void) {
-    printf("  hostile TRAP/UNREACHABLE/ALLOCA-OOB, guard bands, ADR 0006 base narrowing ... ");
+    printf("  hostile TRAP/UNREACHABLE/ALLOCA-OOB, guard bands, base narrowing ... ");
 
     // 1. TRAP & UNREACHABLE -> SIGILL (ud2).
     EirOp term_ops[2] = { EIR_OP_TRAP, EIR_OP_UNREACHABLE };
@@ -2622,7 +2621,7 @@ static void test_hostile_and_security(void) {
         eir_jit_mem_free(&mem);
     }
 
-    // 4. ADR 0006 §3 base-register narrowing (WIDE_BASE = 0x3000000C0 -> 0xC0)
+    // 4. Base-register narrowing (WIDE_BASE = 0x3000000C0 -> 0xC0)
     //    on BOTH hw-backed base (slot 0) and frame-backed base (slot 14),
     //    covering LOAD, STORE, STORE_IMM, short MEMSET (<=32), long MEMSET (>32).
     {
@@ -4595,8 +4594,8 @@ static void check_regalloc_downstream_passes(void) {
     buf_free(&pay);
 }
 
-static void check_regalloc_adr0008_preserve(void) {
-    // ADR-0008 8x preservation: slots 12..13 with 3x uses must NOT evict slots 0..11 with 1x use.
+static void check_regalloc_priority_preserve(void) {
+    // 8x priority preservation: slots 12..13 with 3x uses must NOT evict slots 0..11 with 1x use.
     ModB mb;
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -4615,15 +4614,15 @@ static void check_regalloc_adr0008_preserve(void) {
     Buf pay = mb_finish(&mb);
     EirModule mod;
     char err[256] = { 0 };
-    CHECK(eir_module_parse(pay.data, pay.len, &mod, err, sizeof(err)) == 0, "ra adr0008 parse: %s", err);
+    CHECK(eir_module_parse(pay.data, pay.len, &mod, err, sizeof(err)) == 0, "ra priority parse: %s", err);
     EirJitRegallocAbi x64_abi = { 12u, 12u, 0x1DDu, 0xFFFu, 0xFFFu, 0 };
     EirJitModuleRegalloc ra = { 0 };
-    CHECK(eir_jit_compute_regalloc(&mod, &x64_abi, &ra) == 0, "ra adr0008 compute");
+    CHECK(eir_jit_compute_regalloc(&mod, &x64_abi, &ra) == 0, "ra priority compute");
     for (unsigned s = 0; s < 12u; s++) {
-        CHECK(ra.funcs[0].int_loc[s] < 12u, "ADR-0008 violated: slot %u evicted to %u", s, ra.funcs[0].int_loc[s]);
+        CHECK(ra.funcs[0].int_loc[s] < 12u, "priority violated: slot %u evicted to %u", s, ra.funcs[0].int_loc[s]);
     }
     CHECK(ra.funcs[0].int_loc[12] >= 12u && ra.funcs[0].int_loc[13] >= 12u,
-          "ADR-0008 violated: 3x slot 12..13 promoted (%u, %u)", ra.funcs[0].int_loc[12], ra.funcs[0].int_loc[13]);
+          "priority violated: 3x slot 12..13 promoted (%u, %u)", ra.funcs[0].int_loc[12], ra.funcs[0].int_loc[13]);
     eir_jit_regalloc_free(&ra);
     eir_module_free(&mod);
     buf_free(&pay);
@@ -4797,7 +4796,7 @@ static void test_phase3_regalloc(void) {
     check_regalloc_a64_scalar_d8_d15_and_ipra();
     check_regalloc_overflow_param_promotion();
     check_regalloc_downstream_passes();
-    check_regalloc_adr0008_preserve();
+    check_regalloc_priority_preserve();
     check_regalloc_icall_union();
     check_inlined_call_math_zero_clobber();
     printf("ok\n");

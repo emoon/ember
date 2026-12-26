@@ -1,7 +1,7 @@
 // ember_player_eir.c — Ember player backed by EIR (JIT + C interpreter)
 //
-// Manages guest flat-memory lifecycle, external gm.dls seeding (ADR 0007),
-// HOST_COMMIT(frames) paced streaming and cooperative cancellation (ADR 0009),
+// Manages guest flat-memory lifecycle, external gm.dls seeding,
+// HOST_COMMIT(frames) paced streaming and cooperative cancellation,
 // and full-song draining. Execution glue lives in ember_player_backend.c,
 // modulo ring readback & scopes in ember_player_ring.c, and seeking in
 // ember_player_seek.c.
@@ -79,8 +79,7 @@ static int player_commit_song_memory(EirPlayerState* state) {
 
 static int player_remap_zero_pages(EirPlayerState* state) {
     // O(1) anonymous reset over active guest memory: releases dirty pages
-    // back to the OS as lazy zeros while leaving both guard bands intact
-    // (ADR 0006 §4, ADR 0009).
+    // back to the OS as lazy zeros while leaving both guard bands intact.
 #if defined(_WIN32)
     int rc = eir_mem_reset(&state->backend.flat_mem, 0, state->commit_low_end);
     if (rc == 0)
@@ -135,7 +134,7 @@ int eir_player_reset_and_seed_memory(EirPlayerState* state, int zero_pages) {
     return player_seed_gmdls(state);
 }
 
-// ---- HOST_COMMIT runtime callback (ADR 0009) ----
+// ---- HOST_COMMIT runtime callback ----
 
 static uint32_t player_effective_lead_locked(const EirPlayerState* state) {
     uint32_t lead = state->lead_frames;
@@ -364,7 +363,7 @@ i32 eir_player_spawn_worker_locked(EirPlayerState* state, uint32_t initial_read_
         ember_logf(EMBER_LOG_ERROR, "eir_player: cursor_va 0x%x overlaps private alloca arena", cursor_va);
         return -1;
     }
-    // VAs >= mem_size land in the PROT_NONE guard band (ADR 0006 §4, test_eir_player_guard).
+    // VAs >= mem_size land in the PROT_NONE guard band (test_eir_player_guard).
     memcpy(state->mem + (uint64_t)cursor_va, &output_va, 4);
 
     state->committed_frames = 0;

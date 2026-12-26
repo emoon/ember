@@ -1,5 +1,5 @@
 // ember_eir_jit_rt.c — ISA-independent runtime and stream decoder shared by
-// the EIR JIT backends (ADR 0008, issue #135).
+// the EIR JIT backends.
 //
 // Compiled with -fno-builtin-fmod -ffp-contract=off so every math callout
 // reproduces ember_eir_interp.c bit-for-bit.

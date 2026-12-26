@@ -1,6 +1,6 @@
 // ember_player_eir.h — Ember player backed by EIR (JIT + C interpreter)
 //
-// Loads the custom register-IR payload from the Ember EIR section (ADR 0008)
+// Loads the custom register-IR payload from the Ember EIR section
 // and executes it with the dependency-free EIR engine (single-pass x64 /
 // AArch64 JIT on Unix, portable C reference interpreter everywhere). Links
 // only the C runtime, vendored zstd_decompress, and libm/threads.
@@ -87,7 +87,7 @@ i32 eir_player_set_gmdls_data(EirPlayerState* state, const u8* data, u32 size);
 //
 // For HOST_COMMIT paced songs (caps.uses_host_commit == true), concurrent
 // reads and scope peeks are synchronized with the worker via release/acquire
-// commits and ring-buffer pacing (ADR 0009). For legacy non-HOST_COMMIT songs,
+// commits and ring-buffer pacing. For legacy non-HOST_COMMIT songs,
 // wait until eir_player_is_done() (or call eir_player_join()) for guaranteed
 // memory visibility.
 i32 eir_player_start(EirPlayerState* state);
@@ -135,7 +135,7 @@ void eir_player_cancel(EirPlayerState* state);
 // - If `target_frame` lies outside the current ring window (backward seek) or
 //   the worker is stopped, cancels/joins any running worker, cleanly resets
 //   flat guest memory (zeroing BSS/heap/rings, re-seeding PDAT and external
-//   gm.dls per ADR 0007), restarts the worker unpaced until `target_frame`,
+//   gm.dls), restarts the worker unpaced until `target_frame`,
 //   and resumes normal render-ahead pacing.
 //
 // Returns 0 on success, EIR_PLAYER_RC_CANCELLED if cancelled mid-seek, -1 on error.

@@ -25,7 +25,7 @@ void x64_jit_emit_trap_unless(X64Ctx* c, uint8_t cc, uint32_t kind) {
     x64_patch_rel8(&c->a, skip);
 }
 
-// ---- Flat memory addressing (ADR 0006 §3 / ADR 0008 row 14) --------------
+// ---- Flat memory addressing ----------------------------------------------
 
 typedef struct {
     int has_base;
@@ -227,7 +227,7 @@ static void emit_load_f32_fpext(X64Ctx* c, unsigned dst, const FlatAddr* fa) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S0X);
     if (x64_jit_host_has_avx()) {
         // Zero dx first (rename-eliminated idiom) so dx[127:64] is deterministically 0
-        // with no false dependency and no leak of host register bits (ADR 0006).
+        // with no false dependency and no leak of host register bits.
         x64_vex_rr(&c->a, (X64VexOp) { 0x00, 1, 0, 0x57 }, dx, dx, dx);
         x64_vex_mem_r15(&c->a, (X64VexOp) { 0xF3, 1, 0, 0x5A }, dx, dx, fa->idx, fa->adisp);
     } else {

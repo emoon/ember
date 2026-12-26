@@ -165,7 +165,7 @@ static u64 meta_frame_bytes(const Ember_Meta* m) {
 // is ignored (song->meta stays zeroed), not that it fails the load — same as a
 // too-short META section, which tests/test_ember_reader_bounds.c pins. Bad
 // dimensions take that same path, so a song stays readable-but-unrunnable
-// (ADR 0006 §7) rather than being rejected wholesale.
+// rather than being rejected wholesale.
 //
 // Zero means "not applicable" throughout Ember_Meta, so only nonzero garbage is
 // rejected here.
@@ -232,7 +232,7 @@ static i32 validate_section_extents(const u8* d, i32 file_size, i32 section_coun
 }
 
 static i32 validate_file_version(const Ember_FileHeader* hdr) {
-    // Forward-compatible in one direction only (ADR 0006 §7): older files load
+    // Forward-compatible in one direction only: older files load
     // (unknown section types are skipped by sect_entry, as they always were), a
     // newer file is rejected rather than half-understood.
     if (hdr->version > EMBER_VERSION) {
@@ -541,7 +541,7 @@ static int validate_eir_payload_and_layout(const Ember_Song* song, const u8* ese
     return validate_eir_layout(song, eh);
 }
 
-// EIR — custom register-IR code payload (ADR 0005), the sole code section.
+// EIR — custom register-IR code payload, the sole code section.
 // Decompressed into an owned buffer, since the payload must outlive the file
 // buffer and is parsed in place. Layout is Ember_EirHeader followed by the
 // serializer wire format; header_size locates the payload, so a header that
@@ -605,7 +605,7 @@ static void load_trak_section(Ember_Song* song, const u8* d, u64* total_uncomp) 
         return;
     }
     const Ember_TrakHeader* th = (const Ember_TrakHeader*)tsec;
-    // Overflow-safe budget subtraction (ADR 0006): products are u32*u32 so they
+    // Overflow-safe budget subtraction: products are u32*u32 so they
     // never overflow u64; dividing remaining budget avoids row-scaling wrap.
     u64 avail = (u64)trak_size - sizeof(Ember_TrakHeader);
     u64 ol_bytes = (u64)th->track_count * th->order_len;
@@ -674,7 +674,7 @@ static void apply_trkx_section(Ember_Song* song, u8* xsec, u32 present_planes, c
 }
 
 // TRKX — optional extended tracker metadata & planar streams (only valid when
-// TRAK loaded). Validated with overflow-safe budget subtraction per ADR 0006;
+// TRAK loaded). Validated with overflow-safe budget subtraction;
 // on any error TRKX is ignored while TRAK remains usable.
 static void load_trkx_section(Ember_Song* song, const u8* d, u64* total_uncomp) {
     if (!song->has_tracker)

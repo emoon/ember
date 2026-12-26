@@ -1,6 +1,5 @@
 // ember_eir_jit_parallel.c — bounded fork-join worker pool for EIR
-// HOST_PARALLEL_FOR(icall_table_idx, count, ctx_va) (ADR 0006 + ADR 0008,
-// issue #143).
+// HOST_PARALLEL_FOR(icall_table_idx, count, ctx_va).
 //
 // Lazily spawns up to min(4, hw_threads) - 1 persistent helper threads per
 // eir_jit_exec() invocation, partitions the caller's remaining guest alloca

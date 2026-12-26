@@ -4,8 +4,8 @@
 // (EIR_VERSION = 6).
 //
 // Deterministic correctness anchor and lockstep oracle for the EIR JIT
-// backends (ADR 0008, issue #133). Executes validated EIR modules over a
-// 4 GiB OS guard-banded flat-memory reservation (ADR 0006 §4) using
+// backends. Executes validated EIR modules over a
+// 4 GiB OS guard-banded flat-memory reservation using
 // dynamically sized per-call INT and VEC slot arrays (0..N), atomic PCOPY
 // parallel copies, multi-scalar/vector internal calls and returns, O(1)-stack
 // TAIL_CALL frame reuse, runtime bounds-checked CALL_INDIRECT /
@@ -28,7 +28,7 @@
 extern "C" {
 #endif
 
-// ---- 4 GiB OS guard-banded flat-memory reservation (ADR 0006 §3–§4) ------
+// ---- 4 GiB OS guard-banded flat-memory reservation -----------------------
 
 #define EIR_MEM_RESERVE ((uint64_t)4 << 30) // 4 GiB u32 VA space
 #define EIR_MEM_GUARD ((uint64_t)2 << 30)   // 2 GiB bottom guard & top base

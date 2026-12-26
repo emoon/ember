@@ -1,6 +1,5 @@
 // test_eir_jit_a64_encode.c — differential check of every hand-written
-// AArch64 / NEON instruction encoder in tools/ember_eir_a64_asm.h against
-// llvm-mc (ADR 0008, issue #136).
+// AArch64 / NEON instruction encoder in ember_eir_a64_asm.h against llvm-mc.
 //
 // Self-skips cleanly when llvm-mc / llvm-objcopy are absent.
 

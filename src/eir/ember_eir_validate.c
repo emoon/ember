@@ -1,6 +1,6 @@
 // ember_eir_validate.c — authoritative EIR load-time validator & parser.
 //
-// Pure C, zero C++/LLVM dependencies. Enforces the ADR 0006 + ADR 0008
+// Pure C, zero C++/LLVM dependencies. Enforces the EIR
 // hostile-input bar unconditionally inside eir_module_parse() before any
 // execution engine (interpreter or JIT) can see an EIR module.
 // /
@@ -819,7 +819,7 @@ int eir_module_parse(const uint8_t* pay, size_t pay_size, EirModule* m, char* er
         canon_pay = m->owned_pay;
     }
 
-    // Single authoritative load-time gate (ADR 0006 + ADR 0008).
+    // Single authoritative load-time gate.
     if (eir_validate_payload(canon_pay, canon_size, NULL, err, errlen, NULL) != 0) {
         eir_module_free(m);
         return -1;

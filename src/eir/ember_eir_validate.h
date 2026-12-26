@@ -3,8 +3,8 @@
 // ember_eir_validate.h — authoritative EIR load-time validator, module
 // parser, and disassembly sink interface (pure C).
 //
-// Single implementation of the EIR hostile-input validation gate (ADR 0006
-// + ADR 0008). eir_module_parse() calls eir_validate_payload() unconditionally
+// Single implementation of the EIR hostile-input validation gate.
+// eir_module_parse() calls eir_validate_payload() unconditionally
 // before exposing an EirModule to any engine, so neither the C reference
 // interpreter nor any JIT backend can ever execute an unvalidated payload.
 //

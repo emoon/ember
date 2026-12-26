@@ -1,5 +1,5 @@
 // ember_player_ring.c — Committed cursor queries, modulo ring/linear audio
-// readback, playback capabilities, and master/per-channel scope peeks (ADR 0009).
+// readback, playback capabilities, and master/per-channel scope peeks.
 
 #include "ember_format.h"
 #include "ember_player_state.h"

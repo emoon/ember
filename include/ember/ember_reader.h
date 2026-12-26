@@ -65,7 +65,7 @@ typedef struct {
     u32 player_data_size;
     u32 player_data_base_va;
 
-    // EIR — custom register-IR code payload (EIR0 section; ADR 0005). The sole
+    // EIR — custom register-IR code payload (EIR0 section). The sole
     // code section. eir_section is the owned decompressed buffer (freed by
     // ember_free) and is NULL if the section is absent; eir_data/eir_size point
     // at the serializer wire format inside it (past Ember_EirHeader), which
@@ -84,13 +84,13 @@ typedef struct {
     // or on pre-v4 EIR headers).
     u32 eir_gmdls_va;
     u32 eir_gmdls_size;
-    // Per-channel scope layout (ADR 0002 / ADR 0009), copied from the EIR header.
+    // Per-channel scope layout, copied from the EIR header.
     // All zero when the song exposes no per-channel scopes (master scope only).
     u32 eir_scope_channel_count;  // number of per-channel buffers (0 = none)
     u32 eir_scope_channel_width;  // samples per channel frame (int16): 2 = stereo, 1 = mono
     u32 eir_scope_base_va;        // channel c buffer at eir_scope_base_va + c*eir_scope_channel_stride
     u32 eir_scope_channel_stride; // bytes per channel buffer
-    // Bounded power-of-two ring capacities (ADR 0009; 0 = legacy linear storage
+    // Bounded power-of-two ring capacities (0 = legacy linear storage
     // or pre-v5 EIR header).
     u32 eir_master_ring_frames; // power-of-two frames in master output ring
     u32 eir_scope_ring_frames;  // power-of-two frames per channel in scope ring
@@ -110,7 +110,7 @@ typedef struct {
     i32 file_size;
 } Ember_Song;
 
-// Absolute decompression/materialization caps (ADR 0006 hostile-input hardening).
+// Absolute decompression/materialization caps (hostile-input hardening).
 #define EMBER_MAX_SECTION_UNCOMP_BYTES (64u * 1024u * 1024u)
 #define EMBER_MAX_TOTAL_UNCOMP_BYTES (128u * 1024u * 1024u)
 
@@ -124,7 +124,7 @@ typedef struct {
 #define EMBER_EIR_WIRE_VERSION_V7 7u
 #define EMBER_EIR_WIRE_PREFIX_SIZE 5u
 
-// Outcome of ember_load() (ADR 0006 §7):
+// Outcome of ember_load():
 //   EMBER_LOAD_OK         — container and runnable EIR payload loaded cleanly
 //                           (full bytecode and runtime validation remains in
 //                           eir_module_parse() / eir_player_create()).

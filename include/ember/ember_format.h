@@ -9,12 +9,12 @@ extern "C" {
 // Ember file magic and version
 #define EMBER_MAGIC 0x52424D45 // "EMBR" little-endian
 // v4: the WASM section is gone; EIR is the sole code section and carries the
-// runtime layout header that used to live in the WASM one (ADR 0005, issue #64).
-// v5: engine_id is reserved-must-be-zero (ADR 0006 §8).
+// runtime layout header that used to live in the WASM one.
+// v5: engine_id is reserved-must-be-zero.
 #define EMBER_VERSION 5
 
 // The container is forward-compatible: a reader accepts any version up to its
-// own and skips section types it does not know (ADR 0006 §7). Only a *newer*
+// own and skips section types it does not know. Only a *newer*
 // file is rejected.
 //
 // engine_id was written as the generator id through v4 and read by nobody, so
@@ -68,7 +68,7 @@ static inline int ember_gen_is_incremental(u32 generator_id) {
 #define EMBER_SECT_PDAT 0x54414450 // "PDAT"
 #define EMBER_SECT_TRAK 0x4B415254 // "TRAK" — decoded tracker model (optional; see decode_tracker drivers)
 #define EMBER_SECT_TRKX 0x584B5254 // "TRKX" — optional extended tracker metadata & planar streams
-#define EMBER_SECT_EIR 0x30524945  // "EIR0" — custom register IR code payload (ADR 0005)
+#define EMBER_SECT_EIR 0x30524945  // "EIR0" — custom register IR code payload
 
 // File header
 
@@ -224,7 +224,7 @@ typedef struct {
     u32 flags;          // reserved, must be 0
 } Ember_TrkxHeader;
 
-// EIR section — custom register IR code payload (ADR 0005)
+// EIR section — custom register IR code payload
 //
 // The sole code section. Layout on disk is Ember_EirHeader followed by the
 // serializer's wire format (what eir_module_parse consumes). The header carries
@@ -238,7 +238,7 @@ typedef struct {
     u32 flat_region_size; // total bytes needed for the flat memory region
     u32 output_va;        // VA where audio output is written (offset into flat memory)
     u32 initial_esp;      // initial ESP value (stack pointer in flat memory)
-    // Per-channel scope layout (ADR 0002). The lifted code writes each channel's
+    // Per-channel scope layout. The lifted code writes each channel's
     // contribution into a full-length int16 buffer in flat memory during render;
     // these fields let the player read channel c's samples back as scope[c][frame].
     // 4klang taps every instrument's post-pan stereo slot; Oidos taps every track
@@ -270,7 +270,7 @@ typedef struct {
     u32 gmdls_size;
     // Bounded power-of-two ring buffer capacities in frames (appended after v4;
     // both 0 when linear full-song storage is used or header_size <
-    // EMBER_EIR_HEADER_SIZE_V5). See ADR 0009.
+    // EMBER_EIR_HEADER_SIZE_V5).
     //   master_ring_frames: power-of-two frames in master output ring at output_va
     //   scope_ring_frames:  power-of-two frames per channel in scope rings at scope_base_va
     u32 master_ring_frames;
@@ -281,7 +281,7 @@ typedef struct {
 #define EMBER_EIR_FLAG_PROGRESSIVE (1u << 0) // entry commits frames incrementally via cursor_va or HOST_COMMIT
 #define EMBER_EIR_FLAG_HOST_COMMIT (1u << 1) // entry yields/publishes frames via EIR HOST_COMMIT(frames)
 
-// Bounded ring-buffer capacity limits (ADR 0006 + ADR 0009).
+// Bounded ring-buffer capacity limits.
 // Non-zero ring capacities must be powers of two within [MIN, MAX].
 #define EMBER_RING_MIN_FRAMES 64u
 #define EMBER_RING_MAX_FRAMES (1u << 20)
@@ -304,7 +304,7 @@ static inline int ember_is_valid_ring_frames(u32 frames) {
 // can inject a user-supplied gm.dls at runtime.
 #define EMBER_GMDLS_SIZE 0x348014u
 // Upper bound accepted by readers and players for a header-declared external
-// gm.dls bank (ADR 0006 hostile-input hardening).
+// gm.dls bank (hostile-input hardening).
 #define EMBER_GMDLS_MAX_SIZE (16u * 1024u * 1024u)
 
 // Sizes of earlier Ember_EirHeader layouts:
@@ -312,7 +312,7 @@ static inline int ember_is_valid_ring_frames(u32 frames) {
 //   V2 (40 B): before flags was appended
 //   V3 (44 B): before gmdls_va / gmdls_size were appended
 //   V4 (52 B): before master_ring_frames / scope_ring_frames were appended
-//   V5 (60 B): current layout (ADR 0009)
+//   V5 (60 B): current layout
 // Readers accept headers down to V1 and default absent trailing fields.
 #define EMBER_EIR_HEADER_SIZE_V1 36
 #define EMBER_EIR_HEADER_SIZE_V2 40

@@ -55,7 +55,7 @@ static inline uint64_t ra_low_mask(unsigned count, unsigned max_regs) {
 }
 
 static uint64_t slot_hw_score(const uint64_t* weight, uint32_t v, unsigned nreg) {
-    // Respect ADR 0008 LLVM-BFI priority ranking for slots < nreg unless a
+    // Respect LLVM-BFI priority ranking for slots < nreg unless a
     // higher slot is at least a full loop nesting level (8x) hotter.
     uint64_t w = weight[v];
     if (v >= nreg) {

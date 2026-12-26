@@ -470,7 +470,7 @@ static void emit_ph_load_f32_wrap_and_hilane(ModB* mb, FnB* f, int64_t* io_off) 
     em_store_abs(f, EIR_T_F64, 7, out_off);
     out_off += 8;
 
-    // Hostile ADR-0006 high-lane zero check: deterministically dirty both v8 and
+    // Hostile high-lane zero check: deterministically dirty both v8 and
     // scratch xmm15 (X64_S1X, via immediate v2i64 store) with non-zero bits in
     // [127:64], run fused load.f32 + fpext.f64, then store.v2i64.
     uint64_t dirty_v[2] = { UINT64_C(0x1111222233334444), UINT64_C(0xDEADBEEFCAFEBABE) };
