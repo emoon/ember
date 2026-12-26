@@ -25,19 +25,19 @@
 #include <stdint.h>
 #include <string.h>
 
-/* ---- Register role constants --------------------------------------------- */
+// ---- Register role constants ---------------------------------------------
 
-#define HB 28 /* x28: pinned flat-memory base (also referenced by eir_a64_test_harness.h) */
+#define HB 28 // x28: pinned flat-memory base (also referenced by eir_a64_test_harness.h)
 
-#define A64_S0G 16 /* x16: scratch GPR 0 (IP0) */
-#define A64_S1G 17 /* x17: scratch GPR 1 (IP1) */
-#define A64_S2G 14 /* x14: scratch GPR 2 (flat guest VA / aux) */
-#define A64_S3G 15 /* x15: scratch GPR 3 (ephemeral / large-frame SP address) */
+#define A64_S0G 16 // x16: scratch GPR 0 (IP0)
+#define A64_S1G 17 // x17: scratch GPR 1 (IP1)
+#define A64_S2G 14 // x14: scratch GPR 2 (flat guest VA / aux)
+#define A64_S3G 15 // x15: scratch GPR 3 (ephemeral / large-frame SP address)
 
-#define A64_S0X 28 /* v28: scratch VEC 0 */
-#define A64_S1X 29 /* v29: scratch VEC 1 */
-#define A64_S2X 30 /* v30: scratch VEC 2 */
-#define A64_S3X 31 /* v31: scratch VEC 3 */
+#define A64_S0X 28 // v28: scratch VEC 0
+#define A64_S1X 29 // v29: scratch VEC 1
+#define A64_S2X 30 // v30: scratch VEC 2
+#define A64_S3X 31 // v31: scratch VEC 3
 _Static_assert(A64_S1X == A64_S0X + 1, "two-register NEON TBL requires consecutive S0X/S1X");
 _Static_assert(offsetof(EirJitXfer, v) % 16 == 0, "EirJitXfer.v must be 16-byte aligned");
 
@@ -48,9 +48,9 @@ _Static_assert(EIR_MAX_RETURNS <= A64_NINT_REG && EIR_MAX_RETURNS <= A64_NVEC_RE
 
 #define A64_ALL_HW_INT_MASK ((1u << A64_NINT_REG) - 1u)
 #define A64_ALL_HW_VEC_MASK ((1u << A64_NVEC_REG) - 1u)
-/* INT slots 0..9 -> AAPCS64 callee-saved x19..x27, x29; 10..23 -> caller-saved x0..x13. */
+// INT slots 0..9 -> AAPCS64 callee-saved x19..x27, x29; 10..23 -> caller-saved x0..x13.
 #define A64_AAPCS_CALLER_INT_MASK (A64_ALL_HW_INT_MASK & ~((1u << 10) - 1u))
-/* AAPCS64 preserves low 64 bits of v8..v15 (d8..d15) across C ABI calls. */
+// AAPCS64 preserves low 64 bits of v8..v15 (d8..d15) across C ABI calls.
 #define A64_AAPCS_CALLEE_VEC_SCALAR_MASK (0xFFu << 8)
 #define A64_AAPCS_CALLER_VEC_SCALAR_MASK (A64_ALL_HW_VEC_MASK & ~A64_AAPCS_CALLEE_VEC_SCALAR_MASK)
 
@@ -71,16 +71,16 @@ enum {
 #define A64_STUB_TARGET(id) (0xffffffffu - (uint32_t)(id))
 #define A64_STUB_BIT(id) ((uint8_t)(1u << (id)))
 
-/* ---- Unified AArch64 load/store descriptor table ------------------------- */
+// ---- Unified AArch64 load/store descriptor table -------------------------
 
 typedef enum {
-    A64_LDST_B = 0, /* 1-byte GPR */
-    A64_LDST_H,     /* 2-byte GPR */
-    A64_LDST_W,     /* 4-byte GPR */
-    A64_LDST_X,     /* 8-byte GPR */
-    A64_LDST_S,     /* 4-byte FP */
-    A64_LDST_D,     /* 8-byte FP/VEC */
-    A64_LDST_Q,     /* 16-byte VEC */
+    A64_LDST_B = 0, // 1-byte GPR
+    A64_LDST_H,     // 2-byte GPR
+    A64_LDST_W,     // 4-byte GPR
+    A64_LDST_X,     // 8-byte GPR
+    A64_LDST_S,     // 4-byte FP
+    A64_LDST_D,     // 8-byte FP/VEC
+    A64_LDST_Q,     // 16-byte VEC
 } A64LdstKind;
 
 typedef struct {
@@ -94,11 +94,11 @@ typedef struct {
 extern const int a64_int_slot[A64_NINT_REG];
 extern const A64LdstDesc a64_ldst_desc[7];
 
-/* ---- Compiler state & fixup records -------------------------------------- */
+// ---- Compiler state & fixup records --------------------------------------
 
 typedef struct {
-    int kind; /* A64_BR_UNCOND, A64_BR_TBZ0/TBNZ0, A64_BR_CBZ32..CBNZ64, or A64_CC_* */
-    int rt;   /* tested GPR for A64_BR_TBZ0/TBNZ0 and A64_BR_CBZ32..CBNZ64 */
+    int kind; // A64_BR_UNCOND, A64_BR_TBZ0/TBNZ0, A64_BR_CBZ32..CBNZ64, or A64_CC_*
+    int rt;   // tested GPR for A64_BR_TBZ0/TBNZ0 and A64_BR_CBZ32..CBNZ64
     size_t at;
     uint32_t blk;
 } A64Fixup;
@@ -106,20 +106,20 @@ typedef struct {
 typedef struct {
     size_t at;
     uint32_t func;
-    int is_tail; /* 0 = bl, 1 = b */
+    int is_tail; // 0 = bl, 1 = b
 } A64CallFixup;
 
 typedef struct {
-    size_t adrp_at; /* offset of adrp S1G + add S1G pair */
+    size_t adrp_at; // offset of adrp S1G + add S1G pair
     uint32_t table_idx;
 } A64IcallFixup;
 
 typedef struct {
     size_t at;
-    int opc; /* 0=s, 1=d, 2=q */
+    int opc; // 0=s, 1=d, 2=q
     int rt;
     uint32_t idx;
-    int is_lit; /* 1 = 1-insn PC-rel ldr literal, 0 = 2-insn adrp+ldr */
+    int is_lit; // 1 = 1-insn PC-rel ldr literal, 0 = 2-insn adrp+ldr
 } A64PoolFixup;
 
 typedef struct {
@@ -145,7 +145,7 @@ typedef struct {
     A64Asm a;
     A64FlagTrack flags;
 
-    /* Per-function metadata & tight frame layout. */
+    // Per-function metadata & tight frame layout.
     EirFuncEntry cur_fe;
     EirSigEntry cur_sig;
     unsigned cur_n_int_p;
@@ -160,8 +160,8 @@ typedef struct {
     int need_xfer;
     int need_vtmp;
     int has_icall;
-    int has_any_call; /* true iff function executes bl / blr (needs LR save) */
-    int hoists_saved; /* true once hoisted constants are stored to csave slots in prologue */
+    int has_any_call; // true iff function executes bl / blr (needs LR save)
+    int hoists_saved; // true once hoisted constants are stored to csave slots in prologue
     uint32_t fn_csave_int_mask;
     uint32_t fn_csave_vec_mask;
 
@@ -193,7 +193,7 @@ typedef struct {
     EirJitFuncLicm cur_licm;
     uint32_t call_idx;
 
-    /* Module-wide tables & fixups (emitted after funcs_end). */
+    // Module-wide tables & fixups (emitted after funcs_end).
     size_t* func_code;
     size_t parallel_tramp_off;
     size_t math_stub_off[A64_STUB_COUNT];
@@ -252,21 +252,15 @@ typedef struct {
     uint64_t ihi;
 } A64CallArg;
 
-/* ---- Small inline utilities ---------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Small inline utilities ----------------------------------------------
 
 static inline void a64_load_sig(const EirModule* m, uint32_t si, EirSigEntry* out) {
     memcpy(out, m->sig_table + (size_t)si * sizeof(EirSigEntry), sizeof(EirSigEntry));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline void a64_load_func(const EirModule* m, uint32_t fi, EirFuncEntry* out) {
     memcpy(out, m->ftab + (size_t)fi * sizeof(EirFuncEntry), sizeof(EirFuncEntry));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline unsigned a64_int_loc(const A64Ctx* c, unsigned slot) {
     if (c->cur_ra && slot < c->cur_ra->int_slot_count) {
@@ -326,13 +320,11 @@ static inline int a64_vec_slot_phys(const A64Ctx* c, unsigned slot) {
     return a64_phys_vec_reg(a64_vec_loc(c, slot));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline int a64_cur_overrun(const A64LowerCur* lc) {
     return lc->co.overrun || lc->cr.overrun || lc->ci.overrun;
 }
 
-/* ---- Core context & fixup helpers (ember_eir_jit_a64.c) ----------------- */
+// ---- Core context & fixup helpers (ember_eir_jit_a64.c) -----------------
 
 int a64_jit_fail(A64Ctx* c, const char* msg);
 void a64_jit_add_jtab(A64Ctx* c, size_t adrp_at, uint32_t count, uint32_t* targets);
@@ -349,7 +341,7 @@ void a64_jit_emit_rel32_table_load(A64Ctx* c, size_t* adrp_at);
 void a64_jit_emit_call_abs(A64Ctx* c, void* fn);
 void a64_jit_emit_alloca_restore(A64Ctx* c);
 
-/* ---- Slot access, immediates, live masks & PCOPY (ember_eir_jit_a64_slots.c) */
+// ---- Slot access, immediates, live masks & PCOPY (ember_eir_jit_a64_slots.c)
 
 typedef struct {
     int sf;
@@ -414,14 +406,14 @@ void a64_jit_emit_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_g, int tm
 int a64_jit_emit_pcopy_moves(A64Ctx* c, const A64PcopyOp* mv, unsigned n);
 int a64_jit_lower_pcopy(A64Ctx* c, A64LowerCur* lc);
 
-/* ---- Compare & blend helpers (ember_eir_jit_a64_cmp.c) ------------------ */
+// ---- Compare & blend helpers (ember_eir_jit_a64_cmp.c) ------------------
 
 void a64_jit_load_int_src_ext(A64Ctx* c, int dst_g, const A64ScalarSrc* s, unsigned bits, int is_signed);
 void a64_jit_emit_blend(A64Ctx* c, int Q, int dx, int m, int ar, int br);
 int a64_jit_lower_cmp(A64Ctx* c, A64LowerCur* lc);
 int a64_jit_lower_br_cmp(A64Ctx* c, A64LowerCur* lc);
 
-/* ---- Scalar & FMT_VAL lowering (ember_eir_jit_a64_scalar.c / _cast.c) --- */
+// ---- Scalar & FMT_VAL lowering (ember_eir_jit_a64_scalar.c / _cast.c) ---
 
 int a64_jit_scalar_int_reg(A64Ctx* c, const A64ScalarSrc* s, int scratch, uint64_t mask);
 int a64_jit_scalar_fp_reg(A64Ctx* c, const A64ScalarSrc* s, int is32, int scratch);
@@ -432,7 +424,7 @@ int a64_jit_lower_bitcast(A64Ctx* c, A64LowerCur* lc, EirType rty, EirType aux, 
 int a64_jit_lower_scalar_cast(A64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
                               const A64ScalarSrc* src);
 
-/* ---- Vector & lane lowering (ember_eir_jit_a64_vec.c / _lane.c) --------- */
+// ---- Vector & lane lowering (ember_eir_jit_a64_vec.c / _lane.c) ---------
 
 int a64_jit_vec_src_reg(A64Ctx* c, const A64VecSrc* s, int scratch);
 int a64_jit_lower_vec_val(A64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
@@ -442,13 +434,13 @@ int a64_jit_lower_shuffle(A64Ctx* c, A64LowerCur* lc);
 int a64_jit_lower_insertelt(A64Ctx* c, A64LowerCur* lc);
 int a64_jit_lower_extractelt(A64Ctx* c, A64LowerCur* lc);
 
-/* ---- Memory, control flow & dispatcher (ember_eir_jit_a64_mem_ctrl.c) --- */
+// ---- Memory, control flow & dispatcher (ember_eir_jit_a64_mem_ctrl.c) ---
 
 void a64_jit_emit_add_u32_imm(A64Ctx* c, int rd, int rn, uint32_t d32, int tmp);
 int a64_jit_loc_dead_in_block(const A64Ctx* c, const A64LowerCur* lc, unsigned target_loc);
 int a64_jit_lower_one(A64Ctx* c, A64LowerCur* lc);
 
-/* ---- Calls, returns & math (ember_eir_jit_a64_call.c / _math.c) --------- */
+// ---- Calls, returns & math (ember_eir_jit_a64_call.c / _math.c) ---------
 
 void a64_jit_emit_unary_fp_scalar(A64Ctx* c, EirOp op, EirType rty, unsigned dst, const A64ScalarSrc* src);
 void a64_jit_emit_unary_fp_vec(A64Ctx* c, EirOp op, EirType rty, unsigned dst, const A64VecSrc* src);

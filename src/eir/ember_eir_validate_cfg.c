@@ -20,8 +20,6 @@ typedef struct {
     uint32_t qcap;
 } CfgSolver;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_val_fail(char* err, size_t errlen, const char* msg) {
     if (err && errlen) {
         strncpy(err, msg, errlen - 1);
@@ -29,8 +27,6 @@ int eir_val_fail(char* err, size_t errlen, const char* msg) {
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_failf(char* err, size_t errlen, const char* fmt, ...) {
     if (err && errlen) {
@@ -42,8 +38,6 @@ int eir_val_failf(char* err, size_t errlen, const char* fmt, ...) {
     return -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_vfail(EirValState* v, const char* msg) {
     if (v->failed) {
         return;
@@ -51,8 +45,6 @@ void eir_vfail(EirValState* v, const char* msg) {
     v->failed = 1;
     eir_val_fail(v->err, v->errlen, msg);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_vfailf(EirValState* v, const char* fmt, ...) {
     if (v->failed) {
@@ -66,8 +58,6 @@ void eir_vfailf(EirValState* v, const char* fmt, ...) {
         va_end(ap);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void v2_report_stream_err(EirValState* v, int err) {
     switch ((EirStreamErr)err) {
@@ -88,8 +78,6 @@ static void v2_report_stream_err(EirValState* v, int err) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 uint8_t eir_vu8(EirValState* v, EirCur* c) {
     if (v->failed) {
         return 0;
@@ -101,8 +89,6 @@ uint8_t eir_vu8(EirValState* v, EirCur* c) {
     }
     return b;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 uint64_t eir_vuleb(EirValState* v, EirCur* c) {
     if (v->failed) {
@@ -116,8 +102,6 @@ uint64_t eir_vuleb(EirValState* v, EirCur* c) {
     return r;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int64_t eir_vsleb(EirValState* v, EirCur* c) {
     if (v->failed) {
         return 0;
@@ -130,13 +114,9 @@ int64_t eir_vsleb(EirValState* v, EirCur* c) {
     return r;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_val_load_sig(const uint8_t* sig_table, uint32_t si, EirSigEntry* out) {
     memcpy(out, sig_table + (size_t)si * sizeof(EirSigEntry), sizeof(EirSigEntry));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_count_sig_params(const EirSigEntry* se, const uint8_t* sig_types, unsigned* out_int, unsigned* out_vec) {
     unsigned ni = 0;
@@ -152,8 +132,6 @@ void eir_val_count_sig_params(const EirSigEntry* se, const uint8_t* sig_types, u
     *out_int = ni;
     *out_vec = nv;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_sig_equal(const uint8_t* sig_table, const uint8_t* sig_types, uint32_t si_a, uint32_t si_b) {
     EirSigEntry a;
@@ -171,8 +149,6 @@ int eir_val_sig_equal(const uint8_t* sig_table, const uint8_t* sig_types, uint32
     return n == 0 || memcmp(sig_types + a.types_off, sig_types + b.types_off, n) == 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_val_sig_returns_equal(const uint8_t* sig_table, const uint8_t* sig_types, uint32_t si_a, uint32_t si_b) {
     EirSigEntry a;
     EirSigEntry b;
@@ -188,8 +164,6 @@ int eir_val_sig_returns_equal(const uint8_t* sig_table, const uint8_t* sig_types
            || memcmp(sig_types + a.types_off + a.param_count, sig_types + b.types_off + b.param_count, a.ret_count)
                   == 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static unsigned decode_raw_slot(EirValState* v, EirCur* cr) {
     if (v->failed) {
@@ -212,8 +186,6 @@ static unsigned decode_raw_slot(EirValState* v, EirCur* cr) {
     return slot;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_slot_bounds(EirValState* v, EirRegClass cls, unsigned s) {
     if (cls != EIR_RC_INT && cls != EIR_RC_VEC) {
         eir_vfail(v, "slot with invalid register class");
@@ -226,8 +198,6 @@ static void check_slot_bounds(EirValState* v, EirRegClass cls, unsigned s) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 unsigned eir_val_read_slot(EirValState* v, EirCur* cr, EirRegClass cls) {
     unsigned s = decode_raw_slot(v, cr);
     if (v->failed) {
@@ -236,8 +206,6 @@ unsigned eir_val_read_slot(EirValState* v, EirCur* cr, EirRegClass cls) {
     check_slot_bounds(v, cls, s);
     return v->failed ? 0 : s;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_cfg_use(EirValState* v, EirRegClass cls, unsigned slot) {
     size_t base;
@@ -258,8 +226,6 @@ void eir_val_cfg_use(EirValState* v, EirRegClass cls, unsigned slot) {
     bs_set(v->must_in + base, bit);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_val_cfg_def(EirValState* v, EirRegClass cls, unsigned slot) {
     size_t base;
     unsigned bit;
@@ -271,8 +237,6 @@ void eir_val_cfg_def(EirValState* v, EirRegClass cls, unsigned slot) {
     bs_set(v->known_def + base, bit);
     bs_clear(v->killed + base, bit);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cfg_grow_edges(EirValState* v) {
     size_t ncap = v->edge_cap ? v->edge_cap * 2u : 64u;
@@ -288,8 +252,6 @@ static int cfg_grow_edges(EirValState* v) {
     v->edge_cap = ncap;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_cfg_add_edge(EirValState* v, uint64_t target) {
     if (v->failed) {
@@ -310,23 +272,17 @@ void eir_val_cfg_add_edge(EirValState* v, uint64_t target) {
     v->edge_cnt[v->cur_bb]++;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_val_check_value_type(EirValState* v, EirType t, const char* what) {
     if (!v->failed && !eir_type_is_valid_value(t)) {
         eir_vfailf(v, "invalid %s type %u", what, (unsigned)t);
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_pool(EirValState* v, uint64_t idx, uint32_t count, const char* what) {
     if (!v->failed && idx >= count) {
         eir_vfailf(v, "%s pool index %llu out of range (count=%u)", what, (unsigned long long)idx, count);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 uint64_t eir_val_decode_imm(EirValState* v, EirCur* ci, EirType ty) {
     uint64_t idx;
@@ -348,15 +304,11 @@ uint64_t eir_val_decode_imm(EirValState* v, EirCur* ci, EirType ty) {
     return (uint64_t)eir_vsleb(v, ci);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_val_decode_types(EirValState* v, EirCur* co, EirType* rty, EirType* aux) {
     uint8_t tb = eir_vu8(v, co);
     *rty = (EirType)(tb & 0x0fu);
     *aux = (EirType)(tb >> 4);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 EirType eir_val_decode_single_type(EirValState* v, EirCur* co, const char* what) {
     uint8_t tb = eir_vu8(v, co);
@@ -368,8 +320,6 @@ EirType eir_val_decode_single_type(EirValState* v, EirCur* co, const char* what)
     return t;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 uint8_t eir_val_decode_flags(EirValState* v, EirCur* co, uint8_t allowed_mask, const char* what) {
     uint8_t fl = eir_vu8(v, co);
     if (!v->failed && (fl & (uint8_t)~allowed_mask) != 0) {
@@ -377,8 +327,6 @@ uint8_t eir_val_decode_flags(EirValState* v, EirCur* co, uint8_t allowed_mask, c
     }
     return fl;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_decode_mem_base(EirValState* v, EirCur* cr, EirInstr* ins) {
     if (ins->flags & EIR_MEM_HAS_BASE) {
@@ -396,8 +344,6 @@ void eir_val_decode_mem_base(EirValState* v, EirCur* cr, EirInstr* ins) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_immmask_byte(EirValState* v, unsigned nsrc, uint8_t immmask_byte, const char* what) {
     uint8_t valid;
     if (v->failed) {
@@ -408,8 +354,6 @@ static void check_immmask_byte(EirValState* v, unsigned nsrc, uint8_t immmask_by
         eir_vfailf(v, "%s immmask has bits set beyond operand count", what);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 uint8_t eir_val_decode_nsrc_immmask(EirValState* v, EirCur* co, EirInstr* ins, const char* what) {
     uint8_t nsrcf = eir_vu8(v, co);
@@ -430,8 +374,6 @@ uint8_t eir_val_decode_nsrc_immmask(EirValState* v, EirCur* co, EirInstr* ins, c
     check_immmask_byte(v, ins->nsrc, immmask_byte, what);
     return immmask_byte;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_read_immmask_bytes(EirValState* v, EirCur* co, unsigned count, int has_imm, uint8_t mask[8]) {
     unsigned nbytes;
@@ -456,8 +398,6 @@ void eir_val_read_immmask_bytes(EirValState* v, EirCur* co, unsigned count, int 
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_val_check_unique_dsts(EirValState* v, unsigned nret, const unsigned* dsts, const EirType* rtypes) {
     unsigned i;
     unsigned j;
@@ -475,8 +415,6 @@ void eir_val_check_unique_dsts(EirValState* v, unsigned nret, const unsigned* ds
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void cfg_solver_init(CfgSolver* cs, EirValState* v) {
     uint32_t nbb = v->bb_count;
     size_t nwords = (size_t)nbb * v->tw;
@@ -493,8 +431,6 @@ static void cfg_solver_init(CfgSolver* cs, EirValState* v) {
     memset(cs->in_queue, 0, nbb);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint32_t cfg_solver_pop(CfgSolver* cs) {
     uint32_t b = cs->queue[cs->qhead++];
     if (cs->qhead == cs->qcap) {
@@ -503,8 +439,6 @@ static uint32_t cfg_solver_pop(CfgSolver* cs) {
     cs->in_queue[b] = 0;
     return b;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void cfg_solver_enqueue(CfgSolver* cs, uint32_t s) {
     if (cs->in_queue[s]) {
@@ -516,8 +450,6 @@ static void cfg_solver_enqueue(CfgSolver* cs, uint32_t s) {
         cs->qtail = 0;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cfg_solver_intersect(uint64_t* dst, const uint64_t* src, unsigned tw) {
     int changed = 0;
@@ -531,8 +463,6 @@ static int cfg_solver_intersect(uint64_t* dst, const uint64_t* src, unsigned tw)
     }
     return changed;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void cfg_solver_merge_succ(CfgSolver* cs, unsigned tw, uint32_t s) {
     size_t sbase = (size_t)s * tw;
@@ -549,8 +479,6 @@ static void cfg_solver_merge_succ(CfgSolver* cs, unsigned tw, uint32_t s) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void cfg_solver_step_block(CfgSolver* cs, const EirValState* v, uint32_t b) {
     unsigned tw = v->tw;
     size_t bbase = (size_t)b * tw;
@@ -566,8 +494,6 @@ static void cfg_solver_step_block(CfgSolver* cs, const EirValState* v, uint32_t 
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cfg_report_missing_slot(EirValState* v, uint32_t bi, unsigned w, uint64_t missing) {
     unsigned bit = 0;
     while (((missing >> bit) & 1u) == 0) {
@@ -581,8 +507,6 @@ static int cfg_report_missing_slot(EirValState* v, uint32_t bi, unsigned w, uint
                           bi, (w - v->iw) * 64u + bit);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cfg_check_block_uses(EirValState* v, const uint64_t* in_bits, uint32_t bi) {
     size_t bbase = (size_t)bi * v->tw;
     unsigned w;
@@ -595,8 +519,6 @@ static int cfg_check_block_uses(EirValState* v, const uint64_t* in_bits, uint32_
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void cfg_seed_entry_params(const EirValState* v, CfgSolver* cs, unsigned n_int_params, unsigned n_vec_params) {
     unsigned p;
     for (p = 0; p < n_int_params; p++) {
@@ -606,8 +528,6 @@ static void cfg_seed_entry_params(const EirValState* v, CfgSolver* cs, unsigned 
         bs_set(cs->in_bits, slot_bit_index(v, EIR_RC_VEC, p));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_verify_cfg(EirValState* v, unsigned n_int_params, unsigned n_vec_params) {
     CfgSolver cs;
@@ -638,8 +558,6 @@ int eir_val_verify_cfg(EirValState* v, unsigned n_int_params, unsigned n_vec_par
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static size_t next_pow2_cap(size_t cur, size_t need, size_t init_cap) {
     size_t nc = cur ? cur : init_cap;
     while (nc < need) {
@@ -647,8 +565,6 @@ static size_t next_pow2_cap(size_t cur, size_t need, size_t init_cap) {
     }
     return nc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int grow_scratch_array(void** ptr, size_t nbytes) {
     void* p = realloc(*ptr, nbytes ? nbytes : 1u);
@@ -658,8 +574,6 @@ static int grow_scratch_array(void** ptr, size_t nbytes) {
     *ptr = p;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int grow_v2_word_arrays(EirValState* v, size_t nwords) {
     if (nwords <= v->cap_nwords) {
@@ -677,8 +591,6 @@ static int grow_v2_word_arrays(EirValState* v, size_t nwords) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int grow_v2_tw_arrays(EirValState* v) {
     if (v->tw <= v->cap_tw) {
         return 0;
@@ -692,8 +604,6 @@ static int grow_v2_tw_arrays(EirValState* v) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int ensure_v2_cfg_bitsets(EirValState* v) {
     size_t nwords = (size_t)v->bb_count * v->tw;
     if (grow_v2_word_arrays(v, nwords) != 0 || grow_v2_tw_arrays(v) != 0) {
@@ -705,8 +615,6 @@ static int ensure_v2_cfg_bitsets(EirValState* v) {
     memset(v->pcopy_seen, 0, (size_t)v->tw * sizeof(uint64_t));
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int grow_v2_bb_arrays(EirValState* v) {
     if (v->bb_count <= v->cap_bb) {
@@ -732,8 +640,6 @@ static int grow_v2_bb_arrays(EirValState* v) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_val_ensure_cfg_buffers(EirValState* v) {
     uint64_t bs_bytes = (uint64_t)v->bb_count * (uint64_t)v->tw * sizeof(uint64_t) * 4u;
     if (bs_bytes > EIR_MAX_CFG_BITSET_BYTES) {
@@ -746,8 +652,6 @@ int eir_val_ensure_cfg_buffers(EirValState* v) {
     memset(v->edge_cnt, 0, (size_t)v->bb_count * sizeof(uint32_t));
     return v->tw > 0 ? ensure_v2_cfg_bitsets(v) : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_free_cfg(EirValState* v) {
     free(v->must_in);

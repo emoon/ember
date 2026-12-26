@@ -16,8 +16,6 @@ typedef struct {
     int failed;
 } RaCgBuilder;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline int ra_overrun(const RaFuncScan* s) {
     return s->failed || s->co.overrun != EIR_STREAM_OK || s->cr.overrun != EIR_STREAM_OK
            || s->ci.overrun != EIR_STREAM_OK;
@@ -53,7 +51,7 @@ void eir_ra_count_type_list(const uint8_t* types, unsigned count, unsigned* out_
     *out_v = nv;
 }
 
-/* ---- Per-function instruction scanner helpers ---------------------------- */
+// ---- Per-function instruction scanner helpers ----------------------------
 
 static void ra_add_edge(RaFuncScan* s, uint64_t tgt) {
     if (ra_overrun(s) || tgt >= s->fe.bb_count || s->edge_len >= RA_MAX_EDGES) {
@@ -175,7 +173,7 @@ static EirType ra_val_src_type(EirOp op, EirType rty, EirType aux, unsigned src_
     return rty;
 }
 
-/* ---- Format scanners ----------------------------------------------------- */
+// ---- Format scanners -----------------------------------------------------
 
 static void scan_fmt_val(RaFuncScan* s, EirOp op) {
     uint8_t tb = eir_jit_cur_u8(&s->co);
@@ -768,7 +766,7 @@ void eir_ra_scan_function_free(RaFuncScan* s) {
     memset(s, 0, sizeof(*s));
 }
 
-/* ---- Call-graph construction from single-pass scans ---------------------- */
+// ---- Call-graph construction from single-pass scans ----------------------
 
 static void cg_add_edge(RaCgBuilder* b, uint32_t callee) {
     if (b->failed || callee >= b->m->func_count || b->edge_len >= RA_MAX_EDGES) {
@@ -834,7 +832,7 @@ int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, uint
     return rc;
 }
 
-/* ---- Call-site liveness solved directly from scanned blocks -------------- */
+// ---- Call-site liveness solved directly from scanned blocks --------------
 
 static int update_scan_bb_liveness(RaBbInfo* bb, uint64_t out_i, uint64_t out_v) {
     uint64_t in_i = bb->use_i | (out_i & ~bb->def_i);

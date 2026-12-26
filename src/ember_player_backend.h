@@ -1,12 +1,10 @@
-/*
- * ember_player_backend.h — Internal EIR execution backend for
- * ember_player_eir.c.
- *
- * Encapsulates module parsing, 4 GiB OS guard-banded flat memory reservation,
- * optional single-pass JIT compilation, entry execution, and teardown so
- * ember_player_eir.c stays focused on pacing, ring readback, seeking, and the
- * public player API.
- */
+// ember_player_backend.h — Internal EIR execution backend for
+// ember_player_eir.c.
+//
+// Encapsulates module parsing, 4 GiB OS guard-banded flat memory reservation,
+// optional single-pass JIT compilation, entry execution, and teardown so
+// ember_player_eir.c stays focused on pacing, ring readback, seeking, and the
+// public player API.
 
 #ifndef EMBER_PLAYER_BACKEND_H
 #define EMBER_PLAYER_BACKEND_H
@@ -47,19 +45,19 @@ typedef struct {
     EirMem flat_mem;
 } EirBackendState;
 
-/* Parse EIR payload, reserve 4 GiB guard-banded flat memory, and optionally
- * compile via the platform JIT (unless `args->force_interp` is non-zero).
- * Returns 0 on success (with `b->mem` and `b->mem_usable` populated), -1 on
- * error (all partial resources cleaned up). */
+// Parse EIR payload, reserve 4 GiB guard-banded flat memory, and optionally
+// compile via the platform JIT (unless `args->force_interp` is non-zero).
+// Returns 0 on success (with `b->mem` and `b->mem_usable` populated), -1 on
+// error (all partial resources cleaned up).
 int eir_backend_init(EirBackendState* b, const EirBackendInitArgs* args);
 
-/* Execute the loaded module's entry function.
- * Returns 0 on completion, EIR_PLAYER_RC_CANCELLED on cooperative/cancel
- * unwind, or -1 on runtime error. */
+// Execute the loaded module's entry function.
+// Returns 0 on completion, EIR_PLAYER_RC_CANCELLED on cooperative/cancel
+// unwind, or -1 on runtime error.
 int eir_backend_exec(EirBackendState* b, const EirBackendExecArgs* args);
 
-/* Release all initialized backend resources (JIT code, flat memory, module).
- * Safe to call on partially initialized or zeroed state. */
+// Release all initialized backend resources (JIT code, flat memory, module).
+// Safe to call on partially initialized or zeroed state.
 void eir_backend_cleanup(EirBackendState* b);
 
-#endif /* EMBER_PLAYER_BACKEND_H */
+#endif // EMBER_PLAYER_BACKEND_H

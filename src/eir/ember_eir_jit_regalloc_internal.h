@@ -24,8 +24,8 @@ typedef struct {
 
 typedef struct {
     uint32_t bb;
-    uint32_t target; /* func idx for INTERNAL, table idx for INDIRECT */
-    uint32_t lv_idx; /* matching index in EirJitFuncLiveness.calls[] */
+    uint32_t target; // func idx for INTERNAL, table idx for INDIRECT
+    uint32_t lv_idx; // matching index in EirJitFuncLiveness.calls[]
     uint8_t kind;
     uint8_t n_int_p;
     uint8_t n_vec_p;

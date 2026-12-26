@@ -1,14 +1,12 @@
 #pragma once
 
-/*
- * ember_eir_jit_rt.h — ISA-independent runtime and decoder helpers shared
- * by the EIR JIT backends (x86-64 and AArch64).
- *
- * Keeps math kernels (bit-exact with ember_eir_interp.c), CALL_RUNTIME
- * intrinsic dispatchers, per-thread alloca & overflow argument/return transfer
- * state, stream cursors, and switch jump-table planning in one place so the
- * per-ISA files own machine codegen and nothing else.
- */
+// ember_eir_jit_rt.h — ISA-independent runtime and decoder helpers shared
+// by the EIR JIT backends (x86-64 and AArch64).
+//
+// Keeps math kernels (bit-exact with ember_eir_interp.c), CALL_RUNTIME
+// intrinsic dispatchers, per-thread alloca & overflow argument/return transfer
+// state, stream cursors, and switch jump-table planning in one place so the
+// per-ISA files own machine codegen and nothing else.
 
 #include "ember_eir.h"
 #include "ember_eir_jit.h"
@@ -23,7 +21,7 @@
 extern "C" {
 #endif
 
-/* ---- Transcendental / rounding math callouts (bit-exact with interp) ----- */
+// ---- Transcendental / rounding math callouts (bit-exact with interp) -----
 
 double eir_jit_math_f64(int callee, double a, double b);
 float eir_jit_math_f32(int callee, float a, float b);
@@ -36,13 +34,13 @@ double eir_jit_call_sin_f64_sse41(double a);
 double eir_jit_call_cos_f64_sse41(double a);
 #endif
 
-/* ---- Extensible CALL_RUNTIME intrinsic callouts -------------------------- */
+// ---- Extensible CALL_RUNTIME intrinsic callouts --------------------------
 
 int32_t eir_jit_rt_host_commit(int32_t frames);
 int32_t eir_jit_rt_gsm_decode(uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples);
 void eir_jit_rt_parallel_for(uint32_t table_idx, int32_t count, uint32_t ctx_va);
 
-/* ---- Internal runtime state shared between jit_rt and jit_parallel ------- */
+// ---- Internal runtime state shared between jit_rt and jit_parallel -------
 
 struct EirParallelPool;
 
@@ -67,9 +65,9 @@ typedef struct {
     uint64_t saved;
 } EirJitFpCtrlSave;
 
-/* Maximum per-function native stack frame (bytes). Covers EIR_MAX_SLOTS (4096
- * INT + 4096 VEC ≈ 96 KiB). Frames > 4096 bytes emit 4 KiB stack probes so OS
- * stack guard pages reliably catch runaway recursion without being skipped. */
+// Maximum per-function native stack frame (bytes). Covers EIR_MAX_SLOTS (4096
+// INT + 4096 VEC ≈ 96 KiB). Frames > 4096 bytes emit 4 KiB stack probes so OS
+// stack guard pages reliably catch runaway recursion without being skipped.
 #define EIR_JIT_MAX_FRAME_BYTES (128u * 1024u)
 
 typedef enum {
@@ -92,16 +90,16 @@ EirJitFpCtrlSave eir_jit_rt_save_fp_ctrl(uint8_t flags);
 void eir_jit_rt_restore_fp_ctrl(EirJitFpCtrlSave st);
 void eir_jit_parallel_pool_destroy(struct EirParallelPool* pool);
 
-/* ---- Per-thread alloca state & overflow parameter/return transfer -------- */
+// ---- Per-thread alloca state & overflow parameter/return transfer --------
 
-/* Per-thread [0] = alloca_sp, [1] = alloca_limit. */
+// Per-thread [0] = alloca_sp, [1] = alloca_limit.
 uint64_t* eir_jit_alloca_state(void);
 
-/* Per-thread transfer buffer used ONLY when a function passes >12 INT/VEC
- * arguments or returns >12 INT/VEC values on x86-64 (or >23/>28 on a64).
- * Caller fills immediately before call/tail-jump and callee drains at entry
- * (and symmetrically on return), so it is re-entrant across nested calls and
- * preserves O(1) stack space for arbitrary TAIL_CALL argument counts. */
+// Per-thread transfer buffer used ONLY when a function passes >12 INT/VEC
+// arguments or returns >12 INT/VEC values on x86-64 (or >23/>28 on a64).
+// Caller fills immediately before call/tail-jump and callee drains at entry
+// (and symmetrically on return), so it is re-entrant across nested calls and
+// preserves O(1) stack space for arbitrary TAIL_CALL argument counts.
 typedef struct {
     uint64_t lo;
     uint64_t hi;
@@ -114,11 +112,11 @@ typedef struct {
 
 EirJitXfer* eir_jit_xfer_buf(void);
 
-/* ---- Timing -------------------------------------------------------------- */
+// ---- Timing --------------------------------------------------------------
 
 double eir_jit_now_ms(void);
 
-/* ---- EIR byte-stream cursor ------------------------------------------- */
+// ---- EIR byte-stream cursor -------------------------------------------
 
 typedef EirCur EirJitCur;
 
@@ -166,13 +164,13 @@ static inline int eir_jit_is_f64_pm_one(uint64_t fbits) {
     return (fbits & UINT64_C(0x7fffffffffffffff)) == UINT64_C(0x3ff0000000000000);
 }
 
-/* Capability flags for CALL_MATH ops lowered inline without a C-ABI call. */
-#define EIR_JIT_MATH_INLINE_BASIC 0x01u      /* sqrt, fabs (nsrc == 1) */
-#define EIR_JIT_MATH_INLINE_ROUND 0x02u      /* floor, ceil, trunc, rint, nearbyint (nsrc == 1) */
-#define EIR_JIT_MATH_INLINE_ROUND_AWAY 0x04u /* round (nsrc == 1; A64 FRINTA) */
-#define EIR_JIT_MATH_INLINE_FMOD1 0x08u      /* fmod.f64(x, +-1.0) */
-#define EIR_JIT_MATH_INLINE_EXP2_F64 0x10u   /* scalar exp2.f64 via zero-clobber JIT stub */
-#define EIR_JIT_MATH_INLINE_SINCOS_F64 0x20u /* scalar sin/cos.f64 via zero-clobber JIT stub */
+// Capability flags for CALL_MATH ops lowered inline without a C-ABI call.
+#define EIR_JIT_MATH_INLINE_BASIC 0x01u      // sqrt, fabs (nsrc == 1)
+#define EIR_JIT_MATH_INLINE_ROUND 0x02u      // floor, ceil, trunc, rint, nearbyint (nsrc == 1)
+#define EIR_JIT_MATH_INLINE_ROUND_AWAY 0x04u // round (nsrc == 1; A64 FRINTA)
+#define EIR_JIT_MATH_INLINE_FMOD1 0x08u      // fmod.f64(x, +-1.0)
+#define EIR_JIT_MATH_INLINE_EXP2_F64 0x10u   // scalar exp2.f64 via zero-clobber JIT stub
+#define EIR_JIT_MATH_INLINE_SINCOS_F64 0x20u // scalar sin/cos.f64 via zero-clobber JIT stub
 
 static inline uint64_t eir_jit_f64_to_u64(double v) {
     uint64_t bits = 0;
@@ -215,7 +213,7 @@ static inline int eir_jit_call_math_is_inlined(uint8_t caps, uint8_t callee, Eir
     return (caps & k_unary_cap[callee]) != 0;
 }
 
-/* Even/odd degree-13 Horner coefficient pairs matching eir_inline_exp2 in ember_eir_math.h. */
+// Even/odd degree-13 Horner coefficient pairs matching eir_inline_exp2 in ember_eir_math.h.
 static inline void eir_jit_exp2_coeff_pair(unsigned i, EirJitV128* out) {
     static const double k_even[7] = {
         2.5678435993488196e-11, 7.0549116208011209e-09, 1.3215439195445939e-06, 1.5403530393381606e-04,
@@ -229,7 +227,7 @@ static inline void eir_jit_exp2_coeff_pair(unsigned i, EirJitV128* out) {
     out->hi = eir_jit_f64_to_u64(k_odd[i]);
 }
 
-/* Degree-19 Estrin Taylor sin(x) constants matching eir_inline_sin_body in ember_eir_math.h. */
+// Degree-19 Estrin Taylor sin(x) constants matching eir_inline_sin_body in ember_eir_math.h.
 enum {
     EIR_SIN_C_INV_2PI = 0,
     EIR_SIN_C_TWO_PI_HI,
@@ -257,7 +255,7 @@ static inline uint64_t eir_jit_sin_scalar_const(unsigned id) {
     return eir_jit_f64_to_u64(k_sc[id]);
 }
 
-/* Paired Estrin coefficients: 0={c1,c5}, 1={c0,c4}, 2={c3,c7}, 3={c2,c6}. */
+// Paired Estrin coefficients: 0={c1,c5}, 1={c0,c4}, 2={c3,c7}, 3={c2,c6}.
 static inline void eir_jit_sin_coeff_pair(unsigned i, EirJitV128* out) {
     static const double k_lo[4] = {
         -1.6666666666666666e-01,
@@ -291,13 +289,13 @@ static inline int eir_jit_vec_imm_splat_u64(EirJitV128 v, unsigned ebits, uint64
     return 1;
 }
 
-/* ---- Open-addressed constant pool intern table --------------------------- */
+// ---- Open-addressed constant pool intern table ---------------------------
 
 typedef struct {
     EirJitV128* entries;
     size_t count;
     size_t cap;
-    uint32_t* ht; /* stores (idx + 1); 0 = empty */
+    uint32_t* ht; // stores (idx + 1); 0 = empty
     size_t ht_cap;
 } EirJitPool;
 
@@ -305,7 +303,7 @@ int eir_jit_pool_intern(EirJitPool* p, EirJitV128 v, uint32_t* out_idx);
 void eir_jit_pool_free(EirJitPool* p);
 int eir_jit_ensure_blk_tables(uint32_t (**bstart)[3], size_t** blk_code, uint32_t* capblk, uint32_t nblk);
 
-/* ---- PCOPY topological & cycle-peeling scheduler ------------------------- */
+// ---- PCOPY topological & cycle-peeling scheduler -------------------------
 
 typedef struct {
     int is_vec;
@@ -326,7 +324,7 @@ typedef struct {
 int eir_jit_schedule_pcopy(const EirJitPcopyOp* mv, unsigned n, unsigned min_int_slots, unsigned min_vec_slots,
                             const EirJitPcopyOps* ops, void* ctx);
 
-/* ---- Switch jump-table & binary-search planning -------------------------- */
+// ---- Switch jump-table & binary-search planning --------------------------
 
 #define EIR_JIT_JTAB_MAX_CASES 512u
 
@@ -341,7 +339,7 @@ void eir_jit_switch_fill_targets(uint32_t* targets, uint32_t span, uint32_t def,
                                   uint64_t ncases, uint64_t min_v);
 uint32_t eir_jit_switch_sort_dedup(const EirJitSwitchCase* in, uint32_t ncases, EirJitSwitchCase* out);
 
-/* ---- CFG dominators & natural loop weights (ember_eir_jit_cfg.c) -------- */
+// ---- CFG dominators & natural loop weights (ember_eir_jit_cfg.c) --------
 
 typedef struct {
     uint32_t edge_start;
@@ -353,7 +351,7 @@ int eir_jit_compute_loop_weights(const EirJitCfgBlock* blocks, uint32_t bb_count
 int eir_jit_compute_postorder(const EirJitCfgBlock* nodes, uint32_t node_count, const uint32_t* edges,
                                uint32_t entry_node, uint32_t* out_order);
 
-/* ---- Per-function call-site liveness (ember_eir_jit_liveness.c) --------- */
+// ---- Per-function call-site liveness (ember_eir_jit_liveness.c) ---------
 
 typedef struct {
     uint64_t int_mask;
@@ -366,48 +364,48 @@ typedef struct {
     size_t cap;
 } EirJitFuncLiveness;
 
-/* ---- ISA-specific JIT register allocation (ember_eir_jit_regalloc.c) ---- */
+// ---- ISA-specific JIT register allocation (ember_eir_jit_regalloc.c) ----
 
 typedef struct {
-    unsigned nint_reg;               /* hardware INT reg count (12 on x64, 24 on a64) */
-    unsigned nvec_reg;               /* hardware VEC reg count (12 on x64, 28 on a64) */
-    uint64_t c_call_int_mask;        /* HW INT regs clobbered by a C ABI call */
-    uint64_t c_call_vec_scalar_mask; /* HW VEC regs clobbered by a C ABI call for scalar f32/f64 */
-    uint64_t c_call_vec_full_mask;   /* HW VEC regs clobbered by a C ABI call for 128-bit/v2f32 */
-    uint8_t inline_math_caps;        /* EIR_JIT_MATH_INLINE_* bitmask */
+    unsigned nint_reg;               // hardware INT reg count (12 on x64, 24 on a64)
+    unsigned nvec_reg;               // hardware VEC reg count (12 on x64, 28 on a64)
+    uint64_t c_call_int_mask;        // HW INT regs clobbered by a C ABI call
+    uint64_t c_call_vec_scalar_mask; // HW VEC regs clobbered by a C ABI call for scalar f32/f64
+    uint64_t c_call_vec_full_mask;   // HW VEC regs clobbered by a C ABI call for 128-bit/v2f32
+    uint8_t inline_math_caps;        // EIR_JIT_MATH_INLINE_* bitmask
 } EirJitRegallocAbi;
 
 typedef struct {
-    uint16_t* int_loc;            /* [int_slot_count]: < nint_reg = HW reg, >= nint_reg = spill home */
-    uint16_t* vec_loc;            /* [vec_slot_count]: < nvec_reg = HW reg, >= nvec_reg = spill home */
-    uint8_t* vec_spill_is_scalar; /* [vec_spill_count]: 1 iff spill slot only holds scalar f32/f64 */
+    uint16_t* int_loc;            // [int_slot_count]: < nint_reg = HW reg, >= nint_reg = spill home
+    uint16_t* vec_loc;            // [vec_slot_count]: < nvec_reg = HW reg, >= nvec_reg = spill home
+    uint8_t* vec_spill_is_scalar; // [vec_spill_count]: 1 iff spill slot only holds scalar f32/f64
     uint32_t int_slot_count;
     uint32_t vec_slot_count;
     uint32_t int_spill_count;
     uint32_t vec_spill_count;
-    uint64_t used_hw_int_mask;   /* HW INT regs assigned to virtual slots */
-    uint64_t used_hw_vec_mask;   /* HW VEC regs assigned to virtual slots */
-    uint64_t scalar_vec_hw_mask; /* HW VEC regs that ONLY hold scalar f32/f64 */
-    uint32_t* bb_weights;        /* [bb_count]: natural loop weights (shared with LICM) */
+    uint64_t used_hw_int_mask;   // HW INT regs assigned to virtual slots
+    uint64_t used_hw_vec_mask;   // HW VEC regs assigned to virtual slots
+    uint64_t scalar_vec_hw_mask; // HW VEC regs that ONLY hold scalar f32/f64
+    uint32_t* bb_weights;        // [bb_count]: natural loop weights (shared with LICM)
     uint32_t bb_count;
-    /* Single-decode summaries shared with x64 narrow32, IPRA, and post-RA liveness. */
-    uint64_t narrow32_int_mask; /* function-wide narrow32 mask */
-    uint64_t* bb_narrow32_in;   /* [bb_count]: per-block entry narrow32 mask */
-    uint64_t ipra_int_local;    /* local HW INT clobber mask (excluding C-call mask) */
-    uint64_t ipra_vec_local;    /* local HW VEC clobber mask (excluding C-call mask) */
-    uint8_t ipra_need_c_call;   /* 1 iff function performs a C-ABI call / alloca / xfer */
-    uint8_t call_live_ready;    /* 1 iff call_live[] holds exact post-RA physical masks */
-    uint8_t call_live_nint;     /* nint_reg used to materialize call_live[] */
-    uint8_t call_live_nvec;     /* nvec_reg used to materialize call_live[] */
-    EirJitCallLive* call_live; /* [call_live_count]: post-RA physical live masks */
+    // Single-decode summaries shared with x64 narrow32, IPRA, and post-RA liveness.
+    uint64_t narrow32_int_mask; // function-wide narrow32 mask
+    uint64_t* bb_narrow32_in;   // [bb_count]: per-block entry narrow32 mask
+    uint64_t ipra_int_local;    // local HW INT clobber mask (excluding C-call mask)
+    uint64_t ipra_vec_local;    // local HW VEC clobber mask (excluding C-call mask)
+    uint8_t ipra_need_c_call;   // 1 iff function performs a C-ABI call / alloca / xfer
+    uint8_t call_live_ready;    // 1 iff call_live[] holds exact post-RA physical masks
+    uint8_t call_live_nint;     // nint_reg used to materialize call_live[]
+    uint8_t call_live_nvec;     // nvec_reg used to materialize call_live[]
+    EirJitCallLive* call_live; // [call_live_count]: post-RA physical live masks
     uint32_t call_live_count;
 } EirJitFuncRegalloc;
 
 typedef struct {
     EirJitFuncRegalloc* funcs;
-    uint32_t* call_order;      /* [func_count]: bottom-up call-graph order (shared with IPRA) */
-    EirJitCfgBlock* cg_nodes; /* [func_count]: module call graph (including tail calls) */
-    uint32_t* cg_edges;        /* flat call-graph targets (shared with IPRA) */
+    uint32_t* call_order;      // [func_count]: bottom-up call-graph order (shared with IPRA)
+    EirJitCfgBlock* cg_nodes; // [func_count]: module call graph (including tail calls)
+    uint32_t* cg_edges;        // flat call-graph targets (shared with IPRA)
     uint32_t func_count;
     unsigned nint_reg;
     unsigned nvec_reg;
@@ -423,15 +421,15 @@ int eir_jit_resolve_call_liveness(const EirModule* m, uint32_t fi, const EirJitF
                                    unsigned nvec_reg, EirJitFuncLiveness* out);
 void eir_jit_func_liveness_free(EirJitFuncLiveness* lv);
 
-/* ---- Whole-module IPRA clobber masks (ember_eir_jit_ipra.c) ------------- */
+// ---- Whole-module IPRA clobber masks (ember_eir_jit_ipra.c) -------------
 
 typedef struct {
-    unsigned nint_reg;               /* hardware INT slot count (12 on x64, 24 on a64) */
-    unsigned nvec_reg;               /* hardware VEC slot count (12 on x64, 28 on a64) */
-    uint64_t c_call_int_mask;        /* INT hardware slots clobbered by a C ABI call */
-    uint64_t c_call_vec_mask;        /* VEC hardware slots clobbered by a C ABI call (128-bit) */
-    uint64_t c_call_vec_scalar_mask; /* VEC hardware slots clobbered by a C ABI call (scalar 64-bit) */
-    uint8_t inline_math_caps;        /* EIR_JIT_MATH_INLINE_* bitmask */
+    unsigned nint_reg;               // hardware INT slot count (12 on x64, 24 on a64)
+    unsigned nvec_reg;               // hardware VEC slot count (12 on x64, 28 on a64)
+    uint64_t c_call_int_mask;        // INT hardware slots clobbered by a C ABI call
+    uint64_t c_call_vec_mask;        // VEC hardware slots clobbered by a C ABI call (128-bit)
+    uint64_t c_call_vec_scalar_mask; // VEC hardware slots clobbered by a C ABI call (scalar 64-bit)
+    uint8_t inline_math_caps;        // EIR_JIT_MATH_INLINE_* bitmask
 } EirJitIpraAbi;
 
 typedef struct {
@@ -451,7 +449,7 @@ void eir_jit_ipra_free(EirJitIpra* ipra);
 void eir_jit_ipra_icall_clobber(const EirModule* m, const EirJitIpra* ipra, uint32_t table_idx, uint64_t* out_int,
                                  uint64_t* out_vec, uint64_t* out_vec_scalar);
 
-/* ---- Per-point 32-bit base narrowing helpers (regalloc scan & x64 emit) -- */
+// ---- Per-point 32-bit base narrowing helpers (regalloc scan & x64 emit) --
 
 static inline void eir_jit_note_narrow32_def(EirType ty, unsigned slot, uint64_t* iset, uint64_t* iclr) {
     if (slot >= 64u || eir_type_class(ty) != EIR_RC_INT) {
@@ -469,7 +467,7 @@ static inline uint64_t eir_jit_narrow32_step(uint64_t mask, uint64_t iset, uint6
     return (mask | iset) & ~iclr;
 }
 
-/* ---- Loop-scoped LICM (ember_eir_jit_licm.c) ---------------------------- */
+// ---- Loop-scoped LICM (ember_eir_jit_licm.c) ----------------------------
 
 #define EIR_JIT_MAX_HOIST_PAGES 8u
 #define EIR_JIT_MAX_HOIST_INT 16u
@@ -477,31 +475,31 @@ static inline uint64_t eir_jit_narrow32_step(uint64_t mask, uint64_t iset, uint6
 #define EIR_JIT_MAX_HOIST_V128 16u
 
 typedef struct {
-    uint32_t page_va; /* 4 KiB-aligned guest VA (va & ~0xfffu), >= 4096 */
-    uint8_t slot;     /* assigned free hardware INT slot (< nint_reg) */
+    uint32_t page_va; // 4 KiB-aligned guest VA (va & ~0xfffu), >= 4096
+    uint8_t slot;     // assigned free hardware INT slot (< nint_reg)
 } EirJitHoistPage;
 
 typedef struct {
-    uint64_t val; /* exact 64-bit integer value materialized into hardware INT slot */
-    uint8_t slot; /* assigned free hardware INT slot (< nint_reg) */
+    uint64_t val; // exact 64-bit integer value materialized into hardware INT slot
+    uint8_t slot; // assigned free hardware INT slot (< nint_reg)
 } EirJitHoistInt;
 
 typedef struct {
-    uint64_t fbits; /* raw f32 (low 32 bits) or f64 bits */
-    uint8_t is_f32; /* 1 = f32, 0 = f64 */
-    uint8_t slot;   /* assigned free hardware VEC slot (< nvec_reg) */
+    uint64_t fbits; // raw f32 (low 32 bits) or f64 bits
+    uint8_t is_f32; // 1 = f32, 0 = f64
+    uint8_t slot;   // assigned free hardware VEC slot (< nvec_reg)
 } EirJitHoistFp;
 
 typedef struct {
-    EirJitV128 val; /* exact 128-bit value materialized into hardware VEC slot */
-    uint8_t slot;    /* assigned free hardware VEC slot (< nvec_reg) */
+    EirJitV128 val; // exact 128-bit value materialized into hardware VEC slot
+    uint8_t slot;    // assigned free hardware VEC slot (< nvec_reg)
 } EirJitHoistV128;
 
 typedef struct {
-    uint64_t narrow32_int_mask; /* bit s = 1 iff virtual INT slot s is proven 32-bit zero-extended */
-    uint64_t hoist_int_mask;    /* free hardware INT slots claimed for hoisted pages & int consts */
-    uint64_t hoist_vec_mask;    /* free hardware VEC slots claimed for hoisted FP & v128 consts */
-    uint64_t hoist_v128_mask;   /* subset of hoist_vec_mask holding 128-bit v128 consts (non-scalar) */
+    uint64_t narrow32_int_mask; // bit s = 1 iff virtual INT slot s is proven 32-bit zero-extended
+    uint64_t hoist_int_mask;    // free hardware INT slots claimed for hoisted pages & int consts
+    uint64_t hoist_vec_mask;    // free hardware VEC slots claimed for hoisted FP & v128 consts
+    uint64_t hoist_v128_mask;   // subset of hoist_vec_mask holding 128-bit v128 consts (non-scalar)
     EirJitHoistPage pages[EIR_JIT_MAX_HOIST_PAGES];
     uint32_t page_count;
     EirJitHoistInt ints[EIR_JIT_MAX_HOIST_INT];
@@ -519,9 +517,9 @@ typedef struct {
     uint64_t c_call_vec_scalar_mask;
     int hoist_pages;
     int hoist_fps;
-    uint8_t inline_math_caps; /* EIR_JIT_MATH_INLINE_* bitmask */
-    uint8_t hoist_ints;       /* hoist non-encodable integer constants into free INT regs */
-    uint8_t hoist_v128;       /* hoist non-zero v128 constants into free VEC regs */
+    uint8_t inline_math_caps; // EIR_JIT_MATH_INLINE_* bitmask
+    uint8_t hoist_ints;       // hoist non-encodable integer constants into free INT regs
+    uint8_t hoist_v128;       // hoist non-zero v128 constants into free VEC regs
 } EirJitLicmAbi;
 
 int eir_jit_compute_licm(const EirModule* m, uint32_t fi, const EirJitLicmAbi* abi, const EirJitFuncRegalloc* ra,

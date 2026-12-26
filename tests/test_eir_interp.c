@@ -1,35 +1,33 @@
-/*
- * test_eir_interp.c — synthetic semantics test suite for the dependency-free
- * EIR C reference interpreter (issue #133, ADR 0008).
- *
- * Exercises:
- *   1. Authoritative C load-time validation gate rejection + 4 GiB OS
- *      guard-banded flat-memory reservation (RW window, PROT_NONE guard bands,
- *      OOB interpreter trap, and 64-bit base narrowing).
- *   2. Arbitrary validated slot counts (>12, >28, and >255 escaped slots,
- *      past legacy 14/12 register and 128-spill-slot caps) simultaneously live.
- *   3. Spilled PHIs via atomic PCOPY: 2-cycles, 3-cycles, mixed INT+VEC cycles,
- *      mixed reg+imm moves, and >64-move large PCOPY bundles (80-slot rotation).
- *   4. Multi-scalar/vector internal calls & returns (positional per-class ABI,
- *      mixed reg+imm args, immediate returns, recursive ALLOCA frame discipline,
- *      call-depth cap).
- *   5. Live-register bitmask metadata across CALL_INTERNAL, CALL_INDIRECT,
- *      CALL_MATH, and CALL_RUNTIME (slots 0..63 masked + slots >= 64 preserved),
- *      plus HOST_COMMIT and bounds-checked GSM_DECODE callbacks.
- *   6. TAIL_CALL and TAIL_CALL_INDIRECT: deep tail recursion (20,000 frames >
- *      256 call-depth limit) with per-iteration ALLOCA reclamation, mutual tail
- *      recursion, multi-return forwarding, and OOB TAIL_CALL_INDIRECT trapping.
- *   7. Valid and out-of-bounds CALL_INDIRECT (valid indices 0..N-1 plus OOB
- *      index == count, huge index, and negative i32 0xFFFFFFFF trapping).
- *   8. All scalar integer/FP ops, casts, control flow (BR, BR_COND, BR_CMP,
- *      SWITCH, TRAP, UNREACHABLE), and all 15 transcendental math callees.
- *   9. 128-bit SIMD (v4f32, v2f64, v4i32, v2i64, v2f32), scalar lane
- *      EXTRACTELT/INSERTELT (reg/IMM/ZERO/POISON bases), constant-source
- *      SHUFFLE (SRC0_IMM/SRC1_IMM/narrowing/widening/UNDEF), and vector casts.
- *  10. Module-level FTZ/DAZ flushing (EIR_FLAG_FTZ on vs off for f32, f64,
- *      and v4f32 subnormals + host FP environment restoration after return and
- *      after trap).
- */
+// test_eir_interp.c — synthetic semantics test suite for the dependency-free
+// EIR C reference interpreter (issue #133, ADR 0008).
+//
+// Exercises:
+//   1. Authoritative C load-time validation gate rejection + 4 GiB OS
+//      guard-banded flat-memory reservation (RW window, PROT_NONE guard bands,
+//      OOB interpreter trap, and 64-bit base narrowing).
+//   2. Arbitrary validated slot counts (>12, >28, and >255 escaped slots,
+//      past legacy 14/12 register and 128-spill-slot caps) simultaneously live.
+//   3. Spilled PHIs via atomic PCOPY: 2-cycles, 3-cycles, mixed INT+VEC cycles,
+//      mixed reg+imm moves, and >64-move large PCOPY bundles (80-slot rotation).
+//   4. Multi-scalar/vector internal calls & returns (positional per-class ABI,
+//      mixed reg+imm args, immediate returns, recursive ALLOCA frame discipline,
+//      call-depth cap).
+//   5. Live-register bitmask metadata across CALL_INTERNAL, CALL_INDIRECT,
+//      CALL_MATH, and CALL_RUNTIME (slots 0..63 masked + slots >= 64 preserved),
+//      plus HOST_COMMIT and bounds-checked GSM_DECODE callbacks.
+//   6. TAIL_CALL and TAIL_CALL_INDIRECT: deep tail recursion (20,000 frames >
+//      256 call-depth limit) with per-iteration ALLOCA reclamation, mutual tail
+//      recursion, multi-return forwarding, and OOB TAIL_CALL_INDIRECT trapping.
+//   7. Valid and out-of-bounds CALL_INDIRECT (valid indices 0..N-1 plus OOB
+//      index == count, huge index, and negative i32 0xFFFFFFFF trapping).
+//   8. All scalar integer/FP ops, casts, control flow (BR, BR_COND, BR_CMP,
+//      SWITCH, TRAP, UNREACHABLE), and all 15 transcendental math callees.
+//   9. 128-bit SIMD (v4f32, v2f64, v4i32, v2i64, v2f32), scalar lane
+//      EXTRACTELT/INSERTELT (reg/IMM/ZERO/POISON bases), constant-source
+//      SHUFFLE (SRC0_IMM/SRC1_IMM/narrowing/widening/UNDEF), and vector casts.
+//  10. Module-level FTZ/DAZ flushing (EIR_FLAG_FTZ on vs off for f32, f64,
+//      and v4f32 subnormals + host FP environment restoration after return and
+//      after trap).
 
 #include "test_eir_interp_internal.h"
 
@@ -51,7 +49,7 @@
 
 int g_interp_failures = 0;
 
-/* ---- Dynamic byte buffer & EIR synthetic module builder --------------- */
+// ---- Dynamic byte buffer & EIR synthetic module builder ---------------
 
 void buf_free(Buf* b) {
     free(b->data);
@@ -249,7 +247,7 @@ Buf mod_finish(const ModBuild* mb) {
     return out;
 }
 
-/* ---- Instruction emitter helpers ----------------------------------------- */
+// ---- Instruction emitter helpers -----------------------------------------
 
 static uint8_t pack_ty(EirType rty, EirType aux) {
     return (uint8_t)(((unsigned)rty & 0xfu) | (((unsigned)aux & 0xfu) << 4));
@@ -376,7 +374,7 @@ static void emit_alloca(FuncBuild* f, unsigned dst, uint64_t size, uint64_t alig
     buf_uleb(&f->imms, align);
 }
 
-/* ---- Execution helper over a 4 GiB guard-banded reservation -------------- */
+// ---- Execution helper over a 4 GiB guard-banded reservation --------------
 
 int run_mod_guard(const ModBuild* mb, uint64_t usable, EirMem* out_mem, EirExecCtx* ctx_opt, char* err,
                   size_t errlen) {
@@ -428,7 +426,7 @@ double read_f64(const uint8_t* mem, uint32_t addr) {
     return v;
 }
 
-/* ---- Test 1: Validation gate, 4 GiB guard-banded reservation & base narrow */
+// ---- Test 1: Validation gate, 4 GiB guard-banded reservation & base narrow
 
 static int addr_is_ours(void* addr) {
 #if defined(_WIN32)
@@ -453,8 +451,8 @@ static void test_guard_reservation_and_validation_gate(void) {
     CHECK(mem.reserved >= EIR_MEM_GUARD + EIR_MEM_RESERVE + EIR_MEM_GUARD + EIR_MEM_MAX_ACCESS,
           "reserved size missing guard bands");
 
-    /* Verify RW window works and high VA 0xFFFFFFF0 / bottom guard -4096 are
-     * owned by our mapping and unwritable (SIGSEGV in forked child on POSIX). */
+    // Verify RW window works and high VA 0xFFFFFFF0 / bottom guard -4096 are
+    // owned by our mapping and unwritable (SIGSEGV in forked child on POSIX).
     mem.base[0x100] = 0x5Au;
     CHECK(mem.base[0x100] == 0x5Au, "RW window write/read failed");
     CHECK(addr_is_ours(mem.base + 0xFFFFFFF0u), "0xFFFFFFF0 not inside 4 GiB reservation");
@@ -472,12 +470,12 @@ static void test_guard_reservation_and_validation_gate(void) {
     CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV, "expected SIGSEGV on guard band");
 #endif
 
-    /* Validation gate: reject def-before-use violation before execution. */
+    // Validation gate: reject def-before-use violation before execution.
     ModBuild bad;
     mod_init(&bad);
     uint32_t s_void = mod_add_sig(&bad, NULL, 0, NULL, 0);
     FuncBuild* bf = mod_add_func(&bad, s_void, 1, 2, 0);
-    emit_bin_rr(bf, EIR_OP_ADD, EIR_T_I32, 0, 1, 1); /* r1 undefined */
+    emit_bin_rr(bf, EIR_OP_ADD, EIR_T_I32, 0, 1, 1); // r1 undefined
     emit_ret_void(bf);
     Buf bad_pay = mod_finish(&bad);
     EirExecCtx ctx;
@@ -491,13 +489,13 @@ static void test_guard_reservation_and_validation_gate(void) {
     buf_free(&bad_pay);
     mod_free(&bad);
 
-    /* OOB store must fail cleanly in interpreter. */
+    // OOB store must fail cleanly in interpreter.
     ModBuild oob;
     mod_init(&oob);
     s_void = mod_add_sig(&oob, NULL, 0, NULL, 0);
     FuncBuild* of = mod_add_func(&oob, s_void, 1, 1, 0);
     emit_mov_imm_i(of, EIR_T_I32, 0, 42);
-    emit_store_abs(of, EIR_T_I32, 0, 0x20000); /* beyond 64 KiB usable */
+    emit_store_abs(of, EIR_T_I32, 0, 0x20000); // beyond 64 KiB usable
     emit_ret_void(of);
     Buf oob_pay = mod_finish(&oob);
     CHECK(eir_exec_payload(oob_pay.data, oob_pay.len, &ctx, err, sizeof(err)) != 0,
@@ -505,14 +503,14 @@ static void test_guard_reservation_and_validation_gate(void) {
     buf_free(&oob_pay);
     mod_free(&oob);
 
-    /* 64-bit base narrowing: base = 0x3000000C0 lands at VA 0xC0 for store,
-     * load, and memset (ADR 0006 §3 row 12). */
+    // 64-bit base narrowing: base = 0x3000000C0 lands at VA 0xC0 for store,
+    // load, and memset (ADR 0006 §3 row 12).
     ModBuild bn;
     mod_init(&bn);
     s_void = mod_add_sig(&bn, NULL, 0, NULL, 0);
     FuncBuild* nf = mod_add_func(&bn, s_void, 1, 2, 0);
     emit_mov_imm_i(nf, EIR_T_I64, 0, (int64_t)UINT64_C(0x3000000C0));
-    /* store.i32 [r0+0] = 0x5AFE5A7E (imm) */
+    // store.i32 [r0+0] = 0x5AFE5A7E (imm)
     buf_u8(&nf->ops, (uint8_t)EIR_OP_STORE);
     buf_u8(&nf->ops, (uint8_t)EIR_T_I32);
     buf_u8(&nf->ops, EIR_MEM_HAS_BASE | EIR_STORE_VAL_IMM);
@@ -521,7 +519,7 @@ static void test_guard_reservation_and_validation_gate(void) {
     buf_sleb(&nf->imms, 0x5AFE5A7E);
     emit_load_base(nf, EIR_T_I32, 1, 0, 4);
     emit_store_base(nf, EIR_T_I32, 1, 0, 8);
-    /* memset [r0+16], 0xAB, 12 */
+    // memset [r0+16], 0xAB, 12
     buf_u8(&nf->ops, (uint8_t)EIR_OP_MEMSET);
     buf_u8(&nf->ops, EIR_MEM_HAS_BASE);
     buf_slot(&nf->regs, 0);
@@ -542,7 +540,7 @@ static void test_guard_reservation_and_validation_gate(void) {
     eir_mem_free(&mem);
 }
 
-/* ---- Test 2: High live-slot pressure (>12, >28, and >255 escaped slots) -- */
+// ---- Test 2: High live-slot pressure (>12, >28, and >255 escaped slots) --
 
 static void test_high_slot_pressure_case(unsigned n_slots) {
     ModBuild mb;
@@ -550,7 +548,7 @@ static void test_high_slot_pressure_case(unsigned n_slots) {
     uint32_t s_void = mod_add_sig(&mb, NULL, 0, NULL, 0);
     FuncBuild* f = mod_add_func(&mb, s_void, 1, (uint16_t)(n_slots + 1u), (uint16_t)(n_slots + 1u));
 
-    /* Define all n_slots INT slots and n_slots VEC slots simultaneously live. */
+    // Define all n_slots INT slots and n_slots VEC slots simultaneously live.
     uint64_t expect_i = 0;
     double expect_d = 0.0;
     uint32_t idx_one = mod_add_f64(&mb, 1.0);
@@ -563,7 +561,7 @@ static void test_high_slot_pressure_case(unsigned n_slots) {
         emit_mov_imm_i(f, EIR_T_I64, s, iv);
         expect_i += (uint64_t)iv;
         if (s > 0) {
-            /* v[s] = v[s-1] + 0.25 */
+            // v[s] = v[s-1] + 0.25
             buf_u8(&f->ops, (uint8_t)EIR_OP_FADD);
             buf_u8(&f->ops, pack_ty(EIR_T_F64, EIR_T_F64));
             buf_u8(&f->ops, (uint8_t)(2u | EIR_VAL_HAS_IMM));
@@ -575,8 +573,8 @@ static void test_high_slot_pressure_case(unsigned n_slots) {
         }
     }
 
-    /* Reduce all n_slots live values into slot n_slots (forcing all 0..n_slots-1
-     * to remain live simultaneously until summed). */
+    // Reduce all n_slots live values into slot n_slots (forcing all 0..n_slots-1
+    // to remain live simultaneously until summed).
     emit_mov(f, EIR_T_I64, n_slots, 0);
     emit_mov(f, EIR_T_F64, n_slots, 0);
     for (unsigned s = 1; s < n_slots; s++) {
@@ -600,16 +598,16 @@ static void test_high_slot_pressure_case(unsigned n_slots) {
 }
 
 static void test_high_slot_pressure(void) {
-    test_high_slot_pressure_case(20u);  /* > 12 (x86-64 HW reg count) */
-    test_high_slot_pressure_case(40u);  /* > 28 (AArch64 HW reg count) */
-    test_high_slot_pressure_case(300u); /* > 128 legacy spill cap & > 255 slot escape */
+    test_high_slot_pressure_case(20u);  // > 12 (x86-64 HW reg count)
+    test_high_slot_pressure_case(40u);  // > 28 (AArch64 HW reg count)
+    test_high_slot_pressure_case(300u); // > 128 legacy spill cap & > 255 slot escape
 }
 
-/* ---- Test 3: Spilled PHIs and parallel-copy swap cycles (PCOPY) ---------- */
+// ---- Test 3: Spilled PHIs and parallel-copy swap cycles (PCOPY) ----------
 
 static void test_pcopy_cycles_and_large_bundle(void) {
-    /* Part A: loop with spilled PHI slots (low, mid, and >255 escaped) doing
-     * simultaneous INT 2-swap, INT 3-cycle, VEC 3-cycle, and imm reset. */
+    // Part A: loop with spilled PHI slots (low, mid, and >255 escaped) doing
+    // simultaneous INT 2-swap, INT 3-cycle, VEC 3-cycle, and imm reset.
     ModBuild mb;
     mod_init(&mb);
     uint32_t s_void = mod_add_sig(&mb, NULL, 0, NULL, 0);
@@ -619,7 +617,7 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     uint32_t f_imm = mod_add_f64(&mb, 9.25);
 
     FuncBuild* f = mod_add_func(&mb, s_void, 3, 270, 275);
-    /* bb0: initialize loop counter r0=0 and PHI slots */
+    // bb0: initialize loop counter r0=0 and PHI slots
     emit_mov_imm_i(f, EIR_T_I32, 0, 0);
     emit_mov_imm_i(f, EIR_T_I32, 1, 10);
     emit_mov_imm_i(f, EIR_T_I32, 260, 20);
@@ -632,14 +630,14 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     emit_mov_imm_pool(f, EIR_T_F64, 271, f_a);
     emit_br(f, 1);
 
-    /* bb1: loop 5 times (5 % 2 = 1 swap; 5 % 3 = 2 rotations) */
+    // bb1: loop 5 times (5 % 2 = 1 swap; 5 % 3 = 2 rotations)
     emit_bin_ri(f, EIR_OP_ADD, EIR_T_I32, 2, 0, 1);
-    /* PCOPY: 10 simultaneous moves:
-     *   r0 <- r2
-     *   2-swap: r1 <-> r260
-     *   3-cycle: r15 <- r30, r30 <- r265, r265 <- r15
-     *   VEC 3-cycle: v2 <- v14, v14 <- v270, v270 <- v2
-     *   VEC imm: v271 <- 9.25 */
+    // PCOPY: 10 simultaneous moves:
+    //   r0 <- r2
+    //   2-swap: r1 <-> r260
+    //   3-cycle: r15 <- r30, r30 <- r265, r265 <- r15
+    //   VEC 3-cycle: v2 <- v14, v14 <- v270, v270 <- v2
+    //   VEC imm: v271 <- 9.25
     buf_u8(&f->ops, (uint8_t)EIR_OP_PCOPY);
     buf_uleb(&f->imms, 10);
     const struct {
@@ -663,7 +661,7 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     }
     emit_br_icmp_ri(f, EIR_T_I32, EIR_ICMP_ULT, 0, 5, 1, 2);
 
-    /* bb2: store results */
+    // bb2: store results
     emit_store_abs(f, EIR_T_I32, 1, 0);
     emit_store_abs(f, EIR_T_I32, 260, 4);
     emit_store_abs(f, EIR_T_I32, 15, 8);
@@ -679,7 +677,7 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     char err[256];
     CHECK(run_mod_guard(&mb, 64u * 1024u, &mem, NULL, err, sizeof(err)) == 0, "pcopy cycles failed: %s", err);
     CHECK(read_u32(mem.base, 0) == 20u && read_u32(mem.base, 4) == 10u, "2-cycle swap wrong");
-    /* After 5 left rotations of (100, 200, 300): 5%3=2 => (300, 100, 200). */
+    // After 5 left rotations of (100, 200, 300): 5%3=2 => (300, 100, 200).
     CHECK(read_u32(mem.base, 8) == 300u && read_u32(mem.base, 12) == 100u && read_u32(mem.base, 16) == 200u,
           "INT 3-cycle wrong: got (%u,%u,%u)", read_u32(mem.base, 8), read_u32(mem.base, 12), read_u32(mem.base, 16));
     CHECK(read_f64(mem.base, 24) == 3.5 && read_f64(mem.base, 32) == 1.5 && read_f64(mem.base, 40) == 2.5,
@@ -688,7 +686,7 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     eir_mem_free(&mem);
     mod_free(&mb);
 
-    /* Part B: large PCOPY bundle (>64 moves: 80-slot rotation ring). */
+    // Part B: large PCOPY bundle (>64 moves: 80-slot rotation ring).
     ModBuild mb2;
     mod_init(&mb2);
     s_void = mod_add_sig(&mb2, NULL, 0, NULL, 0);
@@ -713,7 +711,7 @@ static void test_pcopy_cycles_and_large_bundle(void) {
     mod_free(&mb2);
 }
 
-/* ---- Test 4: Multi-scalar/vector calls, returns, live masks & runtime ---- */
+// ---- Test 4: Multi-scalar/vector calls, returns, live masks & runtime ----
 
 static int test_host_commit_cb(void* ud, int32_t frames, int32_t* out_cancelled) {
     RuntimeTestState* st = (RuntimeTestState*)ud;
@@ -741,8 +739,8 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     ModBuild mb;
     mod_init(&mb);
     uint32_t s_void = mod_add_sig(&mb, NULL, 0, NULL, 0);
-    /* Callee sig: (i32, f64, i64, v4f32, i8) -> (i64, f64, v4f32, i32)
-     * Positional arrival: INT 0=i32, INT 1=i64, INT 2=i8; VEC 0=f64, VEC 1=v4f32. */
+    // Callee sig: (i32, f64, i64, v4f32, i8) -> (i64, f64, v4f32, i32)
+    // Positional arrival: INT 0=i32, INT 1=i64, INT 2=i8; VEC 0=f64, VEC 1=v4f32.
     const EirType ptypes[5] = { EIR_T_I32, EIR_T_F64, EIR_T_I64, EIR_T_V4F32, EIR_T_I8 };
     const EirType rtypes[4] = { EIR_T_I64, EIR_T_F64, EIR_T_V4F32, EIR_T_I32 };
     uint32_t s_multi = mod_add_sig(&mb, ptypes, 5, rtypes, 4);
@@ -756,28 +754,28 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     uint32_t d_keep_idx = mod_add_f64(&mb, 77.5);
     uint32_t d_high_idx = mod_add_f64(&mb, 88.25);
 
-    /* func 0: entry. Uses slots in 0..63 AND >=64 (70, 260) to verify live_mask
-     * preservation and >=64 automatic preservation across CALL_INTERNAL,
-     * CALL_MATH, and CALL_RUNTIME. */
+    // func 0: entry. Uses slots in 0..63 AND >=64 (70, 260) to verify live_mask
+    // preservation and >=64 automatic preservation across CALL_INTERNAL,
+    // CALL_MATH, and CALL_RUNTIME.
     FuncBuild* entry = mod_add_func(&mb, s_void, 1, 265, 270);
-    emit_mov_imm_i(entry, EIR_T_I32, 0, 10);             /* live across calls (bit 0) */
-    emit_mov_imm_i(entry, EIR_T_I32, 5, 999);            /* dead across calls (not in mask) */
-    emit_mov_imm_i(entry, EIR_T_I64, 63, 6300);          /* live across calls (bit 63!) */
-    emit_mov_imm_i(entry, EIR_T_I64, 70, 7000);          /* >=64 auto-preserved */
-    emit_mov_imm_i(entry, EIR_T_I64, 260, 26000);        /* escaped >=255 auto-preserved */
-    emit_mov_imm_pool(entry, EIR_T_F64, 3, d_keep_idx);  /* live VEC bit 3 */
-    emit_mov_imm_pool(entry, EIR_T_F64, 75, d_high_idx); /* >=64 VEC auto-preserved */
-    emit_mov_imm_i(entry, EIR_T_I64, 1, 1000);           /* arg2 (i64) */
-    emit_mov_imm_pool(entry, EIR_T_V4F32, 1, v_in_idx);  /* arg3 (v4f32) */
+    emit_mov_imm_i(entry, EIR_T_I32, 0, 10);             // live across calls (bit 0)
+    emit_mov_imm_i(entry, EIR_T_I32, 5, 999);            // dead across calls (not in mask)
+    emit_mov_imm_i(entry, EIR_T_I64, 63, 6300);          // live across calls (bit 63!)
+    emit_mov_imm_i(entry, EIR_T_I64, 70, 7000);          // >=64 auto-preserved
+    emit_mov_imm_i(entry, EIR_T_I64, 260, 26000);        // escaped >=255 auto-preserved
+    emit_mov_imm_pool(entry, EIR_T_F64, 3, d_keep_idx);  // live VEC bit 3
+    emit_mov_imm_pool(entry, EIR_T_F64, 75, d_high_idx); // >=64 VEC auto-preserved
+    emit_mov_imm_i(entry, EIR_T_I64, 1, 1000);           // arg2 (i64)
+    emit_mov_imm_pool(entry, EIR_T_V4F32, 1, v_in_idx);  // arg3 (v4f32)
 
-    /* CALL_INTERNAL func 1:
-     *   args: (r0 [reg], d_in_idx [imm], r1 [reg], v1 [reg], 5 [imm]) -> immmask = (1<<1)|(1<<4) = 0x12
-     *   dsts: r2, v2, v265, r261
-     *   live_masks: int = (1<<0)|(1ULL<<63), vec = (1<<3) */
+    // CALL_INTERNAL func 1:
+    //   args: (r0 [reg], d_in_idx [imm], r1 [reg], v1 [reg], 5 [imm]) -> immmask = (1<<1)|(1<<4) = 0x12
+    //   dsts: r2, v2, v265, r261
+    //   live_masks: int = (1<<0)|(1ULL<<63), vec = (1<<3)
     buf_u8(&entry->ops, (uint8_t)EIR_OP_CALL_INTERNAL);
     buf_u8(&entry->ops, EIR_CALL_HAS_IMM);
     buf_u8(&entry->ops, 0x12u);
-    buf_uleb(&entry->imms, 1); /* fidx = 1 */
+    buf_uleb(&entry->imms, 1); // fidx = 1
     buf_slot(&entry->regs, 2);
     buf_slot(&entry->regs, 2);
     buf_slot(&entry->regs, 265);
@@ -788,7 +786,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_slot(&entry->regs, 1);
     buf_sleb(&entry->imms, 5);
 
-    /* CALL_RUNTIME host_commit(256) -> r10, preserving r0, r2, r63 and v2, v3 */
+    // CALL_RUNTIME host_commit(256) -> r10, preserving r0, r2, r63 and v2, v3
     buf_u8(&entry->ops, (uint8_t)EIR_OP_CALL_RUNTIME);
     buf_u8(&entry->ops, EIR_CALL_HAS_IMM);
     buf_u8(&entry->ops, 0x01u);
@@ -796,7 +794,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_slot(&entry->regs, 10);
     buf_sleb(&entry->imms, 256);
 
-    /* CALL_RUNTIME gsm_decode(dst=0x400, src=0x300, src_bytes=4, dst_samples=4) -> r11 */
+    // CALL_RUNTIME gsm_decode(dst=0x400, src=0x300, src_bytes=4, dst_samples=4) -> r11
     buf_u8(&entry->ops, (uint8_t)EIR_OP_CALL_RUNTIME);
     buf_u8(&entry->ops, EIR_CALL_HAS_IMM);
     buf_u8(&entry->ops, 0x0Fu);
@@ -807,7 +805,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_sleb(&entry->imms, 4);
     buf_sleb(&entry->imms, 4);
 
-    /* Store all returned and preserved values to flat memory. */
+    // Store all returned and preserved values to flat memory.
     emit_store_abs(entry, EIR_T_I64, 2, 0);
     emit_store_abs(entry, EIR_T_F64, 2, 8);
     emit_store_abs(entry, EIR_T_V4F32, 265, 16);
@@ -822,14 +820,14 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     emit_store_abs(entry, EIR_T_I32, 11, 84);
     emit_ret_void(entry);
 
-    /* func 1: callee */
+    // func 1: callee
     FuncBuild* callee = mod_add_func(&mb, s_multi, 1, 6, 4);
-    /* r3 = zext i32->i64(r0) + r1 + zext i8->i64(r2) */
+    // r3 = zext i32->i64(r0) + r1 + zext i8->i64(r2)
     emit_un_r(callee, EIR_OP_ZEXT, EIR_T_I64, EIR_T_I32, 3, 0);
     emit_bin_rr(callee, EIR_OP_ADD, EIR_T_I64, 3, 3, 1);
     emit_un_r(callee, EIR_OP_ZEXT, EIR_T_I64, EIR_T_I8, 4, 2);
     emit_bin_rr(callee, EIR_OP_ADD, EIR_T_I64, 3, 3, 4);
-    /* v2 = v0 + 1.25 */
+    // v2 = v0 + 1.25
     buf_u8(&callee->ops, (uint8_t)EIR_OP_FADD);
     buf_u8(&callee->ops, pack_ty(EIR_T_F64, EIR_T_F64));
     buf_u8(&callee->ops, (uint8_t)(2u | EIR_VAL_HAS_IMM));
@@ -837,7 +835,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_slot(&callee->regs, 2);
     buf_slot(&callee->regs, 0);
     buf_uleb(&callee->imms, d_add_idx);
-    /* v3 = v1 + v_scale */
+    // v3 = v1 + v_scale
     buf_u8(&callee->ops, (uint8_t)EIR_OP_FADD);
     buf_u8(&callee->ops, pack_ty(EIR_T_V4F32, EIR_T_V4F32));
     buf_u8(&callee->ops, (uint8_t)(2u | EIR_VAL_HAS_IMM));
@@ -845,7 +843,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_slot(&callee->regs, 3);
     buf_slot(&callee->regs, 1);
     buf_uleb(&callee->imms, v_sc_idx);
-    /* RET (r3, v2, v3, imm 0x1234) -> immmask = 0x08 */
+    // RET (r3, v2, v3, imm 0x1234) -> immmask = 0x08
     buf_u8(&callee->ops, (uint8_t)EIR_OP_RET);
     buf_u8(&callee->ops, EIR_RET_HAS_IMM);
     buf_u8(&callee->ops, 0x08u);
@@ -893,7 +891,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_free(&pay);
     mod_free(&mb);
 
-    /* Verify gsm_decode OOB guest pointer is rejected cleanly. */
+    // Verify gsm_decode OOB guest pointer is rejected cleanly.
     ModBuild bad_gsm;
     mod_init(&bad_gsm);
     s_void = mod_add_sig(&bad_gsm, NULL, 0, NULL, 0);
@@ -903,7 +901,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     buf_u8(&bg->ops, 0x0Fu);
     buf_uleb(&bg->imms, EIR_INTRIN_GSM_DECODE);
     buf_slot(&bg->regs, 0);
-    buf_sleb(&bg->imms, 0x100000); /* beyond 64 KiB */
+    buf_sleb(&bg->imms, 0x100000); // beyond 64 KiB
     buf_sleb(&bg->imms, 0x300);
     buf_sleb(&bg->imms, 4);
     buf_sleb(&bg->imms, 4);
@@ -916,7 +914,7 @@ static void test_calls_returns_live_masks_and_runtime(void) {
     eir_mem_free(&mem);
 }
 
-/* ---- Test 5: TAIL_CALL & TAIL_CALL_INDIRECT (O(1) stack & alloca reuse) -- */
+// ---- Test 5: TAIL_CALL & TAIL_CALL_INDIRECT (O(1) stack & alloca reuse) --
 
 static void test_tail_calls(void) {
     ModBuild mb;
@@ -926,11 +924,11 @@ static void test_tail_calls(void) {
     const EirType r2[2] = { EIR_T_I64, EIR_T_I64 };
     uint32_t s_tail = mod_add_sig(&mb, p2, 2, r2, 2);
 
-    /* Indirect table pointing to func 1 (tail_sum) and func 2 (tail_step). */
+    // Indirect table pointing to func 1 (tail_sum) and func 2 (tail_step).
     const uint32_t tbl_entries[2] = { 1, 2 };
     uint32_t tbl_idx = mod_add_icall_table(&mb, s_tail, tbl_entries, 2);
 
-    /* func 0: entry calls func 1(20000, 0) -> (sum, final_n) */
+    // func 0: entry calls func 1(20000, 0) -> (sum, final_n)
     FuncBuild* entry = mod_add_func(&mb, s_void, 1, 2, 0);
     buf_u8(&entry->ops, (uint8_t)EIR_OP_CALL_INTERNAL);
     buf_u8(&entry->ops, EIR_CALL_HAS_IMM);
@@ -944,22 +942,22 @@ static void test_tail_calls(void) {
     emit_store_abs(entry, EIR_T_I64, 1, 8);
     emit_ret_void(entry);
 
-    /* func 1: tail_sum(n=r0, acc=r1) -> (acc, n):
-     *   allocates 1024 bytes via ALLOCA every iteration (20000 * 1024 = 20 MiB >
-     *   1 MiB arena, proving alloca_sp is reclaimed on TAIL_CALL!).
-     *   bb0: if n == 0 -> bb1 else -> bb2
-     *   bb1: ret (acc, n)
-     *   bb2: tail_call_indirect tbl[1](n, acc) -> func 2 */
+    // func 1: tail_sum(n=r0, acc=r1) -> (acc, n):
+    //   allocates 1024 bytes via ALLOCA every iteration (20000 * 1024 = 20 MiB >
+    //   1 MiB arena, proving alloca_sp is reclaimed on TAIL_CALL!).
+    //   bb0: if n == 0 -> bb1 else -> bb2
+    //   bb1: ret (acc, n)
+    //   bb2: tail_call_indirect tbl[1](n, acc) -> func 2
     FuncBuild* f1 = mod_add_func(&mb, s_tail, 3, 4, 0);
     emit_alloca(f1, 2, 1024, 16);
     emit_store_base(f1, EIR_T_I64, 0, 2, 0);
     emit_br_icmp_ri(f1, EIR_T_I64, EIR_ICMP_EQ, 0, 0, 1, 2);
-    /* bb1 */
+    // bb1
     buf_u8(&f1->ops, (uint8_t)EIR_OP_RET);
     buf_u8(&f1->ops, 0);
     buf_slot(&f1->regs, 1);
     buf_slot(&f1->regs, 0);
-    /* bb2: TAIL_CALL_INDIRECT tbl[1](r0, r1) */
+    // bb2: TAIL_CALL_INDIRECT tbl[1](r0, r1)
     emit_mov_imm_i(f1, EIR_T_I32, 3, 1);
     buf_u8(&f1->ops, (uint8_t)EIR_OP_TAIL_CALL_INDIRECT);
     buf_u8(&f1->ops, 0);
@@ -969,7 +967,7 @@ static void test_tail_calls(void) {
     buf_slot(&f1->regs, 0);
     buf_slot(&f1->regs, 1);
 
-    /* func 2: tail_step(n=r0, acc=r1) -> TAIL_CALL func 1(n - 1, acc + n) */
+    // func 2: tail_step(n=r0, acc=r1) -> TAIL_CALL func 1(n - 1, acc + n)
     FuncBuild* f2 = mod_add_func(&mb, s_tail, 1, 4, 0);
     emit_bin_ri(f2, EIR_OP_SUB, EIR_T_I64, 2, 0, 1);
     emit_bin_rr(f2, EIR_OP_ADD, EIR_T_I64, 3, 1, 0);
@@ -983,7 +981,7 @@ static void test_tail_calls(void) {
     char err[256];
     EirExecCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
-    ctx.max_call_depth = 16; /* tiny recursion limit: 40,000 tail hops MUST NOT hit it */
+    ctx.max_call_depth = 16; // tiny recursion limit: 40,000 tail hops MUST NOT hit it
     CHECK(run_mod_guard(&mb, 2u << 20, &mem, &ctx, err, sizeof(err)) == 0, "deep tail call failed: %s", err);
     uint64_t want_sum = (uint64_t)20000u * 20001u / 2u;
     CHECK(read_u64(mem.base, 0) == want_sum, "tail_sum got %llu want %llu", (unsigned long long)read_u64(mem.base, 0),
@@ -992,14 +990,14 @@ static void test_tail_calls(void) {
     eir_mem_free(&mem);
     mod_free(&mb);
 
-    /* Verify OOB TAIL_CALL_INDIRECT traps cleanly. */
+    // Verify OOB TAIL_CALL_INDIRECT traps cleanly.
     ModBuild mb_oob;
     mod_init(&mb_oob);
     s_void = mod_add_sig(&mb_oob, NULL, 0, NULL, 0);
     const uint32_t t0[1] = { 1 };
     uint32_t ti0 = mod_add_icall_table(&mb_oob, s_void, t0, 1);
     FuncBuild* e0 = mod_add_func(&mb_oob, s_void, 1, 1, 0);
-    emit_mov_imm_i(e0, EIR_T_I32, 0, 1); /* OOB: table has 1 entry */
+    emit_mov_imm_i(e0, EIR_T_I32, 0, 1); // OOB: table has 1 entry
     buf_u8(&e0->ops, (uint8_t)EIR_OP_TAIL_CALL_INDIRECT);
     buf_u8(&e0->ops, 0);
     buf_uleb(&e0->imms, ti0);
@@ -1013,7 +1011,7 @@ static void test_tail_calls(void) {
     mod_free(&mb_oob);
 }
 
-/* ---- Test 6: Valid & OOB CALL_INDIRECT ----------------------------------- */
+// ---- Test 6: Valid & OOB CALL_INDIRECT -----------------------------------
 
 static void test_call_indirect(void) {
     ModBuild mb;
@@ -1025,9 +1023,9 @@ static void test_call_indirect(void) {
     const uint32_t tbl[3] = { 1, 2, 3 };
     uint32_t ti = mod_add_icall_table(&mb, s_op, tbl, 3);
 
-    /* func 0: reads index from mem[0], dispatches tbl[idx](20, 7) with live
-     * masks preserving INT slot 2, INT slot 70 (>=64), and VEC slot 1, stores
-     * result and preserved slots to memory. */
+    // func 0: reads index from mem[0], dispatches tbl[idx](20, 7) with live
+    // masks preserving INT slot 2, INT slot 70 (>=64), and VEC slot 1, stores
+    // result and preserved slots to memory.
     uint32_t d_keep = mod_add_f64(&mb, 19.75);
     FuncBuild* f0 = mod_add_func(&mb, s_void, 1, 72, 4);
     emit_load_abs(f0, EIR_T_I32, 0, 0);
@@ -1049,7 +1047,7 @@ static void test_call_indirect(void) {
     emit_store_abs(f0, EIR_T_F64, 1, 24);
     emit_ret_void(f0);
 
-    /* func 1: add, func 2: sub, func 3: mul */
+    // func 1: add, func 2: sub, func 3: mul
     const EirOp ops[3] = { EIR_OP_ADD, EIR_OP_SUB, EIR_OP_MUL };
     for (int k = 0; k < 3; k++) {
         FuncBuild* fk = mod_add_func(&mb, s_op, 1, 3, 0);
@@ -1081,7 +1079,7 @@ static void test_call_indirect(void) {
         CHECK(read_f64(mem.base, 24) == 19.75, "icall live VEC slot 1 clobbered");
     }
 
-    /* OOB indices: 3 (== count), 999, and 0xFFFFFFFF (-1 as i32). */
+    // OOB indices: 3 (== count), 999, and 0xFFFFFFFF (-1 as i32).
     const uint32_t bad_idxs[3] = { 3u, 999u, 0xFFFFFFFFu };
     for (int i = 0; i < 3; i++) {
         EirExecCtx ctx;
@@ -1101,14 +1099,14 @@ static void test_call_indirect(void) {
     mod_free(&mb);
 }
 
-/* ---- Test 7: Scalar INT/FP ops, casts, control flow & all 15 math ops ---- */
+// ---- Test 7: Scalar INT/FP ops, casts, control flow & all 15 math ops ----
 
 static void test_scalar_ops_control_flow_and_math(void) {
     ModBuild mb;
     mod_init(&mb);
     uint32_t s_void = mod_add_sig(&mb, NULL, 0, NULL, 0);
 
-    uint32_t d_round_edge = mod_add_f64(&mb, 0.49999999999999994); /* llvm-x86 round -> 1.0 */
+    uint32_t d_round_edge = mod_add_f64(&mb, 0.49999999999999994); // llvm-x86 round -> 1.0
     uint32_t d_neg3_7 = mod_add_f64(&mb, -3.7);
     uint32_t d_2_5 = mod_add_f64(&mb, 2.5);
     uint32_t d_9 = mod_add_f64(&mb, 9.0);
@@ -1119,59 +1117,59 @@ static void test_scalar_ops_control_flow_and_math(void) {
     uint32_t f_neg2 = mod_add_f32(&mb, -2.5f);
     uint32_t f_4 = mod_add_f32(&mb, 4.0f);
 
-    /* bb0: integer ops + casts + switch -> bb1(case 2) -> bb2(br_fcmp) -> bb3(math & store) */
+    // bb0: integer ops + casts + switch -> bb1(case 2) -> bb2(br_fcmp) -> bb3(math & store)
     FuncBuild* f = mod_add_func(&mb, s_void, 4, 32, 32);
 
-    /* Scalar integer ops: UDIV, SDIV (incl div0 & INT64_MIN/-1), UREM, SREM,
-     * SHL, LSHR, ASHR, FSHL, FSHR, GEP, SEXT, ZEXT, TRUNC, PTRTOINT, INTTOPTR, BITCAST. */
+    // Scalar integer ops: UDIV, SDIV (incl div0 & INT64_MIN/-1), UREM, SREM,
+    // SHL, LSHR, ASHR, FSHL, FSHR, GEP, SEXT, ZEXT, TRUNC, PTRTOINT, INTTOPTR, BITCAST.
     emit_mov_imm_i(f, EIR_T_I32, 0, -17);
     emit_mov_imm_i(f, EIR_T_I32, 1, 5);
-    emit_bin_rr(f, EIR_OP_SDIV, EIR_T_I32, 2, 0, 1); /* -3 */
-    emit_bin_rr(f, EIR_OP_SREM, EIR_T_I32, 3, 0, 1); /* -2 */
-    emit_bin_ri(f, EIR_OP_UDIV, EIR_T_I32, 4, 1, 0); /* div0 -> 0 */
+    emit_bin_rr(f, EIR_OP_SDIV, EIR_T_I32, 2, 0, 1); // -3
+    emit_bin_rr(f, EIR_OP_SREM, EIR_T_I32, 3, 0, 1); // -2
+    emit_bin_ri(f, EIR_OP_UDIV, EIR_T_I32, 4, 1, 0); // div0 -> 0
     emit_mov_imm_i(f, EIR_T_I64, 5, INT64_MIN);
     emit_mov_imm_i(f, EIR_T_I64, 6, -1);
-    emit_bin_rr(f, EIR_OP_SDIV, EIR_T_I64, 7, 5, 6); /* INT64_MIN */
-    emit_bin_rr(f, EIR_OP_SREM, EIR_T_I64, 8, 5, 6); /* 0 */
-    emit_bin_ri(f, EIR_OP_ASHR, EIR_T_I32, 9, 0, 2); /* -17 >> 2 = -5 */
+    emit_bin_rr(f, EIR_OP_SDIV, EIR_T_I64, 7, 5, 6); // INT64_MIN
+    emit_bin_rr(f, EIR_OP_SREM, EIR_T_I64, 8, 5, 6); // 0
+    emit_bin_ri(f, EIR_OP_ASHR, EIR_T_I32, 9, 0, 2); // -17 >> 2 = -5
     emit_mov_imm_i(f, EIR_T_I32, 10, (int64_t)0x12345678);
     emit_mov_imm_i(f, EIR_T_I32, 11, (int64_t)0x9ABCDEF0u);
     emit_mov_imm_i(f, EIR_T_I32, 12, 8);
-    emit_tri_rrr(f, EIR_OP_FSHL, EIR_T_I32, EIR_T_I32, 13, 10, 11, 12); /* 0x3456789A */
-    emit_tri_rrr(f, EIR_OP_FSHR, EIR_T_I32, EIR_T_I32, 14, 10, 11, 12); /* 0x789ABCDE */
+    emit_tri_rrr(f, EIR_OP_FSHL, EIR_T_I32, EIR_T_I32, 13, 10, 11, 12); // 0x3456789A
+    emit_tri_rrr(f, EIR_OP_FSHR, EIR_T_I32, EIR_T_I32, 14, 10, 11, 12); // 0x789ABCDE
     emit_mov_imm_i(f, EIR_T_I32, 15, 0);
-    emit_tri_rrr(f, EIR_OP_FSHL, EIR_T_I32, EIR_T_I32, 16, 10, 11, 15); /* shift 0 -> a */
-    emit_tri_rrr(f, EIR_OP_FSHR, EIR_T_I32, EIR_T_I32, 17, 10, 11, 15); /* shift 0 -> b */
+    emit_tri_rrr(f, EIR_OP_FSHL, EIR_T_I32, EIR_T_I32, 16, 10, 11, 15); // shift 0 -> a
+    emit_tri_rrr(f, EIR_OP_FSHR, EIR_T_I32, EIR_T_I32, 17, 10, 11, 15); // shift 0 -> b
 
-    /* FPTOSI saturation on NaN / huge value -> 0x80000000 (i32) / INT64_MIN (i64) */
+    // FPTOSI saturation on NaN / huge value -> 0x80000000 (i32) / INT64_MIN (i64)
     emit_mov_imm_pool(f, EIR_T_F64, 0, d_nan);
     emit_mov_imm_pool(f, EIR_T_F64, 1, d_huge);
     emit_un_r(f, EIR_OP_FPTOSI, EIR_T_I32, EIR_T_F64, 18, 0);
     emit_un_r(f, EIR_OP_FPTOSI, EIR_T_I64, EIR_T_F64, 19, 1);
 
-    /* FMIN / FMAX with NaN returns RHS (SSE minsd/maxsd semantics) */
+    // FMIN / FMAX with NaN returns RHS (SSE minsd/maxsd semantics)
     emit_mov_imm_pool(f, EIR_T_F64, 2, d_2_5);
-    emit_bin_rr(f, EIR_OP_FMIN, EIR_T_F64, 3, 0, 2); /* min(NaN, 2.5) = 2.5 */
-    emit_bin_rr(f, EIR_OP_FMAX, EIR_T_F64, 4, 0, 2); /* max(NaN, 2.5) = 2.5 */
+    emit_bin_rr(f, EIR_OP_FMIN, EIR_T_F64, 3, 0, 2); // min(NaN, 2.5) = 2.5
+    emit_bin_rr(f, EIR_OP_FMAX, EIR_T_F64, 4, 0, 2); // max(NaN, 2.5) = 2.5
 
-    /* BITCAST f32 <-> i32 */
+    // BITCAST f32 <-> i32
     emit_mov_imm_pool(f, EIR_T_F32, 5, f_neg2);
     emit_un_r(f, EIR_OP_BITCAST, EIR_T_I32, EIR_T_F32, 20, 5);
-    emit_un_r(f, EIR_OP_FNEG, EIR_T_F32, EIR_T_F32, 6, 5); /* +2.5f */
+    emit_un_r(f, EIR_OP_FNEG, EIR_T_F32, EIR_T_F32, 6, 5); // +2.5f
 
-    /* SWITCH on r21 = 2 -> bb1 (default bb3) */
+    // SWITCH on r21 = 2 -> bb1 (default bb3)
     emit_mov_imm_i(f, EIR_T_I32, 21, 2);
     buf_u8(&f->ops, (uint8_t)EIR_OP_SWITCH);
     buf_u8(&f->ops, (uint8_t)EIR_T_I32);
     buf_slot(&f->regs, 21);
-    buf_uleb(&f->imms, 2); /* ncases */
-    buf_uleb(&f->imms, 3); /* default */
+    buf_uleb(&f->imms, 2); // ncases
+    buf_uleb(&f->imms, 3); // default
     buf_sleb(&f->imms, 1);
     buf_uleb(&f->imms, 3);
     buf_sleb(&f->imms, 2);
     buf_uleb(&f->imms, 1);
 
-    /* bb1: BR_CMP (fcmp OLT f32: -2.5f < 4.0f -> bb2 else bb3) */
+    // bb1: BR_CMP (fcmp OLT f32: -2.5f < 4.0f -> bb2 else bb3)
     emit_mov_imm_pool(f, EIR_T_F32, 7, f_4);
     buf_u8(&f->ops, (uint8_t)EIR_OP_BR_CMP);
     buf_u8(&f->ops, (uint8_t)(EIR_T_F32 | EIR_BRCMP_IS_FCMP));
@@ -1182,7 +1180,7 @@ static void test_scalar_ops_control_flow_and_math(void) {
     buf_uleb(&f->imms, 2);
     buf_uleb(&f->imms, 3);
 
-    /* bb2: exercise all 15 transcendental math callees */
+    // bb2: exercise all 15 transcendental math callees
     const struct {
         EirMathCallee callee;
         uint32_t a_idx;
@@ -1237,7 +1235,7 @@ static void test_scalar_ops_control_flow_and_math(void) {
         emit_store_abs(f, EIR_T_F64, math_cases[k].dst, 96 + k * 8);
     emit_ret_void(f);
 
-    /* bb3: unreachable trap if switch/br_fcmp took wrong edge */
+    // bb3: unreachable trap if switch/br_fcmp took wrong edge
     buf_u8(&f->ops, (uint8_t)EIR_OP_TRAP);
 
     EirMem mem;
@@ -1277,7 +1275,7 @@ static void test_scalar_ops_control_flow_and_math(void) {
     eir_mem_free(&mem);
     mod_free(&mb);
 
-    /* TRAP and UNREACHABLE both return errors cleanly. */
+    // TRAP and UNREACHABLE both return errors cleanly.
     const EirOp nullary_ops[2] = { EIR_OP_TRAP, EIR_OP_UNREACHABLE };
     for (int i = 0; i < 2; i++) {
         ModBuild mt;
@@ -1292,7 +1290,7 @@ static void test_scalar_ops_control_flow_and_math(void) {
     }
 }
 
-/* ---- Test 8: 128-bit SIMD, scalar lane ops, and constant-source shuffles - */
+// ---- Test 8: 128-bit SIMD, scalar lane ops, and constant-source shuffles -
 
 static void test_simd_lane_and_shuffle(void) {
     ModBuild mb;
@@ -1324,10 +1322,10 @@ static void test_simd_lane_and_shuffle(void) {
     FuncBuild* f = mod_add_func(&mb, s_void, 1, 8, 24);
     emit_mov_imm_pool(f, EIR_T_V4F32, 0, c_vfa);
     emit_mov_imm_pool(f, EIR_T_V4F32, 1, c_vfb);
-    /* v2 = v4f32 fadd(v0, v1) -> (3, 6, 12, 20) */
+    // v2 = v4f32 fadd(v0, v1) -> (3, 6, 12, 20)
     emit_bin_rr(f, EIR_OP_FADD, EIR_T_V4F32, 2, 0, 1);
 
-    /* v3 = vector CALL_MATH sqrt.v4f32(v0) -> (1, 2, 3, 4) */
+    // v3 = vector CALL_MATH sqrt.v4f32(v0) -> (1, 2, 3, 4)
     buf_u8(&f->ops, (uint8_t)EIR_OP_CALL_MATH);
     buf_u8(&f->ops, (uint8_t)EIR_MATH_SQRT);
     buf_u8(&f->ops, (uint8_t)EIR_T_V4F32);
@@ -1335,7 +1333,7 @@ static void test_simd_lane_and_shuffle(void) {
     buf_slot(&f->regs, 3);
     buf_slot(&f->regs, 0);
 
-    /* INSERTELT BASE_ZERO (v4f32 lane 2 = imm 42.5f) -> (0, 0, 42.5, 0) */
+    // INSERTELT BASE_ZERO (v4f32 lane 2 = imm 42.5f) -> (0, 0, 42.5, 0)
     buf_u8(&f->ops, (uint8_t)EIR_OP_INSERTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_V4F32, EIR_T_F32));
     buf_u8(&f->ops, EIR_INS_BASE_ZERO | EIR_INS_ELT_IMM);
@@ -1343,7 +1341,7 @@ static void test_simd_lane_and_shuffle(void) {
     buf_uleb(&f->imms, 2);
     buf_uleb(&f->imms, f_ins);
 
-    /* INSERTELT BASE_POISON (v2f64 lane 1 = imm -7.75) + EXTRACTELT lane 1 */
+    // INSERTELT BASE_POISON (v2f64 lane 1 = imm -7.75) + EXTRACTELT lane 1
     buf_u8(&f->ops, (uint8_t)EIR_OP_INSERTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_V2F64, EIR_T_F64));
     buf_u8(&f->ops, EIR_INS_BASE_POISON | EIR_INS_ELT_IMM);
@@ -1356,8 +1354,8 @@ static void test_simd_lane_and_shuffle(void) {
     buf_slot(&f->regs, 5);
     buf_uleb(&f->imms, 1);
 
-    /* SHUFFLE constant-source dual-imm: src0=shuf_c0, src1=shuf_c1, mask=(0,5,EIR_SHUF_UNDEF,7)
-     * -> (10.0f, 200.0f, 0.0f, 400.0f) */
+    // SHUFFLE constant-source dual-imm: src0=shuf_c0, src1=shuf_c1, mask=(0,5,EIR_SHUF_UNDEF,7)
+    // -> (10.0f, 200.0f, 0.0f, 400.0f)
     buf_u8(&f->ops, (uint8_t)EIR_OP_SHUFFLE);
     buf_u8(&f->ops, pack_ty(EIR_T_V4F32, EIR_T_V4F32));
     buf_u8(&f->ops, EIR_SHUF_HAS_SRC1 | EIR_SHUF_SRC0_IMM | EIR_SHUF_SRC1_IMM);
@@ -1370,8 +1368,8 @@ static void test_simd_lane_and_shuffle(void) {
     buf_uleb(&f->imms, EIR_SHUF_UNDEF);
     buf_uleb(&f->imms, 7);
 
-    /* Narrowing SHUFFLE v4f32 -> v2f32: pick lanes (3, 1) from v2=(3,6,12,20) -> (20, 6),
-     * FPEXT v2f32 -> v2f64 -> (20.0, 6.0), and FPTRUNC v2f64 -> v2f32 -> (10.5f, -20.25f). */
+    // Narrowing SHUFFLE v4f32 -> v2f32: pick lanes (3, 1) from v2=(3,6,12,20) -> (20, 6),
+    // FPEXT v2f32 -> v2f64 -> (20.0, 6.0), and FPTRUNC v2f64 -> v2f32 -> (10.5f, -20.25f).
     buf_u8(&f->ops, (uint8_t)EIR_OP_SHUFFLE);
     buf_u8(&f->ops, pack_ty(EIR_T_V2F32, EIR_T_V4F32));
     buf_u8(&f->ops, 0);
@@ -1383,10 +1381,10 @@ static void test_simd_lane_and_shuffle(void) {
 
     emit_un_r(f, EIR_OP_FPEXT, EIR_T_V2F64, EIR_T_V2F32, 9, 8);
     emit_mov_imm_pool(f, EIR_T_V2F64, 10, c_vda);
-    emit_un_r(f, EIR_OP_FPTRUNC, EIR_T_V2F32, EIR_T_V2F64, 11, 10); /* (10.5f, -20.25f) */
+    emit_un_r(f, EIR_OP_FPTRUNC, EIR_T_V2F32, EIR_T_V2F64, 11, 10); // (10.5f, -20.25f)
 
-    /* Build v13 = (42.5f, 0.0f) via INSERTELT BASE_ZERO, then FCMP OGT v2f32(v8, v13)
-     * producing a V2I64 mask (F, T) consumed by SELECT v2f32. */
+    // Build v13 = (42.5f, 0.0f) via INSERTELT BASE_ZERO, then FCMP OGT v2f32(v8, v13)
+    // producing a V2I64 mask (F, T) consumed by SELECT v2f32.
     buf_u8(&f->ops, (uint8_t)EIR_OP_INSERTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_V2F32, EIR_T_F32));
     buf_u8(&f->ops, EIR_INS_BASE_ZERO | EIR_INS_ELT_IMM);
@@ -1401,22 +1399,22 @@ static void test_simd_lane_and_shuffle(void) {
     buf_slot(&f->regs, 12);
     buf_slot(&f->regs, 8);
     buf_slot(&f->regs, 13);
-    /* select v2f32(mask=v12=(F,T), true=v8=(20,6), false=v11=(10.5,-20.25)) -> (10.5f, 6.0f) */
+    // select v2f32(mask=v12=(F,T), true=v8=(20,6), false=v11=(10.5,-20.25)) -> (10.5f, 6.0f)
     emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_V2F32, EIR_T_V2F32, 14, 12, 8, 11);
 
-    /* Cross-class BITCAST v2f32 -> i64 -> v2f32 */
+    // Cross-class BITCAST v2f32 -> i64 -> v2f32
     emit_un_r(f, EIR_OP_BITCAST, EIR_T_I64, EIR_T_V2F32, 0, 14);
     emit_un_r(f, EIR_OP_BITCAST, EIR_T_V2F32, EIR_T_I64, 15, 0);
 
-    /* v4i32 ASHR + SITOFP v4i32->v4f32 + v2i64 ADD */
+    // v4i32 ASHR + SITOFP v4i32->v4f32 + v2i64 ADD
     emit_mov_imm_pool(f, EIR_T_V4I32, 16, c_via);
     emit_mov_imm_pool(f, EIR_T_V4I32, 17, c_vib);
-    emit_bin_rr(f, EIR_OP_ASHR, EIR_T_V4I32, 18, 16, 17); /* (-4, 4, 4, -16) */
+    emit_bin_rr(f, EIR_OP_ASHR, EIR_T_V4I32, 18, 16, 17); // (-4, 4, 4, -16)
     emit_un_r(f, EIR_OP_SITOFP, EIR_T_V4F32, EIR_T_V4I32, 19, 18);
     emit_mov_imm_pool(f, EIR_T_V2I64, 20, c_vla);
     emit_mov_imm_pool(f, EIR_T_V2I64, 21, c_vlb);
-    emit_bin_rr(f, EIR_OP_ADD, EIR_T_V2I64, 22, 20, 21); /* (125, 25) */
-    /* EXTRACTELT i64 lane 1 of v22 -> r1 (25) */
+    emit_bin_rr(f, EIR_OP_ADD, EIR_T_V2I64, 22, 20, 21); // (125, 25)
+    // EXTRACTELT i64 lane 1 of v22 -> r1 (25)
     buf_u8(&f->ops, (uint8_t)EIR_OP_EXTRACTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_I64, EIR_T_V2I64));
     buf_slot(&f->regs, 1);
@@ -1463,20 +1461,20 @@ static void test_simd_lane_and_shuffle(void) {
     mod_free(&mb);
 }
 
-/* ---- Test 9: Module-level FTZ/DAZ flushing & FP env restoration ---------- */
+// ---- Test 9: Module-level FTZ/DAZ flushing & FP env restoration ----------
 
 static void build_ftz_module(ModBuild* mb, uint8_t flags, int do_trap) {
     mod_init(mb);
     mb->flags = flags;
     uint32_t s_void = mod_add_sig(mb, NULL, 0, NULL, 0);
 
-    float f_sub = 1e-40f; /* f32 subnormal */
+    float f_sub = 1e-40f; // f32 subnormal
     float f_zero = 0.0f;
-    float f_small = 1e-20f; /* normal; f_small * f_small = 1e-40f (subnormal) */
-    double d_sub = 1e-310;  /* f64 subnormal */
+    float f_small = 1e-20f; // normal; f_small * f_small = 1e-40f (subnormal)
+    double d_sub = 1e-310;  // f64 subnormal
     double d_zero = 0.0;
     double d_s1 = 1e-200;
-    double d_s2 = 1e-115; /* normal * normal = 1e-315 (subnormal) */
+    double d_s2 = 1e-115; // normal * normal = 1e-315 (subnormal)
     float vf_sub[4] = { 1e-40f, -1e-40f, 1e-20f, 1.0f };
     float vf_mul[4] = { 1.0f, 1.0f, 1e-20f, 2.0f };
 
@@ -1493,22 +1491,22 @@ static void build_ftz_module(ModBuild* mb, uint8_t flags, int do_trap) {
     FuncBuild* f = mod_add_func(mb, s_void, 1, 0, 12);
     emit_mov_imm_pool(f, EIR_T_F32, 0, i_fsub);
     emit_mov_imm_pool(f, EIR_T_F32, 1, i_fz);
-    emit_bin_rr(f, EIR_OP_FADD, EIR_T_F32, 2, 0, 1); /* DAZ test f32 */
+    emit_bin_rr(f, EIR_OP_FADD, EIR_T_F32, 2, 0, 1); // DAZ test f32
 
     emit_mov_imm_pool(f, EIR_T_F32, 3, i_fsm);
-    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_F32, 4, 3, 3); /* FTZ test f32 */
+    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_F32, 4, 3, 3); // FTZ test f32
 
     emit_mov_imm_pool(f, EIR_T_F64, 5, i_dsub);
     emit_mov_imm_pool(f, EIR_T_F64, 6, i_dz);
-    emit_bin_rr(f, EIR_OP_FADD, EIR_T_F64, 7, 5, 6); /* DAZ test f64 */
+    emit_bin_rr(f, EIR_OP_FADD, EIR_T_F64, 7, 5, 6); // DAZ test f64
 
     emit_mov_imm_pool(f, EIR_T_F64, 8, i_ds1);
     emit_mov_imm_pool(f, EIR_T_F64, 9, i_ds2);
-    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_F64, 10, 8, 9); /* FTZ test f64 */
+    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_F64, 10, 8, 9); // FTZ test f64
 
     emit_mov_imm_pool(f, EIR_T_V4F32, 0, i_vfsub);
     emit_mov_imm_pool(f, EIR_T_V4F32, 1, i_vfmul);
-    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_V4F32, 11, 0, 1); /* v4f32 DAZ+FTZ */
+    emit_bin_rr(f, EIR_OP_FMUL, EIR_T_V4F32, 11, 0, 1); // v4f32 DAZ+FTZ
 
     emit_store_abs(f, EIR_T_F32, 2, 0);
     emit_store_abs(f, EIR_T_F32, 4, 4);
@@ -1526,7 +1524,7 @@ static void test_ftz_daz(void) {
     EirMem mem;
     char err[256];
 
-    /* Without EIR_FLAG_FTZ: subnormals preserved. */
+    // Without EIR_FLAG_FTZ: subnormals preserved.
     build_ftz_module(&mb, 0, 0);
     CHECK(run_mod_guard(&mb, 64u * 1024u, &mem, NULL, err, sizeof(err)) == 0, "no-FTZ run failed: %s", err);
     CHECK(read_f32(mem.base, 0) != 0.0f, "no-FTZ f32 subnormal input was flushed");
@@ -1538,7 +1536,7 @@ static void test_ftz_daz(void) {
     eir_mem_free(&mem);
     mod_free(&mb);
 
-    /* With EIR_FLAG_FTZ: subnormal inputs (DAZ) and outputs (FTZ) flush to zero. */
+    // With EIR_FLAG_FTZ: subnormal inputs (DAZ) and outputs (FTZ) flush to zero.
     build_ftz_module(&mb, EIR_FLAG_FTZ, 0);
     CHECK(run_mod_guard(&mb, 64u * 1024u, &mem, NULL, err, sizeof(err)) == 0, "FTZ run failed: %s", err);
     CHECK(read_f32(mem.base, 0) == 0.0f, "FTZ f32 DAZ input did not flush to 0");
@@ -1551,7 +1549,7 @@ static void test_ftz_daz(void) {
     eir_mem_free(&mem);
     mod_free(&mb);
 
-    /* Verify host FP environment was restored after FTZ normal return AND after FTZ trap. */
+    // Verify host FP environment was restored after FTZ normal return AND after FTZ trap.
     volatile float host_sub = 1e-40f;
     volatile float host_zero = 0.0f;
     CHECK((host_sub + host_zero) != 0.0f, "host FP environment leaked FTZ/DAZ after normal return");
@@ -1563,7 +1561,7 @@ static void test_ftz_daz(void) {
     CHECK((host_sub + host_zero) != 0.0f, "host FP environment leaked FTZ/DAZ after trap");
 }
 
-/* ---- Test 10: Complete scalar opcodes, predicates, types & f32 math ------ */
+// ---- Test 10: Complete scalar opcodes, predicates, types & f32 math ------
 
 static void emit_cmp_rr(FuncBuild* f, EirOp op, EirType rty, EirType oty, uint8_t pred, unsigned dst, unsigned lhs,
                         unsigned rhs) {
@@ -1591,7 +1589,7 @@ static void test_all_scalar_ops_and_f32_math(void) {
     uint32_t f_a = mod_add_f32(&mb, 9.5f);
     uint32_t f_b = mod_add_f32(&mb, 2.0f);
     uint32_t f_neg3_7 = mod_add_f32(&mb, -3.7f);
-    uint32_t f_round_edge = mod_add_f32(&mb, 0.49999997f); /* largest f32 < 0.5 -> 1.0f */
+    uint32_t f_round_edge = mod_add_f32(&mb, 0.49999997f); // largest f32 < 0.5 -> 1.0f
     uint32_t f_2_5 = mod_add_f32(&mb, 2.5f);
     uint32_t f_9 = mod_add_f32(&mb, 9.0f);
     uint32_t f_1 = mod_add_f32(&mb, 1.0f);
@@ -1600,32 +1598,32 @@ static void test_all_scalar_ops_and_f32_math(void) {
     uint32_t d_neg12_75 = mod_add_f64(&mb, -12.75);
     uint32_t d_42_9 = mod_add_f64(&mb, 42.9);
 
-    /* bb0 -> SWITCH default -> bb1 -> BR_COND (true) -> bb2 -> BR_COND (false) -> bb3 (store & ret); bb4=trap */
+    // bb0 -> SWITCH default -> bb1 -> BR_COND (true) -> bb2 -> BR_COND (false) -> bb3 (store & ret); bb4=trap
     FuncBuild* f = mod_add_func(&mb, s_void, 5, 48, 32);
 
-    /* Bitwise & shifts & unsigned div/rem: AND, OR, XOR, SHL, LSHR, UDIV (non-zero), UREM */
+    // Bitwise & shifts & unsigned div/rem: AND, OR, XOR, SHL, LSHR, UDIV (non-zero), UREM
     emit_mov_imm_i(f, EIR_T_I32, 0, (int64_t)0xF0F000AAu);
     emit_mov_imm_i(f, EIR_T_I32, 1, (int64_t)0x0FF00055u);
-    emit_bin_rr(f, EIR_OP_AND, EIR_T_I32, 2, 0, 1);  /* 0x00F00000 */
-    emit_bin_rr(f, EIR_OP_OR, EIR_T_I32, 3, 0, 1);   /* 0xFFF000FF */
-    emit_bin_rr(f, EIR_OP_XOR, EIR_T_I32, 4, 0, 1);  /* 0xFF0000FF */
-    emit_bin_ri(f, EIR_OP_SHL, EIR_T_I32, 5, 1, 4);  /* 0xFF000550 */
-    emit_bin_ri(f, EIR_OP_LSHR, EIR_T_I32, 6, 0, 8); /* 0x00F0F000 */
+    emit_bin_rr(f, EIR_OP_AND, EIR_T_I32, 2, 0, 1);  // 0x00F00000
+    emit_bin_rr(f, EIR_OP_OR, EIR_T_I32, 3, 0, 1);   // 0xFFF000FF
+    emit_bin_rr(f, EIR_OP_XOR, EIR_T_I32, 4, 0, 1);  // 0xFF0000FF
+    emit_bin_ri(f, EIR_OP_SHL, EIR_T_I32, 5, 1, 4);  // 0xFF000550
+    emit_bin_ri(f, EIR_OP_LSHR, EIR_T_I32, 6, 0, 8); // 0x00F0F000
     emit_mov_imm_i(f, EIR_T_I32, 7, (int64_t)0xFFFFFFF0u);
     emit_mov_imm_i(f, EIR_T_I32, 8, 10);
-    emit_bin_rr(f, EIR_OP_UDIV, EIR_T_I32, 9, 7, 8);  /* 429496728 */
-    emit_bin_rr(f, EIR_OP_UREM, EIR_T_I32, 10, 7, 8); /* 0 */
+    emit_bin_rr(f, EIR_OP_UDIV, EIR_T_I32, 9, 7, 8);  // 429496728
+    emit_bin_rr(f, EIR_OP_UREM, EIR_T_I32, 10, 7, 8); // 0
 
-    /* SEXT, TRUNC, GEP (multi-offset), PTRTOINT (ptr->i64), INTTOPTR (narrow i8->ptr regression!),
-     * MOV (INT + scalar FP), I1 & I16 types. */
-    emit_mov_imm_i(f, EIR_T_I16, 11, -300);                    /* 0xFED4 */
-    emit_un_r(f, EIR_OP_SEXT, EIR_T_I32, EIR_T_I16, 12, 11); /* -300 */
+    // SEXT, TRUNC, GEP (multi-offset), PTRTOINT (ptr->i64), INTTOPTR (narrow i8->ptr regression!),
+    // MOV (INT + scalar FP), I1 & I16 types.
+    emit_mov_imm_i(f, EIR_T_I16, 11, -300);                    // 0xFED4
+    emit_un_r(f, EIR_OP_SEXT, EIR_T_I32, EIR_T_I16, 12, 11); // -300
     emit_mov_imm_i(f, EIR_T_I32, 13, 0x12345678);
-    emit_un_r(f, EIR_OP_TRUNC, EIR_T_I16, EIR_T_I32, 14, 13); /* 0x5678 */
-    /* Regression for narrow INTTOPTR: r13 holds 0x12345678, inttoptr i8->ptr MUST zero-extend
-     * only the low 8 bits (0x78), never leaking bits 8..31! */
-    emit_un_r(f, EIR_OP_INTTOPTR, EIR_T_PTR, EIR_T_I8, 15, 13); /* ptr 0x78 */
-    /* GEP: ptr(0x78) + 0x100 + 8 = 0x180 */
+    emit_un_r(f, EIR_OP_TRUNC, EIR_T_I16, EIR_T_I32, 14, 13); // 0x5678
+    // Regression for narrow INTTOPTR: r13 holds 0x12345678, inttoptr i8->ptr MUST zero-extend
+    // only the low 8 bits (0x78), never leaking bits 8..31!
+    emit_un_r(f, EIR_OP_INTTOPTR, EIR_T_PTR, EIR_T_I8, 15, 13); // ptr 0x78
+    // GEP: ptr(0x78) + 0x100 + 8 = 0x180
     buf_u8(&f->ops, (uint8_t)EIR_OP_GEP);
     buf_u8(&f->ops, pack_ty(EIR_T_PTR, EIR_T_I32));
     buf_u8(&f->ops, (uint8_t)(3u | EIR_VAL_HAS_IMM));
@@ -1634,44 +1632,44 @@ static void test_all_scalar_ops_and_f32_math(void) {
     buf_slot(&f->regs, 15);
     buf_sleb(&f->imms, 0x100);
     buf_sleb(&f->imms, 8);
-    emit_un_r(f, EIR_OP_PTRTOINT, EIR_T_I64, EIR_T_PTR, 17, 16); /* 0x180 */
-    emit_mov(f, EIR_T_I32, 18, 13);                                /* 0x12345678 */
+    emit_un_r(f, EIR_OP_PTRTOINT, EIR_T_I64, EIR_T_PTR, 17, 16); // 0x180
+    emit_mov(f, EIR_T_I32, 18, 13);                                // 0x12345678
 
-    /* Scalar FP: FSUB, FDIV, FPEXT, FPTRUNC, SITOFP, UITOFP, finite FPTOSI, FPTOUI, MOV(f32) */
+    // Scalar FP: FSUB, FDIV, FPEXT, FPTRUNC, SITOFP, UITOFP, finite FPTOSI, FPTOUI, MOV(f32)
     emit_mov_imm_pool(f, EIR_T_F32, 0, f_a);
     emit_mov_imm_pool(f, EIR_T_F32, 1, f_b);
-    emit_bin_rr(f, EIR_OP_FSUB, EIR_T_F32, 2, 0, 1);         /* 7.5f */
-    emit_bin_rr(f, EIR_OP_FDIV, EIR_T_F32, 3, 0, 1);         /* 4.75f */
-    emit_un_r(f, EIR_OP_FPEXT, EIR_T_F64, EIR_T_F32, 4, 3); /* 4.75 */
+    emit_bin_rr(f, EIR_OP_FSUB, EIR_T_F32, 2, 0, 1);         // 7.5f
+    emit_bin_rr(f, EIR_OP_FDIV, EIR_T_F32, 3, 0, 1);         // 4.75f
+    emit_un_r(f, EIR_OP_FPEXT, EIR_T_F64, EIR_T_F32, 4, 3); // 4.75
     emit_mov_imm_pool(f, EIR_T_F64, 5, d_neg12_75);
-    emit_un_r(f, EIR_OP_FPTRUNC, EIR_T_F32, EIR_T_F64, 6, 5); /* -12.75f */
-    emit_un_r(f, EIR_OP_SITOFP, EIR_T_F64, EIR_T_I32, 7, 12); /* -300.0 */
-    emit_un_r(f, EIR_OP_UITOFP, EIR_T_F64, EIR_T_I32, 8, 7);  /* 4294967280.0 */
-    emit_un_r(f, EIR_OP_FPTOSI, EIR_T_I32, EIR_T_F64, 19, 5); /* -12 */
+    emit_un_r(f, EIR_OP_FPTRUNC, EIR_T_F32, EIR_T_F64, 6, 5); // -12.75f
+    emit_un_r(f, EIR_OP_SITOFP, EIR_T_F64, EIR_T_I32, 7, 12); // -300.0
+    emit_un_r(f, EIR_OP_UITOFP, EIR_T_F64, EIR_T_I32, 8, 7);  // 4294967280.0
+    emit_un_r(f, EIR_OP_FPTOSI, EIR_T_I32, EIR_T_F64, 19, 5); // -12
     emit_mov_imm_pool(f, EIR_T_F64, 9, d_42_9);
-    emit_un_r(f, EIR_OP_FPTOUI, EIR_T_I32, EIR_T_F64, 20, 9); /* 42 */
-    emit_mov(f, EIR_T_F32, 10, 2);                              /* 7.5f */
+    emit_un_r(f, EIR_OP_FPTOUI, EIR_T_I32, EIR_T_F64, 20, 9); // 42
+    emit_mov(f, EIR_T_F32, 10, 2);                              // 7.5f
 
-    /* Signed ICMP (SLT, SLE, SGT, SGE) + scalar FCMP (OEQ, ORD, UNO, UEQ, UNE) + scalar SELECT (INT & FP) */
+    // Signed ICMP (SLT, SLE, SGT, SGE) + scalar FCMP (OEQ, ORD, UNO, UEQ, UNE) + scalar SELECT (INT & FP)
     emit_mov_imm_i(f, EIR_T_I32, 21, -5);
     emit_mov_imm_i(f, EIR_T_I32, 22, 3);
-    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SLT, 23, 21, 22); /* 1 */
-    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SGE, 24, 21, 22); /* 0 */
-    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SGT, 25, 22, 21); /* 1 */
-    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SLE, 26, 21, 21); /* 1 */
+    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SLT, 23, 21, 22); // 1
+    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SGE, 24, 21, 22); // 0
+    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SGT, 25, 22, 21); // 1
+    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_SLE, 26, 21, 21); // 1
 
     emit_mov_imm_pool(f, EIR_T_F32, 11, f_nan);
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UNO, 27, 11, 0); /* 1 */
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_ORD, 28, 11, 0); /* 0 */
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UEQ, 29, 11, 0); /* 1 */
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UNE, 30, 0, 1);  /* 1 */
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_OEQ, 31, 0, 0);  /* 1 */
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UNO, 27, 11, 0); // 1
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_ORD, 28, 11, 0); // 0
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UEQ, 29, 11, 0); // 1
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_UNE, 30, 0, 1);  // 1
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_I1, EIR_T_F32, EIR_FCMP_OEQ, 31, 0, 0);  // 1
 
-    /* Scalar SELECT: INT reg/reg + FP reg/imm */
-    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 32, 23, 21, 22); /* -5 */
-    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_F32, EIR_T_F32, 12, 24, 0, 1);   /* 2.0f */
+    // Scalar SELECT: INT reg/reg + FP reg/imm
+    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 32, 23, 21, 22); // -5
+    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_F32, EIR_T_F32, 12, 24, 0, 1);   // 2.0f
 
-    /* Store/load I1, I16, PTR round-trip */
+    // Store/load I1, I16, PTR round-trip
     emit_store_abs(f, EIR_T_I1, 23, 300);
     emit_store_abs(f, EIR_T_I16, 14, 302);
     emit_store_abs(f, EIR_T_PTR, 16, 304);
@@ -1679,23 +1677,23 @@ static void test_all_scalar_ops_and_f32_math(void) {
     emit_load_abs(f, EIR_T_I16, 34, 302);
     emit_load_abs(f, EIR_T_PTR, 35, 304);
 
-    /* SWITCH default edge: value 99 does not match case 1 -> takes default bb1 */
+    // SWITCH default edge: value 99 does not match case 1 -> takes default bb1
     emit_mov_imm_i(f, EIR_T_I32, 36, 99);
     buf_u8(&f->ops, (uint8_t)EIR_OP_SWITCH);
     buf_u8(&f->ops, (uint8_t)EIR_T_I32);
     buf_slot(&f->regs, 36);
     buf_uleb(&f->imms, 1);
-    buf_uleb(&f->imms, 1); /* default -> bb1 */
+    buf_uleb(&f->imms, 1); // default -> bb1
     buf_sleb(&f->imms, 1);
-    buf_uleb(&f->imms, 4); /* case 1 -> trap bb4 */
+    buf_uleb(&f->imms, 4); // case 1 -> trap bb4
 
-    /* bb1: BR_COND true edge (r23 == 1 -> bb2, else trap bb4) */
+    // bb1: BR_COND true edge (r23 == 1 -> bb2, else trap bb4)
     emit_br_cond(f, 23, 2, 4);
 
-    /* bb2: BR_COND false edge (r24 == 0 -> bb3, else trap bb4) */
+    // bb2: BR_COND false edge (r24 == 0 -> bb3, else trap bb4)
     emit_br_cond(f, 24, 4, 3);
 
-    /* bb3: exercise all 15 scalar f32 CALL_MATH callees and store all results */
+    // bb3: exercise all 15 scalar f32 CALL_MATH callees and store all results
     const struct {
         EirMathCallee callee;
         uint32_t a_idx;
@@ -1754,7 +1752,7 @@ static void test_all_scalar_ops_and_f32_math(void) {
     emit_store_abs(f, EIR_T_F64, 8, 96);
     emit_store_abs(f, EIR_T_F32, 10, 104);
     emit_store_abs(f, EIR_T_F32, 12, 108);
-    /* Pack 9 compare flags into bytes 112..120 */
+    // Pack 9 compare flags into bytes 112..120
     for (unsigned k = 0; k < 9; k++)
         emit_store_abs(f, EIR_T_I1, 23 + k, 112 + (int64_t)k);
     emit_store_abs(f, EIR_T_I32, 33, 124);
@@ -1764,7 +1762,7 @@ static void test_all_scalar_ops_and_f32_math(void) {
         emit_store_abs(f, EIR_T_F32, f32_math[k].dst, 140 + k * 4);
     emit_ret_void(f);
 
-    /* bb4: trap if switch default / br_cond took wrong branch */
+    // bb4: trap if switch default / br_cond took wrong branch
     buf_u8(&f->ops, (uint8_t)EIR_OP_TRAP);
 
     EirMem mem;
@@ -1813,7 +1811,7 @@ static void test_all_scalar_ops_and_f32_math(void) {
     mod_free(&mb);
 }
 
-/* ---- Test 11: Extended SIMD ops, VEC loads, reg INSERTELT, widening SHUF - */
+// ---- Test 11: Extended SIMD ops, VEC loads, reg INSERTELT, widening SHUF -
 
 static void test_simd_extended_and_vec_loads(void) {
     ModBuild mb;
@@ -1826,7 +1824,7 @@ static void test_simd_extended_and_vec_loads(void) {
     float vf_b[4] = { 10.0f, 20.0f, 30.0f, 40.0f };
     int32_t vi_a[4] = { 10, 20, 30, 40 };
     int32_t vi_b[4] = { 3, 25, 3, 4 };
-    int32_t vi_sh[4] = { 1, 2, 32, 0 }; /* lane 2 tests shift >= width */
+    int32_t vi_sh[4] = { 1, 2, 32, 0 }; // lane 2 tests shift >= width
 
     uint32_t c_vda = mod_add_v128(&mb, vd_a);
     uint32_t c_vdb = mod_add_v128(&mb, vd_b);
@@ -1839,49 +1837,49 @@ static void test_simd_extended_and_vec_loads(void) {
 
     FuncBuild* f = mod_add_func(&mb, s_void, 1, 8, 32);
 
-    /* VEC LOAD across all 3 byte sizes: 4B (f32), 8B (f64, v2f32), 16B (v4f32, v2f64, v4i32) */
+    // VEC LOAD across all 3 byte sizes: 4B (f32), 8B (f64, v2f32), 16B (v4f32, v2f64, v4i32)
     emit_load_abs(f, EIR_T_F32, 0, 512);
     emit_load_abs(f, EIR_T_F64, 1, 520);
     emit_load_abs(f, EIR_T_V2F32, 2, 528);
     emit_load_abs(f, EIR_T_V4F32, 3, 544);
     emit_load_abs(f, EIR_T_V2F64, 4, 560);
 
-    /* v2f64 arithmetic (FSUB/FMUL/FDIV/FMIN/FMAX/FNEG) + FCMP + 128-bit SELECT + CALL_MATH sqrt.v2f64 */
-    emit_mov_imm_pool(f, EIR_T_V2F64, 5, c_vda);                                      /* (16, 25) */
-    emit_mov_imm_pool(f, EIR_T_V2F64, 6, c_vdb);                                      /* (4, 50) */
-    emit_bin_rr(f, EIR_OP_FDIV, EIR_T_V2F64, 7, 5, 6);                               /* (4.0, 0.5) */
-    emit_bin_rr(f, EIR_OP_FMIN, EIR_T_V2F64, 8, 5, 6);                               /* (4.0, 25.0) */
-    emit_bin_rr(f, EIR_OP_FMAX, EIR_T_V2F64, 9, 5, 6);                               /* (16.0, 50.0) */
-    emit_un_r(f, EIR_OP_FNEG, EIR_T_V2F64, EIR_T_V2F64, 10, 7);                     /* (-4.0, -0.5) */
-    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_V2I64, EIR_T_V2F64, EIR_FCMP_OGT, 11, 5, 6); /* (T, F) */
-    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_V2F64, EIR_T_V2F64, 12, 11, 5, 6);         /* (16.0, 50.0) */
+    // v2f64 arithmetic (FSUB/FMUL/FDIV/FMIN/FMAX/FNEG) + FCMP + 128-bit SELECT + CALL_MATH sqrt.v2f64
+    emit_mov_imm_pool(f, EIR_T_V2F64, 5, c_vda);                                      // (16, 25)
+    emit_mov_imm_pool(f, EIR_T_V2F64, 6, c_vdb);                                      // (4, 50)
+    emit_bin_rr(f, EIR_OP_FDIV, EIR_T_V2F64, 7, 5, 6);                               // (4.0, 0.5)
+    emit_bin_rr(f, EIR_OP_FMIN, EIR_T_V2F64, 8, 5, 6);                               // (4.0, 25.0)
+    emit_bin_rr(f, EIR_OP_FMAX, EIR_T_V2F64, 9, 5, 6);                               // (16.0, 50.0)
+    emit_un_r(f, EIR_OP_FNEG, EIR_T_V2F64, EIR_T_V2F64, 10, 7);                     // (-4.0, -0.5)
+    emit_cmp_rr(f, EIR_OP_FCMP, EIR_T_V2I64, EIR_T_V2F64, EIR_FCMP_OGT, 11, 5, 6); // (T, F)
+    emit_tri_rrr(f, EIR_OP_SELECT, EIR_T_V2F64, EIR_T_V2F64, 12, 11, 5, 6);         // (16.0, 50.0)
     buf_u8(&f->ops, (uint8_t)EIR_OP_CALL_MATH);
     buf_u8(&f->ops, (uint8_t)EIR_MATH_SQRT);
     buf_u8(&f->ops, (uint8_t)EIR_T_V2F64);
     buf_u8(&f->ops, 1);
     buf_slot(&f->regs, 13);
-    buf_slot(&f->regs, 5); /* (4.0, 5.0) */
+    buf_slot(&f->regs, 5); // (4.0, 5.0)
 
-    /* INSERTELT: (a) register base + register VEC elt; (b) BASE_IMM + register INT elt */
+    // INSERTELT: (a) register base + register VEC elt; (b) BASE_IMM + register INT elt
     emit_mov_imm_pool(f, EIR_T_F32, 14, f_elt);
     buf_u8(&f->ops, (uint8_t)EIR_OP_INSERTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_V4F32, EIR_T_F32));
-    buf_u8(&f->ops, 0); /* reg base, reg elt */
+    buf_u8(&f->ops, 0); // reg base, reg elt
     buf_slot(&f->regs, 15);
     buf_slot(&f->regs, 3);
     buf_slot(&f->regs, 14);
-    buf_uleb(&f->imms, 1); /* replace lane 1 of loaded v4f32 with 99.5f */
+    buf_uleb(&f->imms, 1); // replace lane 1 of loaded v4f32 with 99.5f
 
     emit_mov_imm_i(f, EIR_T_I32, 0, 777);
     buf_u8(&f->ops, (uint8_t)EIR_OP_INSERTELT);
     buf_u8(&f->ops, pack_ty(EIR_T_V4I32, EIR_T_I32));
-    buf_u8(&f->ops, EIR_INS_BASE_IMM); /* imm base, reg INT elt */
+    buf_u8(&f->ops, EIR_INS_BASE_IMM); // imm base, reg INT elt
     buf_slot(&f->regs, 16);
     buf_slot(&f->regs, 0);
     buf_uleb(&f->imms, c_via);
-    buf_uleb(&f->imms, 2); /* (10, 20, 777, 40) */
+    buf_uleb(&f->imms, 2); // (10, 20, 777, 40)
 
-    /* SHUFFLE: (a) 2-source register shuffle; (b) widening v2f32 -> v4f32 */
+    // SHUFFLE: (a) 2-source register shuffle; (b) widening v2f32 -> v4f32
     emit_mov_imm_pool(f, EIR_T_V4F32, 17, c_vfa);
     emit_mov_imm_pool(f, EIR_T_V4F32, 18, c_vfb);
     buf_u8(&f->ops, (uint8_t)EIR_OP_SHUFFLE);
@@ -1894,32 +1892,32 @@ static void test_simd_extended_and_vec_loads(void) {
     buf_uleb(&f->imms, 0);
     buf_uleb(&f->imms, 5);
     buf_uleb(&f->imms, 2);
-    buf_uleb(&f->imms, 7); /* (1.5, 20.0, 3.25, 40.0) */
+    buf_uleb(&f->imms, 7); // (1.5, 20.0, 3.25, 40.0)
 
     buf_u8(&f->ops, (uint8_t)EIR_OP_SHUFFLE);
     buf_u8(&f->ops, pack_ty(EIR_T_V4F32, EIR_T_V2F32));
     buf_u8(&f->ops, 0);
     buf_slot(&f->regs, 20);
-    buf_slot(&f->regs, 2); /* loaded v2f32 = (7.0f, 8.0f) */
+    buf_slot(&f->regs, 2); // loaded v2f32 = (7.0f, 8.0f)
     buf_uleb(&f->imms, 4);
     buf_uleb(&f->imms, 1);
     buf_uleb(&f->imms, 0);
     buf_uleb(&f->imms, 1);
-    buf_uleb(&f->imms, 0); /* (8, 7, 8, 7) */
+    buf_uleb(&f->imms, 0); // (8, 7, 8, 7)
 
-    /* Vector integer ops (SUB, MUL, SHL, LSHR, ICMP, AND/OR/XOR) + vector casts (FPTOSI, FPTOUI, UITOFP) */
+    // Vector integer ops (SUB, MUL, SHL, LSHR, ICMP, AND/OR/XOR) + vector casts (FPTOSI, FPTOUI, UITOFP)
     emit_mov_imm_pool(f, EIR_T_V4I32, 21, c_via);
     emit_mov_imm_pool(f, EIR_T_V4I32, 22, c_vib);
     emit_mov_imm_pool(f, EIR_T_V4I32, 23, c_vish);
-    emit_bin_rr(f, EIR_OP_SUB, EIR_T_V4I32, 24, 21, 22);                               /* (7, -5, 27, 36) */
-    emit_bin_rr(f, EIR_OP_MUL, EIR_T_V4I32, 25, 21, 22);                               /* (30, 500, 90, 160) */
-    emit_bin_rr(f, EIR_OP_SHL, EIR_T_V4I32, 26, 21, 23);                               /* (20, 80, 0, 40) */
-    emit_bin_rr(f, EIR_OP_LSHR, EIR_T_V4I32, 27, 21, 23);                              /* (5, 5, 0, 40) */
-    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_V4I32, EIR_T_V4I32, EIR_ICMP_SGT, 28, 21, 22); /* (T, F, T, T) */
+    emit_bin_rr(f, EIR_OP_SUB, EIR_T_V4I32, 24, 21, 22);                               // (7, -5, 27, 36)
+    emit_bin_rr(f, EIR_OP_MUL, EIR_T_V4I32, 25, 21, 22);                               // (30, 500, 90, 160)
+    emit_bin_rr(f, EIR_OP_SHL, EIR_T_V4I32, 26, 21, 23);                               // (20, 80, 0, 40)
+    emit_bin_rr(f, EIR_OP_LSHR, EIR_T_V4I32, 27, 21, 23);                              // (5, 5, 0, 40)
+    emit_cmp_rr(f, EIR_OP_ICMP, EIR_T_V4I32, EIR_T_V4I32, EIR_ICMP_SGT, 28, 21, 22); // (T, F, T, T)
     emit_bin_rr(f, EIR_OP_XOR, EIR_T_V4I32, 29, 21, 22);
-    emit_un_r(f, EIR_OP_FPTOSI, EIR_T_V4I32, EIR_T_V4F32, 30, 17); /* (1, -2, 3, 4) */
-    emit_un_r(f, EIR_OP_FPTOUI, EIR_T_V4I32, EIR_T_V4F32, 31, 18); /* (10, 20, 30, 40) */
-    emit_un_r(f, EIR_OP_UITOFP, EIR_T_V4F32, EIR_T_V4I32, 23, 31); /* (10f, 20f, 30f, 40f) */
+    emit_un_r(f, EIR_OP_FPTOSI, EIR_T_V4I32, EIR_T_V4F32, 30, 17); // (1, -2, 3, 4)
+    emit_un_r(f, EIR_OP_FPTOUI, EIR_T_V4I32, EIR_T_V4F32, 31, 18); // (10, 20, 30, 40)
+    emit_un_r(f, EIR_OP_UITOFP, EIR_T_V4F32, EIR_T_V4I32, 23, 31); // (10f, 20f, 30f, 40f)
 
     emit_store_abs(f, EIR_T_F32, 0, 0);
     emit_store_abs(f, EIR_T_F64, 1, 8);
@@ -1947,7 +1945,7 @@ static void test_simd_extended_and_vec_loads(void) {
     EirMem mem;
     char err[256];
     CHECK(eir_mem_reserve(&mem, 64u * 1024u, err, sizeof(err)) == 0, "reserve failed: %s", err);
-    /* Seed memory at 512..575 for VEC LOAD tests */
+    // Seed memory at 512..575 for VEC LOAD tests
     float s_f32 = 3.25f;
     double s_f64 = -6.5;
     float s_v2f32[2] = { 7.0f, 8.0f };
@@ -2014,13 +2012,13 @@ static void test_simd_extended_and_vec_loads(void) {
     mod_free(&mb);
 }
 
-/* ---- Test 12: Call depth, ALLOCA discipline, limits, cancel & gsm errors - */
+// ---- Test 12: Call depth, ALLOCA discipline, limits, cancel & gsm errors -
 
 static void test_call_safety_and_runtime_limits(void) {
     EirMem mem;
     char err[256];
 
-    /* 1. Non-tail recursion hitting ctx->max_call_depth cleanly. */
+    // 1. Non-tail recursion hitting ctx->max_call_depth cleanly.
     {
         ModBuild mb;
         mod_init(&mb);
@@ -2037,7 +2035,7 @@ static void test_call_safety_and_runtime_limits(void) {
 
         FuncBuild* f1 = mod_add_func(&mb, s_rec, 3, 2, 0);
         emit_br_icmp_ri(f1, EIR_T_I32, EIR_ICMP_EQ, 0, 0, 1, 2);
-        emit_ret_void(f1); /* bb1 */
+        emit_ret_void(f1); // bb1
         emit_bin_ri(f1, EIR_OP_SUB, EIR_T_I32, 1, 0, 1);
         buf_u8(&f1->ops, (uint8_t)EIR_OP_CALL_INTERNAL);
         buf_u8(&f1->ops, 0);
@@ -2054,14 +2052,14 @@ static void test_call_safety_and_runtime_limits(void) {
         mod_free(&mb);
     }
 
-    /* 2. Non-tail ALLOCA restoration across CALL_INTERNAL + ALLOCA exhaustion. */
+    // 2. Non-tail ALLOCA restoration across CALL_INTERNAL + ALLOCA exhaustion.
     {
         ModBuild mb;
         mod_init(&mb);
         uint32_t s_void = mod_add_sig(&mb, NULL, 0, NULL, 0);
         FuncBuild* f0 = mod_add_func(&mb, s_void, 1, 2, 0);
-        /* Call f1 three times: f1 allocates 3000 bytes out of a 4096-byte arena,
-         * which only succeeds if each non-tail return restores ctx->alloca_sp! */
+        // Call f1 three times: f1 allocates 3000 bytes out of a 4096-byte arena,
+        // which only succeeds if each non-tail return restores ctx->alloca_sp!
         for (int k = 0; k < 3; k++) {
             buf_u8(&f0->ops, (uint8_t)EIR_OP_CALL_INTERNAL);
             buf_u8(&f0->ops, 0);
@@ -2084,7 +2082,7 @@ static void test_call_safety_and_runtime_limits(void) {
         CHECK(ctx.alloca_sp == 64u * 1024u, "entry alloca_sp not restored on return");
         eir_mem_free(&mem);
 
-        /* Shrink arena below 3000 bytes -> must exhaust cleanly. */
+        // Shrink arena below 3000 bytes -> must exhaust cleanly.
         memset(&ctx, 0, sizeof(ctx));
         ctx.alloca_sp = 64u * 1024u;
         ctx.alloca_limit = 64u * 1024u - 1024u;
@@ -2094,7 +2092,7 @@ static void test_call_safety_and_runtime_limits(void) {
         mod_free(&mb);
     }
 
-    /* 3. instr_limit, cancel_flag loop abort, and default HOST_COMMIT (NULL cb). */
+    // 3. instr_limit, cancel_flag loop abort, and default HOST_COMMIT (NULL cb).
     {
         ModBuild mb;
         mod_init(&mb);
@@ -2102,7 +2100,7 @@ static void test_call_safety_and_runtime_limits(void) {
         FuncBuild* f0 = mod_add_func(&mb, s_void, 3, 2, 0);
         emit_mov_imm_i(f0, EIR_T_I32, 0, 0);
         emit_br(f0, 1);
-        /* bb1: count up to 10000 */
+        // bb1: count up to 10000
         emit_bin_ri(f0, EIR_OP_ADD, EIR_T_I32, 0, 0, 1);
         emit_br_icmp_ri(f0, EIR_T_I32, EIR_ICMP_ULT, 0, 10000, 1, 2);
         emit_ret_void(f0);
@@ -2120,7 +2118,7 @@ static void test_call_safety_and_runtime_limits(void) {
         eir_mem_free(&mem);
         mod_free(&mb);
 
-        /* Default HOST_COMMIT (host_commit_cb == NULL): returns 0 when cancel=0, 1 when cancel=1. */
+        // Default HOST_COMMIT (host_commit_cb == NULL): returns 0 when cancel=0, 1 when cancel=1.
         ModBuild mhc;
         mod_init(&mhc);
         s_void = mod_add_sig(&mhc, NULL, 0, NULL, 0);
@@ -2151,7 +2149,7 @@ static void test_call_safety_and_runtime_limits(void) {
         eir_mem_free(&mem);
         mod_free(&mhc);
 
-        /* Hostile HOST_COMMIT frame counts (< 0 and > EIR_MAX_HOST_COMMIT_FRAMES) must fail cleanly. */
+        // Hostile HOST_COMMIT frame counts (< 0 and > EIR_MAX_HOST_COMMIT_FRAMES) must fail cleanly.
         const int32_t bad_frames[2] = { -1, (int32_t)(EIR_MAX_HOST_COMMIT_FRAMES + 1u) };
         for (int bi = 0; bi < 2; bi++) {
             ModBuild mhb;
@@ -2177,16 +2175,16 @@ static void test_call_safety_and_runtime_limits(void) {
             mod_free(&mhb);
         }
 
-        /* Deterministic loop unwind on HOST_COMMIT cancel (no setjmp/longjmp). */
+        // Deterministic loop unwind on HOST_COMMIT cancel (no setjmp/longjmp).
         {
             ModBuild ml;
             mod_init(&ml);
             uint32_t sv = mod_add_sig(&ml, NULL, 0, NULL, 0);
             FuncBuild* fl = mod_add_func(&ml, sv, 3, 4, 0);
-            /* B0: r0 = 0; br B1 */
+            // B0: r0 = 0; br B1
             emit_mov_imm_i(fl, EIR_T_I32, 0, 0);
             emit_br(fl, 1);
-            /* B1: r0 += 1; r1 = host_commit(128); br_cond (r1 != 0) -> B2 else B1 (up to 100) */
+            // B1: r0 += 1; r1 = host_commit(128); br_cond (r1 != 0) -> B2 else B1 (up to 100)
             emit_mov_imm_i(fl, EIR_T_I32, 2, 1);
             emit_bin_rr(fl, EIR_OP_ADD, EIR_T_I32, 0, 0, 2);
             buf_u8(&fl->ops, (uint8_t)EIR_OP_CALL_RUNTIME);
@@ -2198,7 +2196,7 @@ static void test_call_safety_and_runtime_limits(void) {
             emit_mov_imm_i(fl, EIR_T_I32, 3, 0);
             emit_cmp_rr(fl, EIR_OP_ICMP, EIR_T_I1, EIR_T_I32, EIR_ICMP_NE, 1, 1, 3);
             emit_br_cond(fl, 1, 2, 1);
-            /* B2: mem[0] = r0; ret */
+            // B2: mem[0] = r0; ret
             emit_store_abs(fl, EIR_T_I32, 0, 0);
             emit_ret_void(fl);
 

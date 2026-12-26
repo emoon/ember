@@ -1,16 +1,14 @@
 #pragma once
 
-/*
- * eir_x64_peepholes_test.h — focused parity & machine-code-witness tests for
- * the five x86-64 EIR JIT peepholes (issue #172), exercised across BOTH AVX
- * and forced non-AVX (SSE) lowering paths:
- *   1. FCMP -> FP select/blend fusion (single + composite i1 AND/OR, AVX + SSE)
- *   2. ICMP -> int select cmovcc fusion (live EFLAGS, flag-clobber & multi-use)
- *   3. Fused load.f32 + fpext.f64 (all addr modes, 32-bit arena wrap, high-lane zero)
- *   4. Direct 32-bit cvtsi2sd/cvtsi2ss (no movsxd, dirty upper-32-bit GPR)
- *   5. VEX fmod(x, +-1.0) (edge values incl. subnormals, RN/FTZ/RZ, aliasing & spills)
- * Included by tests/test_eir_jit_x64.c after its ModB/FnB/run_parity helpers.
- */
+// eir_x64_peepholes_test.h — focused parity & machine-code-witness tests for
+// the five x86-64 EIR JIT peepholes (issue #172), exercised across BOTH AVX
+// and forced non-AVX (SSE) lowering paths:
+//   1. FCMP -> FP select/blend fusion (single + composite i1 AND/OR, AVX + SSE)
+//   2. ICMP -> int select cmovcc fusion (live EFLAGS, flag-clobber & multi-use)
+//   3. Fused load.f32 + fpext.f64 (all addr modes, 32-bit arena wrap, high-lane zero)
+//   4. Direct 32-bit cvtsi2sd/cvtsi2ss (no movsxd, dirty upper-32-bit GPR)
+//   5. VEX fmod(x, +-1.0) (edge values incl. subnormals, RN/FTZ/RZ, aliasing & spills)
+// Included by tests/test_eir_jit_x64.c after its ModB/FnB/run_parity helpers.
 
 extern void x64_jit_set_avx_override(int mode);
 extern int x64_jit_host_has_avx(void);
@@ -130,47 +128,47 @@ static int ph_compile_module(const Buf* pay, EirModule* m, EirJitModule* jm, con
     return 0;
 }
 
-/* ---- 1. FCMP -> FP select/blend fusion ----------------------------------- */
+// ---- 1. FCMP -> FP select/blend fusion -----------------------------------
 
 static void emit_ph_fcmp_zero_and_composite(FnB* f, const uint32_t p64[8], int64_t* io_off) {
     int64_t off = *io_off;
-    /* Zero-blend shortcuts (+0.0 vs -0.0 preservation). */
+    // Zero-blend shortcuts (+0.0 vs -0.0 preservation).
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OLT, 0, 3, 2);
-    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[0]); /* select(t, x, +0.0) */
+    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[0]); // select(t, x, +0.0)
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
-    em_fp_select_imm(f, EIR_T_F64, 18, 0, 1, p64[0], 0, 15); /* select(t, +0.0, y) */
+    em_fp_select_imm(f, EIR_T_F64, 18, 0, 1, p64[0], 0, 15); // select(t, +0.0, y)
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
-    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[1]); /* select(t, x, -0.0) */
+    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[1]); // select(t, x, -0.0)
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OGT, 0, 3, 2);
-    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[1]); /* select(f, x, -0.0) must keep -0.0 */
+    em_fp_select_imm(f, EIR_T_F64, 18, 0, 0, 14, 1, p64[1]); // select(f, x, -0.0) must keep -0.0
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
 
-    /* Composite AND/OR of two FCMPs (dead, in-place, multi-use, and clobbered operand). */
+    // Composite AND/OR of two FCMPs (dead, in-place, multi-use, and clobbered operand).
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OLT, 0, 3, 2);
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OGT, 1, 2, 0);
     em_val2_rr(f, EIR_OP_AND, EIR_T_I1, EIR_T_I1, 2, 0, 1);
     em_val3_rrr(f, EIR_OP_SELECT, EIR_T_F64, EIR_T_F64, 18, 2, 14, 15);
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
-    /* In-place i0 = or.i1 i0, i1 + multi-use store + operand clobber before second select. */
+    // In-place i0 = or.i1 i0, i1 + multi-use store + operand clobber before second select.
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OGT, 0, 3, 2);
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OLT, 1, 2, 0);
     em_val2_rr(f, EIR_OP_OR, EIR_T_I1, EIR_T_I1, 0, 0, 1);
     em_val3_rrr(f, EIR_OP_SELECT, EIR_T_F64, EIR_T_F64, 18, 0, 14, 15);
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
-    em_val2_rr(f, EIR_OP_FADD, EIR_T_F64, EIR_T_F64, 3, 2, 2); /* clobbers f3 */
+    em_val2_rr(f, EIR_OP_FADD, EIR_T_F64, EIR_T_F64, 3, 2, 2); // clobbers f3
     em_val3_rrr(f, EIR_OP_SELECT, EIR_T_F64, EIR_T_F64, 18, 0, 14, 15);
     em_store_abs(f, EIR_T_F64, 18, off);
     off += 8;
     em_store_abs(f, EIR_T_I1, 0, off);
     off += 8;
-    /* dst aliases fcmp operand, then second select reuses same fcmp slot. */
+    // dst aliases fcmp operand, then second select reuses same fcmp slot.
     em_ph_cmp_rr(f, EIR_OP_FCMP, EIR_T_F64, EIR_FCMP_OLT, 4, 2, 4);
     em_val3_rrr(f, EIR_OP_SELECT, EIR_T_F64, EIR_T_F64, 2, 4, 15, 14);
     em_store_abs(f, EIR_T_F64, 2, off);
@@ -209,7 +207,7 @@ static void check_ph_fcmp_select_all_preds(uint8_t flags, const char* tag) {
         p32[i] = mb_f32(&mb, fv);
         em_mov_imm_pool(f, EIR_T_F32, 8u + i, p32[i]);
     }
-    em_mov_imm_pool(f, EIR_T_F64, 14, mb_f64(&mb, 42.25)); /* spilled vec slots 14..17 */
+    em_mov_imm_pool(f, EIR_T_F64, 14, mb_f64(&mb, 42.25)); // spilled vec slots 14..17
     em_mov_imm_pool(f, EIR_T_F64, 15, mb_f64(&mb, -7.5));
     em_mov_imm_pool(f, EIR_T_F32, 16, mb_f32(&mb, 11.5f));
     em_mov_imm_pool(f, EIR_T_F32, 17, mb_f32(&mb, -3.25f));
@@ -279,7 +277,7 @@ static void check_ph_fcmp_select_witness(void) {
 }
 
 static void check_ph_ret_deferred_cmp_parity(void) {
-    /* Returning a deferred FCMP/ICMP i1 directly via RET must still materialize it. */
+    // Returning a deferred FCMP/ICMP i1 directly via RET must still materialize it.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -329,12 +327,12 @@ static void check_ph_ret_deferred_cmp_parity(void) {
     mb_free(&mb);
 }
 
-/* ---- 2. ICMP -> int select cmovcc fusion --------------------------------- */
+// ---- 2. ICMP -> int select cmovcc fusion ---------------------------------
 
 static void emit_ph_icmp_alias_and_chain(FnB* f, int64_t* io_off) {
     int64_t off = *io_off;
     em_ph_cmp_rr(f, EIR_OP_ICMP, EIR_T_I32, EIR_ICMP_SLT, 16, 2, 1);
-    em_val2_ri(f, EIR_OP_ADD, EIR_T_I32, 2, 2, 100); /* clobbers lhs=2 before select */
+    em_val2_ri(f, EIR_OP_ADD, EIR_T_I32, 2, 2, 100); // clobbers lhs=2 before select
     em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 17, 16, 12, 13);
     em_store_abs(f, EIR_T_I32, 17, off);
     off += 4;
@@ -342,15 +340,15 @@ static void emit_ph_icmp_alias_and_chain(FnB* f, int64_t* io_off) {
     off += 4;
 
     em_ph_cmp_rr(f, EIR_OP_ICMP, EIR_T_I32, EIR_ICMP_SGT, 16, 4, 1);
-    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 1, 16, 1, 5); /* dst == true_val */
+    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 1, 16, 1, 5); // dst == true_val
     em_store_abs(f, EIR_T_I32, 1, off);
     off += 4;
     em_ph_cmp_rr(f, EIR_OP_ICMP, EIR_T_I32, EIR_ICMP_EQ, 16, 4, 4);
-    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 5, 16, 5, 5); /* dst == t == f */
+    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I32, EIR_T_I32, 5, 16, 5, 5); // dst == t == f
     em_store_abs(f, EIR_T_I32, 5, off);
     off += 4;
     em_ph_cmp_rr(f, EIR_OP_ICMP, EIR_T_I32, EIR_ICMP_NE, 16, 0, 5);
-    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I8, EIR_T_I8, 17, 16, 12, 13); /* i8 select */
+    em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I8, EIR_T_I8, 17, 16, 12, 13); // i8 select
     em_store_abs(f, EIR_T_I8, 17, off);
     off += 4;
     em_ph_select_int_imm(f, EIR_T_I64, 17, 0x07u, 1, 0x112233445566LL, 0x778899AABBCCLL);
@@ -395,7 +393,7 @@ static void check_ph_icmp_select_parity(void) {
         off += 4;
 
         em_ph_icmp_ri(f, EIR_T_I64, (uint8_t)p, 16, 6u + a, k_i64[b]);
-        em_val2_ri(f, EIR_OP_ADD, EIR_T_I64, 19, 6u, 7); /* clobbers EFLAGS */
+        em_val2_ri(f, EIR_OP_ADD, EIR_T_I64, 19, 6u, 7); // clobbers EFLAGS
         em_val3_rrr(f, EIR_OP_SELECT, EIR_T_I64, EIR_T_I64, 17, 16, 14, 15);
         em_store_abs(f, EIR_T_I64, 17, off);
         off += 8;
@@ -454,7 +452,7 @@ static void check_ph_icmp_select_witness(void) {
     mb_free(&mb);
 }
 
-/* ---- 3. Fused load.f32 + fpext.f64 --------------------------------------- */
+// ---- 3. Fused load.f32 + fpext.f64 ---------------------------------------
 
 static void emit_ph_load_f32_wrap_and_hilane(ModB* mb, FnB* f, int64_t* io_off) {
     int64_t out_off = *io_off;
@@ -472,9 +470,9 @@ static void emit_ph_load_f32_wrap_and_hilane(ModB* mb, FnB* f, int64_t* io_off) 
     em_store_abs(f, EIR_T_F64, 7, out_off);
     out_off += 8;
 
-    /* Hostile ADR-0006 high-lane zero check: deterministically dirty both v8 and
-     * scratch xmm15 (X64_S1X, via immediate v2i64 store) with non-zero bits in
-     * [127:64], run fused load.f32 + fpext.f64, then store.v2i64. */
+    // Hostile ADR-0006 high-lane zero check: deterministically dirty both v8 and
+    // scratch xmm15 (X64_S1X, via immediate v2i64 store) with non-zero bits in
+    // [127:64], run fused load.f32 + fpext.f64, then store.v2i64.
     uint64_t dirty_v[2] = { UINT64_C(0x1111222233334444), UINT64_C(0xDEADBEEFCAFEBABE) };
     uint32_t dirty_idx = mb_v128(mb, dirty_v);
     em_mov_imm_pool(f, EIR_T_V2I64, 8, dirty_idx);
@@ -598,7 +596,7 @@ static void check_ph_load_f32_fpext_witness(void) {
     mb_free(&mb);
 }
 
-/* ---- 4. Direct 32-bit cvtsi2sd / cvtsi2ss -------------------------------- */
+// ---- 4. Direct 32-bit cvtsi2sd / cvtsi2ss --------------------------------
 
 static void check_ph_sitofp32_witness(void) {
     ModB mb;
@@ -678,34 +676,34 @@ static void check_ph_sitofp32_parity_and_witness(void) {
     check_ph_sitofp32_witness();
 }
 
-/* ---- 5. VEX fmod(x, +-1.0) ----------------------------------------------- */
+// ---- 5. VEX fmod(x, +-1.0) -----------------------------------------------
 
 static void check_ph_fmod_one_mode(uint8_t flags, const char* tag) {
     static const uint64_t k_x[24] = {
-        UINT64_C(0x0000000000000000), /* +0.0 */
-        UINT64_C(0x8000000000000000), /* -0.0 */
-        UINT64_C(0x3ff0000000000000), /* +1.0 */
-        UINT64_C(0xbff0000000000000), /* -1.0 */
-        UINT64_C(0x4008000000000000), /* +3.0 */
-        UINT64_C(0xc008000000000000), /* -3.0 */
-        UINT64_C(0x3fe0000000000000), /* +0.5 */
-        UINT64_C(0xbfe0000000000000), /* -0.5 */
-        UINT64_C(0x4002000000000000), /* +2.25 */
-        UINT64_C(0xc002000000000000), /* -2.25 */
-        UINT64_C(0x3fefffffffffffff), /* 1.0 - ulp */
-        UINT64_C(0xbfefffffffffffff), /* -1.0 + ulp */
-        UINT64_C(0x7ff0000000000000), /* +Inf */
-        UINT64_C(0xfff0000000000000), /* -Inf */
-        UINT64_C(0x7ff8000000001234), /* +qNaN */
-        UINT64_C(0xfff8000000005678), /* -qNaN */
-        UINT64_C(0x0000000000000001), /* +min subnormal */
-        UINT64_C(0x8000000000000001), /* -min subnormal */
-        UINT64_C(0x000fffffffffffff), /* +max subnormal */
-        UINT64_C(0x432fffffffffffff), /* 2^52 - 0.5 */
-        UINT64_C(0x4330000000000000), /* +2^52 */
-        UINT64_C(0xc330000000000000), /* -2^52 */
-        UINT64_C(0x7fefffffffffffff), /* +DBL_MAX */
-        UINT64_C(0xffefffffffffffff), /* -DBL_MAX */
+        UINT64_C(0x0000000000000000), // +0.0
+        UINT64_C(0x8000000000000000), // -0.0
+        UINT64_C(0x3ff0000000000000), // +1.0
+        UINT64_C(0xbff0000000000000), // -1.0
+        UINT64_C(0x4008000000000000), // +3.0
+        UINT64_C(0xc008000000000000), // -3.0
+        UINT64_C(0x3fe0000000000000), // +0.5
+        UINT64_C(0xbfe0000000000000), // -0.5
+        UINT64_C(0x4002000000000000), // +2.25
+        UINT64_C(0xc002000000000000), // -2.25
+        UINT64_C(0x3fefffffffffffff), // 1.0 - ulp
+        UINT64_C(0xbfefffffffffffff), // -1.0 + ulp
+        UINT64_C(0x7ff0000000000000), // +Inf
+        UINT64_C(0xfff0000000000000), // -Inf
+        UINT64_C(0x7ff8000000001234), // +qNaN
+        UINT64_C(0xfff8000000005678), // -qNaN
+        UINT64_C(0x0000000000000001), // +min subnormal
+        UINT64_C(0x8000000000000001), // -min subnormal
+        UINT64_C(0x000fffffffffffff), // +max subnormal
+        UINT64_C(0x432fffffffffffff), // 2^52 - 0.5
+        UINT64_C(0x4330000000000000), // +2^52
+        UINT64_C(0xc330000000000000), // -2^52
+        UINT64_C(0x7fefffffffffffff), // +DBL_MAX
+        UINT64_C(0xffefffffffffffff), // -DBL_MAX
     };
     ModB mb;
     mb_init(&mb);
@@ -721,16 +719,16 @@ static void check_ph_fmod_one_mode(uint8_t flags, const char* tag) {
         memcpy(&dv, &k_x[i], 8);
         uint32_t pi = mb_f64(&mb, dv);
         uint32_t div = (i & 1u) ? p_mone : p_one;
-        /* dx != sx (reg -> reg) */
+        // dx != sx (reg -> reg)
         em_mov_imm_pool(f, EIR_T_F64, 0, pi);
         em_call_math_f64_fmod_imm(f, 1, 0, div);
         em_store_abs(f, EIR_T_F64, 1, off);
         off += 8;
-        /* dx == sx (in-place reg) */
+        // dx == sx (in-place reg)
         em_call_math_f64_fmod_imm(f, 0, 0, div);
         em_store_abs(f, EIR_T_F64, 0, off);
         off += 8;
-        /* spilled src -> spilled dst */
+        // spilled src -> spilled dst
         em_mov_imm_pool(f, EIR_T_F64, 13, pi);
         em_call_math_f64_fmod_imm(f, 14, 13, div);
         em_store_abs(f, EIR_T_F64, 14, off);
@@ -756,9 +754,9 @@ static void em_ph_call_math_2rr(FnB* f, uint8_t callee, EirType ty, unsigned dst
 }
 
 static void check_ph_fmod_callout_ftz(void) {
-    /* Verify runtime callout fmod matches interpreter under EIR_FLAG_FTZ:
-     * non-unit divisor (imm + reg), register-held 1.0 divisor, subnormal divisor,
-     * subnormal result from normal inputs, and v2f64 lane callouts. */
+    // Verify runtime callout fmod matches interpreter under EIR_FLAG_FTZ:
+    // non-unit divisor (imm + reg), register-held 1.0 divisor, subnormal divisor,
+    // subnormal result from normal inputs, and v2f64 lane callouts.
     ModB mb;
     mb_init(&mb);
     mb.flags = EIR_FLAG_FTZ;
@@ -785,31 +783,31 @@ static void check_ph_fmod_callout_ftz(void) {
     em_mov_imm_pool(f, EIR_T_F64, 6, mb_f64(&mb, dbl_min));
 
     int64_t off = 0;
-    /* fmod(sub_lo, 2.0) imm */
+    // fmod(sub_lo, 2.0) imm
     em_call_math_f64_fmod_imm(f, 7, 0, p_two);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* fmod(sub_hi, 2.0) imm */
+    // fmod(sub_hi, 2.0) imm
     em_call_math_f64_fmod_imm(f, 7, 1, p_two);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* fmod(sub_hi, 2.0) reg */
+    // fmod(sub_hi, 2.0) reg
     em_ph_call_math_2rr(f, EIR_MATH_FMOD, EIR_T_F64, 7, 1, 3);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* fmod(sub_hi, 1.0) reg */
+    // fmod(sub_hi, 1.0) reg
     em_ph_call_math_2rr(f, EIR_MATH_FMOD, EIR_T_F64, 7, 1, 2);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* fmod(1.5, sub_lo) reg -> NaN */
+    // fmod(1.5, sub_lo) reg -> NaN
     em_ph_call_math_2rr(f, EIR_MATH_FMOD, EIR_T_F64, 7, 4, 0);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* fmod(1.5 * DBL_MIN, DBL_MIN) -> subnormal 0.5*DBL_MIN flushed to +0.0 */
+    // fmod(1.5 * DBL_MIN, DBL_MIN) -> subnormal 0.5*DBL_MIN flushed to +0.0
     em_ph_call_math_2rr(f, EIR_MATH_FMOD, EIR_T_F64, 7, 5, 6);
     em_store_abs(f, EIR_T_F64, 7, off);
     off += 8;
-    /* v2f64 lane callout: {sub_hi, -sub_lo} fmod {2.0, 1.0} */
+    // v2f64 lane callout: {sub_hi, -sub_lo} fmod {2.0, 1.0}
     uint64_t va[2] = { b_sub_hi, UINT64_C(0x8000000000000001) };
     double vb[2] = { 2.0, 1.0 };
     em_mov_imm_pool(f, EIR_T_V2F64, 8, mb_v128(&mb, va));
@@ -827,7 +825,7 @@ static void check_ph_fmod_callout_ftz(void) {
 }
 
 static int ph_has_vex_roundsd_trunc(const uint8_t* code, size_t len) {
-    /* C4 <rxb 00011> <0 vvvv 0 01> 0B <modrm> 0B  (VROUNDSD map=3, pp=66, opc=0x0B, imm=0x0B). */
+    // C4 <rxb 00011> <0 vvvv 0 01> 0B <modrm> 0B  (VROUNDSD map=3, pp=66, opc=0x0B, imm=0x0B).
     for (size_t i = 0; i + 6u <= len; i++) {
         if (ph_match_vex3(code + i, 0x1Fu, 0x03u, 0x01u, 0x0Bu) && code[i + 5u] == 0x0Bu) {
             return 1;

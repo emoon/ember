@@ -5,9 +5,7 @@
 
 #include "ember_eir_jit_x64_internal.h"
 
-/* ---- Exact scalar FP conversion helpers (UITOFP / FPTOUI) ---------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Exact scalar FP conversion helpers (UITOFP / FPTOUI) ----------------
 
 // Convert GPR `src_g` (64-bit unsigned value) to f32 (is32) or f64 (!is32) in
 // `dst_x` with exact IEEE-754 single rounding (no double rounding on f32).
@@ -15,9 +13,9 @@ void x64_jit_emit_uitofp_u64(X64Ctx* c, int dst_x, int src_g, int is32) {
     uint8_t pfx = is32 ? 0xF3 : 0xF2;
     x64_pxor_rr(&c->a, dst_x, dst_x);
     x64_test_rr(&c->a, 1, src_g);
-    size_t js_at = x64_jcc8(&c->a, 8);             /* js Lhigh */
-    x64_sse_rr(&c->a, pfx, 1, 0x2A, dst_x, src_g); /* cvtsi2ss/sd dst, src */
-    size_t jmp_at = x64_jmp8(&c->a);               /* jmp Ldone */
+    size_t js_at = x64_jcc8(&c->a, 8);             // js Lhigh
+    x64_sse_rr(&c->a, pfx, 1, 0x2A, dst_x, src_g); // cvtsi2ss/sd dst, src
+    size_t jmp_at = x64_jmp8(&c->a);               // jmp Ldone
     x64_patch_rel8(&c->a, js_at);
     int tmp = (src_g == X64_S0G) ? X64_S1G : X64_S0G;
     x64_mov_rr(&c->a, 1, tmp, src_g);
@@ -28,8 +26,6 @@ void x64_jit_emit_uitofp_u64(X64Ctx* c, int dst_x, int src_g, int is32) {
     x64_sse_rr(&c->a, pfx, 0, 0x58, dst_x, dst_x);
     x64_patch_rel8(&c->a, jmp_at);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_fptoui_narrow(X64Ctx* c, int dst_g, int src_x, int is32, unsigned wbits) {
     uint8_t upfx = is32 ? 0x00 : 0x66;
@@ -54,8 +50,6 @@ static void emit_fptoui_narrow(X64Ctx* c, int dst_g, int src_x, int is32, unsign
     x64_patch_rel8(&c->a, jmp_at);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_fptoui_u64_high(X64Ctx* c, int dst_g, int src_x, uint8_t spfx) {
     x64_movaps_rr(&c->a, X64_S3X, src_x);
     x64_sse_rr(&c->a, spfx, 0, 0x5C, X64_S3X, X64_S2X);
@@ -64,8 +58,6 @@ static void emit_fptoui_u64_high(X64Ctx* c, int dst_g, int src_x, uint8_t spfx) 
     x64_mov_ri(&c->a, 1, tmp, UINT64_C(0x8000000000000000));
     x64_alu_rr(&c->a, 1, 0x31, dst_g, tmp);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_fptoui_scalar(X64Ctx* c, int dst_g, int src_x, int is32, unsigned wbits) {
     if (wbits <= 32u) {
@@ -102,7 +94,7 @@ void x64_jit_emit_fptoui_scalar(X64Ctx* c, int dst_g, int src_x, int is32, unsig
     x64_patch_rel8(&c->a, jmp_hi);
 }
 
-/* ---- BITCAST lowering ---------------------------------------------------- */
+// ---- BITCAST lowering ----------------------------------------------------
 
 typedef struct {
     EirType rty;
@@ -113,8 +105,6 @@ typedef struct {
     uint64_t ilo;
     EirJitV128 iv;
 } BitcastOp;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_bitcast_vec_to_vec(X64Ctx* c, const BitcastOp* bc, int dx, unsigned rbits) {
     if (bc->is_imm) {
@@ -131,8 +121,6 @@ static void emit_bitcast_vec_to_vec(X64Ctx* c, const BitcastOp* bc, int dx, unsi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_int_to_vec(X64Ctx* c, const BitcastOp* bc, int dx, unsigned rbits) {
     if (bc->is_imm) {
         x64_jit_set_xmm_const(c, dx, bc->ilo, rbits == 32u);
@@ -146,8 +134,6 @@ static void emit_bitcast_int_to_vec(X64Ctx* c, const BitcastOp* bc, int dx, unsi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_to_vec(X64Ctx* c, const BitcastOp* bc, int avec) {
     unsigned rbits = eir_type_bits(bc->rty);
     int dx = x64_jit_vec_result_reg(c, bc->dst, X64_S0X);
@@ -158,8 +144,6 @@ static void emit_bitcast_to_vec(X64Ctx* c, const BitcastOp* bc, int avec) {
     }
     x64_jit_vec_result_store(c, bc->dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_bitcast_vec_to_int(X64Ctx* c, const BitcastOp* bc, int r, unsigned rbits) {
     if (bc->is_imm) {
@@ -177,8 +161,6 @@ static void emit_bitcast_vec_to_int(X64Ctx* c, const BitcastOp* bc, int r, unsig
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_to_int(X64Ctx* c, const BitcastOp* bc, int avec) {
     unsigned rbits = eir_type_bits(bc->rty);
     int r = x64_jit_int_result_reg(c, bc->dst);
@@ -194,8 +176,6 @@ static void emit_bitcast_to_int(X64Ctx* c, const BitcastOp* bc, int avec) {
     }
     x64_jit_int_result_store(c, bc->dst, r);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_bitcast(X64Ctx* c, X64LowerCur* lc, EirType rty, EirType aux, uint8_t immmask, unsigned dst) {
     BitcastOp bc = { 0 };
@@ -231,9 +211,7 @@ int x64_jit_lower_bitcast(X64Ctx* c, X64LowerCur* lc, EirType rty, EirType aux, 
     return 0;
 }
 
-/* ---- Scalar int/fp casts ------------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Scalar int/fp casts -------------------------------------------------
 
 static int scalar_fp_operand(X64Ctx* c, const X64ScalarSrc* s, int is32) {
     if (s->is_imm) {
@@ -242,8 +220,6 @@ static int scalar_fp_operand(X64Ctx* c, const X64ScalarSrc* s, int is32) {
     }
     return x64_jit_vec_operand(c, s->slot, X64_S0X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_scalar_sext(X64Ctx* c, int r, unsigned abits, unsigned wbits, const X64ScalarSrc* s) {
     if (s->is_imm) {
@@ -258,8 +234,6 @@ static void emit_scalar_sext(X64Ctx* c, int r, unsigned abits, unsigned wbits, c
     x64_jit_mask_reg(c, r, wbits);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_zext(X64Ctx* c, int r, unsigned abits, const X64ScalarSrc* s) {
     if (s->is_imm) {
         x64_mov_ri(&c->a, 1, r, s->ival & eir_jit_width_mask(abits));
@@ -272,8 +246,6 @@ static void emit_scalar_zext(X64Ctx* c, int r, unsigned abits, const X64ScalarSr
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_trunc_ptr(X64Ctx* c, int r, unsigned mask_bits, const X64ScalarSrc* s) {
     if (s->is_imm) {
         x64_mov_ri(&c->a, 1, r, s->ival & eir_jit_width_mask(mask_bits));
@@ -284,8 +256,6 @@ static void emit_scalar_trunc_ptr(X64Ctx* c, int r, unsigned mask_bits, const X6
         x64_jit_mask_reg(c, r, mask_bits);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_int_cast(X64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst,
                                  const X64ScalarSrc* src) {
@@ -304,8 +274,6 @@ static int lower_scalar_int_cast(X64Ctx* c, EirOp op, EirType rty, EirType aux, 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_uitofp(X64Ctx* c, unsigned abits, int is32, int dx, const X64ScalarSrc* s) {
     if (s->is_imm) {
         x64_mov_ri(&c->a, 1, X64_S0G, s->ival & eir_jit_width_mask(abits));
@@ -320,8 +288,6 @@ static void emit_scalar_uitofp(X64Ctx* c, unsigned abits, int is32, int dx, cons
         x64_sse_rr(&c->a, is32 ? 0xF3 : 0xF2, 1, 0x2A, dx, X64_S0G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int load_sitofp_src(X64Ctx* c, unsigned abits, const X64ScalarSrc* s) {
     if (s->is_imm) {
@@ -341,8 +307,6 @@ static int load_sitofp_src(X64Ctx* c, unsigned abits, const X64ScalarSrc* s) {
     return X64_S0G;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_sitofp(X64Ctx* c, unsigned abits, int is32, int dx, const X64ScalarSrc* s) {
     int sx = load_sitofp_src(c, abits, s);
     int w = (abits == 32u) ? 0 : 1;
@@ -356,8 +320,6 @@ static void emit_scalar_sitofp(X64Ctx* c, unsigned abits, int is32, int dx, cons
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_scalar_itofp(X64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, const X64ScalarSrc* src) {
     unsigned abits = eir_type_bits(aux);
     int is32 = (rty == EIR_T_F32);
@@ -370,8 +332,6 @@ static int lower_scalar_itofp(X64Ctx* c, EirOp op, EirType rty, EirType aux, uns
     x64_jit_vec_result_store(c, dst, dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_scalar_fptoi(X64Ctx* c, EirOp op, int is32, unsigned wbits, uint8_t val_flags, int r, int sx) {
     if (op == EIR_OP_FPTOUI) {
@@ -390,8 +350,6 @@ static void emit_scalar_fptoi(X64Ctx* c, EirOp op, int is32, unsigned wbits, uin
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_fp_ext_trunc(X64Ctx* c, int is_ext, unsigned dst, const X64ScalarSrc* src) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S0X);
     int sx = scalar_fp_operand(c, &src[0], is_ext);
@@ -407,8 +365,6 @@ static void emit_scalar_fp_ext_trunc(X64Ctx* c, int is_ext, unsigned dst, const 
     }
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_fp_cast(X64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
                                 const X64ScalarSrc* src) {
@@ -426,8 +382,6 @@ static int lower_scalar_fp_cast(X64Ctx* c, EirOp op, EirType rty, EirType aux, u
     x64_jit_int_result_store(c, dst, r);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_scalar_misc(X64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
                               const X64ScalarSrc* src) {

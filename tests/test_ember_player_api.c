@@ -35,16 +35,16 @@ static void capture_log_cb(Ember_LogLevel level, const char* msg, void* ud) {
     snprintf(cap->last_msg, sizeof(cap->last_msg), "%s", msg ? msg : "");
 }
 
-/* Build a minimal valid EIR payload that writes 16 stereo f32 frames
- * (value = 0.25f, -0.25f) at output_va = 0x10000 and calls HOST_COMMIT(16). */
+// Build a minimal valid EIR payload that writes 16 stereo f32 frames
+// (value = 0.25f, -0.25f) at output_va = 0x10000 and calls HOST_COMMIT(16).
 static size_t build_test_eir_payload(uint8_t* out, size_t out_cap) {
     ModB mb;
     mb_init(&mb);
-    uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0); /* sig 0: () -> () */
+    uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0); // sig 0: () -> ()
 
     FnB* f = mb_fn(&mb, s0, 1, 4, 0);
 
-    /* r0 = output_va (0x10000), r1 = 0x3e800000 (0.25f), r2 = 0xbe800000 (-0.25f) */
+    // r0 = output_va (0x10000), r1 = 0x3e800000 (0.25f), r2 = 0xbe800000 (-0.25f)
     em_mov_imm_i(f, EIR_T_I32, 0, 0x10000);
     em_mov_imm_i(f, EIR_T_I32, 1, 0x3e800000);
     em_mov_imm_i(f, EIR_T_I32, 2, (int32_t)0xbe800000u);
@@ -54,7 +54,7 @@ static size_t build_test_eir_payload(uint8_t* out, size_t out_cap) {
         em_store(f, EIR_T_I32, 2, 1, 0, i * 8 + 4);
     }
 
-    /* HOST_COMMIT(16) -> r3 */
+    // HOST_COMMIT(16) -> r3
     em_mov_imm_i(f, EIR_T_I32, 3, 16);
     unsigned arg_slots[1] = { 3 };
     em_call_runtime(f, EIR_INTRIN_HOST_COMMIT, 0, 0, 3, arg_slots, 1);
@@ -188,7 +188,7 @@ static void test_playback_and_precancel(void) {
 
     Ember_Song song;
     Ember_LoadResult rc = ember_load_memory(&song, img.data, img.size);
-    /* Caller frees input buffer immediately after ember_load_memory(). */
+    // Caller frees input buffer immediately after ember_load_memory().
     free(img.data);
 
     CHECK(rc == EMBER_LOAD_OK, "ember_load_memory succeeded (rc=%d)", (int)rc);
@@ -196,7 +196,7 @@ static void test_playback_and_precancel(void) {
         return;
     }
 
-    /* Full playback via eir_player_render_all */
+    // Full playback via eir_player_render_all
     EirPlayerState* player = eir_player_create(&song);
     CHECK(player != NULL, "eir_player_create succeeded");
     if (player) {
@@ -214,7 +214,7 @@ static void test_playback_and_precancel(void) {
             CHECK(fabsf(out[i * 2 + 1] - (-0.25f)) < 1e-6f, "frame %d R == -0.25 (got %f)", i, out[i * 2 + 1]);
         }
 
-        /* Seek backward to frame 4 and read */
+        // Seek backward to frame 4 and read
         CHECK(eir_player_seek(player, 4) == 0, "seek(4) succeeded");
         f32 seek_out[8] = { 0 };
         CHECK(eir_player_read(player, 4, 4, seek_out) == 4, "read after seek returned 4 frames");
@@ -223,7 +223,7 @@ static void test_playback_and_precancel(void) {
         eir_player_destroy(player);
     }
 
-    /* Pre-cancel before render_all must return EIR_PLAYER_RC_CANCELLED (not -1) */
+    // Pre-cancel before render_all must return EIR_PLAYER_RC_CANCELLED (not -1)
     EirPlayerState* cancelled_player = eir_player_create(&song);
     CHECK(cancelled_player != NULL, "second eir_player_create succeeded");
     if (cancelled_player) {

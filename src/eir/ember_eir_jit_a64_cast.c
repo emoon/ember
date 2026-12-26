@@ -5,9 +5,7 @@
 
 #include "ember_eir_jit_a64_internal.h"
 
-/* ---- Exact scalar FP -> INT conversions (matching ember_eir_interp.c) --- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Exact scalar FP -> INT conversions (matching ember_eir_interp.c) ---
 
 static void emit_fptoi_select_oob(A64Ctx* c, int dst_g, int wide, int is_unsigned) {
     if (is_unsigned) {
@@ -17,8 +15,6 @@ static void emit_fptoi_select_oob(A64Ctx* c, int dst_g, int wide, int is_unsigne
     a64_mov_ri(&c->a, A64_S2G, wide ? UINT64_C(0x8000000000000000) : UINT64_C(0x80000000));
     a64_csel(&c->a, 1, dst_g, dst_g, A64_S2G, A64_CC_MI, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_emit_fptoi_scalar(A64Ctx* c, int dst_g, int src_x, int is32, unsigned wbits, int is_unsigned) {
     int dx = src_x;
@@ -32,9 +28,9 @@ void a64_jit_emit_fptoi_scalar(A64Ctx* c, int dst_g, int src_x, int is32, unsign
     uint64_t bhi = 0;
     memcpy(&bhi, &dhi, 8);
 
-    /* AArch64 FCVTZS/FCVTZU already saturate below-range inputs (-Inf, < -2^(w-1)
-     * or < 0) to the exact EIR/x86 OOB sentinel (INT_MIN / 0). Only inputs >= +hi
-     * or NaN differ, which is !(dx < +hi), i.e. A64_CC_MI selects the FCVTZ result. */
+    // AArch64 FCVTZS/FCVTZU already saturate below-range inputs (-Inf, < -2^(w-1)
+    // or < 0) to the exact EIR/x86 OOB sentinel (INT_MIN / 0). Only inputs >= +hi
+    // or NaN differ, which is !(dx < +hi), i.e. A64_CC_MI selects the FCVTZ result.
     a64_jit_set_fp_const(c, A64_S1X, bhi, 0);
     a64_fcmp_rr(&c->a, A64_FP_D, dx, A64_S1X);
     a64_fpint(&c->a, wide, A64_FP_D, 3, is_unsigned, dst_g, dx);
@@ -44,7 +40,7 @@ void a64_jit_emit_fptoi_scalar(A64Ctx* c, int dst_g, int src_x, int is32, unsign
     }
 }
 
-/* ---- BITCAST lowering ---------------------------------------------------- */
+// ---- BITCAST lowering ----------------------------------------------------
 
 typedef struct {
     EirType rty;
@@ -55,8 +51,6 @@ typedef struct {
     uint64_t ilo;
     EirJitV128 iv;
 } BitcastOp;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_bitcast_vec_to_vec(A64Ctx* c, const BitcastOp* bc, int dx, unsigned rbits) {
     if (bc->is_imm) {
@@ -75,8 +69,6 @@ static void emit_bitcast_vec_to_vec(A64Ctx* c, const BitcastOp* bc, int dx, unsi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_int_to_vec(A64Ctx* c, const BitcastOp* bc, int dx, unsigned rbits) {
     if (bc->is_imm) {
         a64_jit_set_fp_const(c, dx, bc->ilo, rbits == 32u);
@@ -90,8 +82,6 @@ static void emit_bitcast_int_to_vec(A64Ctx* c, const BitcastOp* bc, int dx, unsi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_to_vec(A64Ctx* c, const BitcastOp* bc, int avec) {
     unsigned rbits = eir_type_bits(bc->rty);
     int dx = a64_jit_vec_result_reg(c, bc->dst, A64_S0X);
@@ -102,8 +92,6 @@ static void emit_bitcast_to_vec(A64Ctx* c, const BitcastOp* bc, int avec) {
     }
     a64_jit_vec_result_store(c, bc->dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_bitcast_vec_to_int(A64Ctx* c, const BitcastOp* bc, int r, unsigned rbits) {
     if (bc->is_imm) {
@@ -121,8 +109,6 @@ static void emit_bitcast_vec_to_int(A64Ctx* c, const BitcastOp* bc, int r, unsig
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_bitcast_to_int(A64Ctx* c, const BitcastOp* bc, int avec) {
     unsigned rbits = eir_type_bits(bc->rty);
     int r = a64_jit_int_result_reg(c, bc->dst);
@@ -138,8 +124,6 @@ static void emit_bitcast_to_int(A64Ctx* c, const BitcastOp* bc, int avec) {
     }
     a64_jit_int_result_store(c, bc->dst, r);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_bitcast(A64Ctx* c, A64LowerCur* lc, EirType rty, EirType aux, uint8_t immmask, unsigned dst) {
     BitcastOp bc = { 0 };
@@ -170,7 +154,7 @@ int a64_jit_lower_bitcast(A64Ctx* c, A64LowerCur* lc, EirType rty, EirType aux, 
     return 0;
 }
 
-/* ---- Scalar int/fp casts ------------------------------------------------- */
+// ---- Scalar int/fp casts -------------------------------------------------
 
 typedef struct {
     EirOp op;
@@ -181,8 +165,6 @@ typedef struct {
 } CastArgs;
 
 typedef int (*CastFn)(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src);
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_zext_slot(A64Ctx* c, int r, unsigned slot, unsigned bits) {
     if (bits == 32u) {
@@ -216,8 +198,6 @@ static int cast_sext_zext(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src)
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cast_trunc_ptr(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src) {
     unsigned wbits = eir_type_bits(a->rty);
     unsigned abits = eir_type_bits(a->aux);
@@ -232,8 +212,6 @@ static int cast_trunc_ptr(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src)
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cast_fp_ext_trunc(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src) {
     int is_ext = (a->op == EIR_OP_FPEXT);
     int dx = a64_jit_vec_result_reg(c, a->dst, A64_S0X);
@@ -242,8 +220,6 @@ static int cast_fp_ext_trunc(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* s
     a64_jit_vec_result_store(c, a->dst, dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int load_itofp_src(A64Ctx* c, const A64ScalarSrc* src, unsigned abits, int is_unsigned, int* out_sf) {
     if (!src->is_imm && (abits == 64u || abits == 32u)) {
@@ -264,8 +240,6 @@ static int load_itofp_src(A64Ctx* c, const A64ScalarSrc* src, unsigned abits, in
     return A64_S0G;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cast_itofp(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src) {
     int is_unsigned = (a->op == EIR_OP_UITOFP);
     int ftype = (a->rty == EIR_T_F32) ? A64_FP_S : A64_FP_D;
@@ -276,8 +250,6 @@ static int cast_itofp(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src) {
     a64_jit_vec_result_store(c, a->dst, dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cast_fptoi(A64Ctx* c, const CastArgs* a, const A64ScalarSrc* src) {
     int is32 = (a->aux == EIR_T_F32);
@@ -303,8 +275,6 @@ static const CastFn s_cast_fn[EIR_OP_COUNT] = {
     [EIR_OP_FPTRUNC] = cast_fp_ext_trunc, [EIR_OP_SITOFP] = cast_itofp,       [EIR_OP_UITOFP] = cast_itofp,
     [EIR_OP_FPTOSI] = cast_fptoi,         [EIR_OP_FPTOUI] = cast_fptoi,
 };
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_scalar_cast(A64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
                               const A64ScalarSrc* src) {

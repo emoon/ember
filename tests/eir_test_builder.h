@@ -1,9 +1,7 @@
 #pragma once
 
-/*
- * eir_test_builder.h — header-only EIR binary module builder and
- * instruction emitter helpers for JIT / interpreter synthetic tests.
- */
+// eir_test_builder.h — header-only EIR binary module builder and
+// instruction emitter helpers for JIT / interpreter synthetic tests.
 
 #include "ember_eir.h"
 
@@ -233,7 +231,7 @@ static inline Buf mb_finish(const ModB* mb) {
     return out;
 }
 
-/* ---- Instruction emitters ------------------------------------------------ */
+// ---- Instruction emitters ------------------------------------------------
 
 static inline void em_mov_imm_i(FnB* f, EirType ty, unsigned dst, int64_t val) {
     buf_u8(&f->ops, EIR_OP_MOV_IMM);

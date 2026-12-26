@@ -56,8 +56,6 @@ typedef struct {
     int failed;
 } LiveCtx;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline uint64_t slot_bit(unsigned slot) {
     return (slot < EIR_LIVE_MASK_BITS) ? (UINT64_C(1) << slot) : 0u;
 }
@@ -99,8 +97,6 @@ static inline void mark_def(const LiveCtx* lv, LiveIns* li, EirRegClass cls, uns
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void skip_imm(LiveCtx* lv, EirType ty) {
     if (eir_type_is_vec(ty) || ty == EIR_T_F32 || ty == EIR_T_F64) {
         (void)eir_jit_cur_uleb(&lv->ci);
@@ -108,8 +104,6 @@ static void skip_imm(LiveCtx* lv, EirType ty) {
         (void)eir_jit_cur_sleb(&lv->ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline int live_overrun(const LiveCtx* lv) {
     return lv->failed || lv->co.overrun != EIR_STREAM_OK || lv->cr.overrun != EIR_STREAM_OK
@@ -135,13 +129,9 @@ static void add_edge(LiveCtx* lv, uint64_t tgt) {
     lv->bbs[lv->cur_bb].edge_count++;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void load_sig(const EirModule* m, uint32_t si, EirSigEntry* out) {
     memcpy(out, m->sig_table + (size_t)si * sizeof(EirSigEntry), sizeof(EirSigEntry));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_val(LiveCtx* lv, EirOp op, LiveIns* li) {
     uint8_t tb = eir_jit_cur_u8(&lv->co);
@@ -161,8 +151,6 @@ static void scan_fmt_val(LiveCtx* lv, EirOp op, LiveIns* li) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_mem_addr(LiveCtx* lv, uint8_t flags, LiveIns* li) {
     if (flags & EIR_MEM_HAS_BASE) {
         mark_use(lv, li, EIR_RC_INT, eir_jit_cur_slot(&lv->cr));
@@ -173,16 +161,12 @@ static void scan_mem_addr(LiveCtx* lv, uint8_t flags, LiveIns* li) {
     (void)eir_jit_cur_sleb(&lv->ci);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_load(LiveCtx* lv, LiveIns* li) {
     EirType rty = (EirType)(eir_jit_cur_u8(&lv->co) & 0x0fu);
     uint8_t flags = eir_jit_cur_u8(&lv->co);
     mark_def(lv, li, eir_type_class(rty), eir_jit_cur_slot(&lv->cr));
     scan_mem_addr(lv, flags, li);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_store(LiveCtx* lv, LiveIns* li) {
     EirType vty = (EirType)(eir_jit_cur_u8(&lv->co) & 0x0fu);
@@ -196,13 +180,11 @@ static void scan_fmt_store(LiveCtx* lv, LiveIns* li) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_cmp(LiveCtx* lv, LiveIns* li, int is_brcmp) {
     uint8_t tb = eir_jit_cur_u8(&lv->co);
     EirType rty = is_brcmp ? EIR_T_VOID : (EirType)(tb & 0x0fu);
     EirType oty = is_brcmp ? (EirType)(tb & 0x0fu) : (EirType)(tb >> 4);
-    (void)eir_jit_cur_u8(&lv->co); /* pred */
+    (void)eir_jit_cur_u8(&lv->co); // pred
     uint8_t flags = eir_jit_cur_u8(&lv->co);
     if (!is_brcmp) {
         mark_def(lv, li, eir_type_class(rty), eir_jit_cur_slot(&lv->cr));
@@ -219,8 +201,6 @@ static void scan_fmt_cmp(LiveCtx* lv, LiveIns* li, int is_brcmp) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_switch(LiveCtx* lv, LiveIns* li) {
     (void)eir_jit_cur_u8(&lv->co);
     mark_use(lv, li, EIR_RC_INT, eir_jit_cur_slot(&lv->cr));
@@ -235,8 +215,6 @@ static void scan_fmt_switch(LiveCtx* lv, LiveIns* li) {
         add_edge(lv, eir_jit_cur_uleb(&lv->ci));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_ret(LiveCtx* lv, LiveIns* li) {
     unsigned nret = lv->cur_sig.ret_count;
@@ -257,8 +235,6 @@ static void scan_fmt_ret(LiveCtx* lv, LiveIns* li) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_pcopy(LiveCtx* lv, LiveIns* li) {
     uint64_t n = eir_jit_cur_uleb(&lv->ci);
     if (live_overrun(lv) || n == 0 || n > EIR_MAX_PCOPY_MOVES) {
@@ -278,10 +254,8 @@ static void scan_fmt_pcopy(LiveCtx* lv, LiveIns* li) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_call_math(LiveCtx* lv, LiveIns* li) {
-    (void)eir_jit_cur_u8(&lv->co); /* callee */
+    (void)eir_jit_cur_u8(&lv->co); // callee
     EirType rty = (EirType)(eir_jit_cur_u8(&lv->co) & 0x0fu);
     uint8_t nsrcf = eir_jit_cur_u8(&lv->co);
     unsigned nsrc = nsrcf & EIR_VAL_NSRC_MASK;
@@ -297,8 +271,6 @@ static void scan_fmt_call_math(LiveCtx* lv, LiveIns* li) {
     li->call_idx = (int32_t)(lv->call_count++);
     lv->bbs[lv->cur_bb].has_call = 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_typed_call(LiveCtx* lv, LiveIns* li, const EirType* ptypes, unsigned nparam, const EirType* rtypes,
                             unsigned nret, int is_tail, int is_indirect, uint8_t flags) {
@@ -325,8 +297,6 @@ static void scan_typed_call(LiveCtx* lv, LiveIns* li, const EirType* ptypes, uns
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_sig_call(LiveCtx* lv, LiveIns* li, uint32_t sig_idx, int is_tail, int is_indirect, uint8_t flags) {
     EirSigEntry se;
     EirType ptypes[EIR_MAX_PARAMS];
@@ -348,8 +318,6 @@ static void scan_sig_call(LiveCtx* lv, LiveIns* li, uint32_t sig_idx, int is_tai
     }
     scan_typed_call(lv, li, ptypes, se.param_count, rtypes, se.ret_count, is_tail, is_indirect, flags);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_shuffle(LiveCtx* lv, LiveIns* li) {
     EirType rty = (EirType)(eir_jit_cur_u8(&lv->co) & 0x0fu);
@@ -377,8 +345,6 @@ static void scan_fmt_shuffle(LiveCtx* lv, LiveIns* li) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_fmt_insertelt(LiveCtx* lv, LiveIns* li) {
     uint8_t tb = eir_jit_cur_u8(&lv->co);
     EirType ety = (EirType)(tb >> 4);
@@ -389,15 +355,13 @@ static void scan_fmt_insertelt(LiveCtx* lv, LiveIns* li) {
     } else if (!(flags & (EIR_INS_BASE_ZERO | EIR_INS_BASE_POISON))) {
         mark_use(lv, li, EIR_RC_VEC, eir_jit_cur_slot(&lv->cr));
     }
-    (void)eir_jit_cur_uleb(&lv->ci); /* lane */
+    (void)eir_jit_cur_uleb(&lv->ci); // lane
     if (flags & EIR_INS_ELT_IMM) {
         skip_imm(lv, ety);
     } else {
         mark_use(lv, li, eir_type_class(ety), eir_jit_cur_slot(&lv->cr));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_call_dispatch(LiveCtx* lv, EirFmt fmt, LiveIns* li) {
     if (fmt == EIR_FMT_CALL_MATH) {
@@ -435,8 +399,6 @@ static void scan_call_dispatch(LiveCtx* lv, EirFmt fmt, LiveIns* li) {
     }
     scan_sig_call(lv, li, sig_idx, is_tail, is_ind, flags);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_memset(LiveCtx* lv, EirOp op, LiveIns* li) {
     (void)op;
@@ -575,8 +537,6 @@ static void scan_one_instr(LiveCtx* lv, EirOp op, LiveIns* li) {
     s_live_fmt_fns[eir_op_fmt(op)](lv, op, li);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int append_ins(LiveCtx* lv, const LiveIns* li) {
     if (lv->ins_len == lv->ins_cap) {
         size_t ncap = lv->ins_cap ? lv->ins_cap * 2u : 128u;
@@ -591,8 +551,6 @@ static int append_ins(LiveCtx* lv, const LiveIns* li) {
     lv->ins[lv->ins_len++] = *li;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int scan_function_blocks(LiveCtx* lv) {
     for (uint32_t bi = 0; bi < lv->bb_count && !live_overrun(lv); bi++) {
@@ -629,8 +587,6 @@ static int scan_function_blocks(LiveCtx* lv) {
     return live_overrun(lv) ? -1 : 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int update_bb_liveness(LiveBb* bb, uint64_t out_i, uint64_t out_v) {
     uint64_t in_i = bb->use_i | (out_i & ~bb->def_i);
     uint64_t in_v = bb->use_v | (out_v & ~bb->def_v);
@@ -666,8 +622,6 @@ static void solve_dataflow(LiveCtx* lv) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void populate_call_masks(const LiveCtx* lv, EirJitCallLive* calls) {
     for (uint32_t bi = 0; bi < lv->bb_count; bi++) {
         const LiveBb* bb = &lv->bbs[bi];
@@ -689,8 +643,6 @@ static void populate_call_masks(const LiveCtx* lv, EirJitCallLive* calls) {
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_compute_call_liveness(const EirModule* m, uint32_t fi, const EirJitFuncRegalloc* ra, unsigned nint_reg,
                                    unsigned nvec_reg, EirJitFuncLiveness* out) {
@@ -747,8 +699,6 @@ int eir_jit_compute_call_liveness(const EirModule* m, uint32_t fi, const EirJitF
     free(lv.edges);
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_func_liveness_free(EirJitFuncLiveness* lv) {
     free(lv->calls);

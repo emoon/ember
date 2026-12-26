@@ -1,11 +1,9 @@
-/*
- * test_eir_decode.c — positive and hostile-input test suite for the EIR
- * authoritative load-time validator and module parser (issue #132).
- *
- * Pure C, linked intentionally WITHOUT ember_eir_disasm.c so a successful
- * link also proves the validator/parser carries zero disassembly dependency
- * (ADR 0006 §2).
- */
+// test_eir_decode.c — positive and hostile-input test suite for the EIR
+// authoritative load-time validator and module parser (issue #132).
+//
+// Pure C, linked intentionally WITHOUT ember_eir_disasm.c so a successful
+// link also proves the validator/parser carries zero disassembly dependency
+// (ADR 0006 §2).
 
 #include "test_eir_decode_internal.h"
 
@@ -14,7 +12,7 @@
 
 int g_decode_failures = 0;
 
-/* ---- Dynamic byte buffer & EIR synthetic builder ---------------------- */
+// ---- Dynamic byte buffer & EIR synthetic builder ----------------------
 
 void buf_free(Buf* b) {
     free(b->data);
@@ -218,7 +216,7 @@ Buf mod_finish(const ModBuild* mb) {
     return out;
 }
 
-/* ---- Instruction emitter helpers ----------------------------------------- */
+// ---- Instruction emitter helpers -----------------------------------------
 
 void emit_mov_imm(FuncBuild* f, EirType ty, unsigned dst, int64_t val) {
     buf_u8(&f->ops, EIR_OP_MOV_IMM);
@@ -264,7 +262,7 @@ void emit_ret_void(FuncBuild* f) {
     buf_u8(&f->ops, EIR_OP_RET);
 }
 
-/* ---- Assertion helpers --------------------------------------------------- */
+// ---- Assertion helpers ---------------------------------------------------
 
 void expect_ok(const char* what, const Buf* pay, const ModBuild* mb, EirValidateSummary* sum_out) {
     char err[256] = { 0 };
@@ -323,8 +321,8 @@ void expect_reject(const char* what, const uint8_t* data, size_t len, const char
         eir_module_free(&m);
 }
 
-/* Wrap an EIR payload into an .emr container image (uncompressed or zstd). */
-/* Minimal XXH64 (seed 0) low 32 bits for RFC 8878 zstd content checksum. */
+// Wrap an EIR payload into an .emr container image (uncompressed or zstd).
+// Minimal XXH64 (seed 0) low 32 bits for RFC 8878 zstd content checksum.
 static uint64_t xxh_rotl64(uint64_t x, int r) {
     return (x << r) | (x >> (64 - r));
 }
@@ -387,14 +385,14 @@ static uint32_t xxh64_lo32(const uint8_t* data, size_t len) {
     return (uint32_t)h;
 }
 
-/* Emit a valid RFC 8878 single-segment raw-block zstd frame with content
- * checksum without needing a zstd compressor (library vendors zstd_decompress only). */
+// Emit a valid RFC 8878 single-segment raw-block zstd frame with content
+// checksum without needing a zstd compressor (library vendors zstd_decompress only).
 static void buf_zstd_raw_frame(Buf* dst, const uint8_t* src, size_t len) {
     static const uint8_t k_magic[4] = { 0x28u, 0xB5u, 0x2Fu, 0xFDu };
     buf_bytes(dst, k_magic, sizeof(k_magic));
-    buf_u8(dst, 0xA4u); /* Single_Segment=1, FCS_Field_Size=2 (4 B), Content_Checksum=1 */
+    buf_u8(dst, 0xA4u); // Single_Segment=1, FCS_Field_Size=2 (4 B), Content_Checksum=1
     buf_u32(dst, (uint32_t)len);
-    uint32_t bh = 1u | ((uint32_t)len << 3); /* Last_Block=1, Block_Type=Raw(0) */
+    uint32_t bh = 1u | ((uint32_t)len << 3); // Last_Block=1, Block_Type=Raw(0)
     buf_u8(dst, (uint8_t)(bh & 0xFFu));
     buf_u8(dst, (uint8_t)((bh >> 8) & 0xFFu));
     buf_u8(dst, (uint8_t)((bh >> 16) & 0xFFu));
@@ -449,7 +447,7 @@ static Buf wrap_in_emr(const Buf* eir_pay, int use_zstd) {
     return out;
 }
 
-/* ---- Positive test suites ------------------------------------------------ */
+// ---- Positive test suites ------------------------------------------------
 
 static void test_valid_minimal_and_container(void) {
     ModBuild mb;
@@ -463,12 +461,12 @@ static void test_valid_minimal_and_container(void) {
     expect_ok("minimal valid module", &pay, &mb, &sum);
     CHECK(sum.func_count == 1 && sum.block_count == 1 && sum.instr_count == 1, "minimal summary mismatch");
 
-    /* NULL module output pointer must fail cleanly. */
+    // NULL module output pointer must fail cleanly.
     char err[256] = { 0 };
     CHECK(eir_module_parse(pay.data, pay.len, NULL, err, sizeof(err)) != 0, "NULL EirModule accepted");
     CHECK(strstr(err, "NULL") != NULL, "unexpected NULL module err: %s", err);
 
-    /* Uncompressed and zstd .emr containers. */
+    // Uncompressed and zstd .emr containers.
     Buf emr_raw = wrap_in_emr(&pay, 0);
     Buf emr_zstd = wrap_in_emr(&pay, 1);
     CHECK(eir_validate_file(emr_raw.data, emr_raw.len, NULL, err, sizeof(err), &sum) == 0,
@@ -477,10 +475,10 @@ static void test_valid_minimal_and_container(void) {
           err);
     CHECK(sum.eir_on_disk > 0, "eir_on_disk not populated");
 
-    /* Container hostile checks. */
+    // Container hostile checks.
     test_container_hostile_inputs(&emr_raw, &emr_zstd);
 
-    /* V5 ring header validation inside eir_validate_file / eir_extract_payload. */
+    // V5 ring header validation inside eir_validate_file / eir_extract_payload.
     {
         const struct {
             const char* name;
@@ -542,9 +540,9 @@ static void test_valid_high_slots_pcopy_and_frame_preservation(void) {
     FuncBuild* f1 = mod_add_func(&mb, s_void, 1, 0, 0);
     emit_ret_void(f1);
 
-    /* Entry func#0: 1025 INT slots, 513 VEC slots; exercises 0xFF slot escapes,
-     * PCOPY swap cycle across hardware slot 0 and frame slot 300/255, and
-     * slot >= 64 preservation across a call with live_mask = 0. */
+    // Entry func#0: 1025 INT slots, 513 VEC slots; exercises 0xFF slot escapes,
+    // PCOPY swap cycle across hardware slot 0 and frame slot 300/255, and
+    // slot >= 64 preservation across a call with live_mask = 0.
     FuncBuild* f0 = mod_add_func(&mb, s_void, 2, 1025, 513);
     emit_mov_imm(f0, EIR_T_I32, 0, 10);
     emit_mov_imm(f0, EIR_T_I32, 300, 20);
@@ -616,7 +614,7 @@ static void test_valid_calls_tail_icall_simd_and_intrinsics(void) {
     uint32_t tbl_entries[] = { 1, 2 };
     uint32_t tbl0 = mod_add_icall_table(&mb, s_multi, tbl_entries, 2);
 
-    /* func#2: params i0(i32), v0(f64), v1(v4f32), i1(ptr) */
+    // func#2: params i0(i32), v0(f64), v1(v4f32), i1(ptr)
     buf_u8(&f2->ops, EIR_OP_SEXT);
     buf_u8(&f2->ops, (uint8_t)(EIR_T_I64 | (EIR_T_I32 << 4)));
     buf_u8(&f2->ops, 1);
@@ -634,7 +632,7 @@ static void test_valid_calls_tail_icall_simd_and_intrinsics(void) {
     buf_slot(&f2->regs, 2);
     buf_uleb(&f2->imms, 0);
 
-    /* func#1: TAIL_CALL func#2 */
+    // func#1: TAIL_CALL func#2
     buf_u8(&f1->ops, EIR_OP_TAIL_CALL);
     buf_u8(&f1->ops, 0);
     buf_uleb(&f1->imms, 2);
@@ -643,7 +641,7 @@ static void test_valid_calls_tail_icall_simd_and_intrinsics(void) {
     buf_slot(&f1->regs, 1);
     buf_slot(&f1->regs, 1);
 
-    /* func#3: TAIL_CALL_INDIRECT tbl0[i0] sig#s_multi_dup */
+    // func#3: TAIL_CALL_INDIRECT tbl0[i0] sig#s_multi_dup
     buf_u8(&f3->ops, EIR_OP_TAIL_CALL_INDIRECT);
     buf_u8(&f3->ops, 0);
     buf_uleb(&f3->imms, tbl0);
@@ -654,7 +652,7 @@ static void test_valid_calls_tail_icall_simd_and_intrinsics(void) {
     buf_slot(&f3->regs, 1);
     buf_slot(&f3->regs, 1);
 
-    /* func#0 (entry) */
+    // func#0 (entry)
     emit_mov_imm(f0, EIR_T_I32, 0, 1);
     emit_mov_imm(f0, EIR_T_PTR, 1, 64);
     emit_mov_imm(f0, EIR_T_F64, 0, 0);
@@ -777,36 +775,36 @@ static void test_valid_diamond_and_loop_cfg(void) {
     mod_add_f64(&mb, 1.0);
     uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
 
-    /* Helper func#1: () -> () */
+    // Helper func#1: () -> ()
     FuncBuild* f1 = mod_add_func(&mb, s0, 1, 0, 0);
     emit_ret_void(f1);
 
-    /* 5 blocks:
-     *   bb0 -> {bb1, bb2} (diamond defining i1 and v0 on both paths)
-     *   bb1 -> bb3, bb2 -> bb3
-     *   bb3: real loop header reading i1 & v0, calling f1 preserving {i1, v0},
-     *        incrementing i1, and branching via BR_CMP back to bb3 or to bb4!
-     *   bb4: ret */
+    // 5 blocks:
+    //   bb0 -> {bb1, bb2} (diamond defining i1 and v0 on both paths)
+    //   bb1 -> bb3, bb2 -> bb3
+    //   bb3: real loop header reading i1 & v0, calling f1 preserving {i1, v0},
+    //        incrementing i1, and branching via BR_CMP back to bb3 or to bb4!
+    //   bb4: ret
     FuncBuild* f = mod_add_func(&mb, s0, 5, 3, 2);
-    /* bb0 */
+    // bb0
     emit_mov_imm(f, EIR_T_I1, 0, 1);
     emit_br_cond(f, 0, 1, 2);
-    /* bb1 */
+    // bb1
     emit_mov_imm(f, EIR_T_I32, 1, 0);
     emit_mov_imm(f, EIR_T_F64, 0, 0);
     emit_br(f, 3);
-    /* bb2 */
+    // bb2
     emit_mov_imm(f, EIR_T_I32, 1, 1);
     emit_mov_imm(f, EIR_T_F64, 0, 0);
     emit_br(f, 3);
-    /* bb3 (loop with backedge bb3 -> bb3 + call preserving live i1 & v0) */
+    // bb3 (loop with backedge bb3 -> bb3 + call preserving live i1 & v0)
     buf_u8(&f->ops, EIR_OP_CALL_INTERNAL);
     buf_u8(&f->ops, 0);
     buf_uleb(&f->imms, 1);
     buf_u8(&f->ops, EIR_OP_ADD);
     buf_u8(&f->ops, (uint8_t)(EIR_T_I32 | (EIR_T_I32 << 4)));
     buf_u8(&f->ops, 2u | EIR_VAL_HAS_IMM);
-    buf_u8(&f->ops, 0x02u); /* rhs imm 1 */
+    buf_u8(&f->ops, 0x02u); // rhs imm 1
     buf_slot(&f->regs, 1);
     buf_slot(&f->regs, 1);
     buf_sleb(&f->imms, 1);
@@ -817,9 +815,9 @@ static void test_valid_diamond_and_loop_cfg(void) {
     buf_u8(&f->ops, EIR_CMP_B_IMM);
     buf_slot(&f->regs, 1);
     buf_sleb(&f->imms, 10);
-    buf_uleb(&f->imms, 3); /* backedge -> bb3! */
-    buf_uleb(&f->imms, 4); /* exit -> bb4 */
-    /* bb4 */
+    buf_uleb(&f->imms, 3); // backedge -> bb3!
+    buf_uleb(&f->imms, 4); // exit -> bb4
+    // bb4
     emit_ret_void(f);
 
     Buf pay = mod_finish(&mb);
@@ -837,19 +835,19 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     mod_add_f32(&mb, 0.5f);
     uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
 
-    /* 4 blocks covering LOAD, STORE, ICMP/FCMP (scalar & vector), BR_CMP (fcmp),
-     * MOV, SELECT, GEP, VAL_HAS_IMM, BITCAST i64<->v2f32, TRAP, UNREACHABLE. */
+    // 4 blocks covering LOAD, STORE, ICMP/FCMP (scalar & vector), BR_CMP (fcmp),
+    // MOV, SELECT, GEP, VAL_HAS_IMM, BITCAST i64<->v2f32, TRAP, UNREACHABLE.
     FuncBuild* f = mod_add_func(&mb, s0, 4, 8, 6);
 
-    /* bb0 */
-    /* LOAD without base: i0 = load.ptr [mem+16] */
+    // bb0
+    // LOAD without base: i0 = load.ptr [mem+16]
     buf_u8(&f->ops, EIR_OP_LOAD);
     buf_u8(&f->ops, EIR_T_PTR);
     buf_u8(&f->ops, 0);
     buf_slot(&f->regs, 0);
     buf_sleb(&f->imms, 16);
 
-    /* GEP with imm offset: i1 = gep.ptr i0, 32 */
+    // GEP with imm offset: i1 = gep.ptr i0, 32
     buf_u8(&f->ops, EIR_OP_GEP);
     buf_u8(&f->ops, (uint8_t)(EIR_T_PTR | (EIR_T_I32 << 4)));
     buf_u8(&f->ops, 2u | EIR_VAL_HAS_IMM);
@@ -858,7 +856,7 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_slot(&f->regs, 0);
     buf_sleb(&f->imms, 32);
 
-    /* LOAD with base: i2 = load.i64 [i1+8] */
+    // LOAD with base: i2 = load.i64 [i1+8]
     buf_u8(&f->ops, EIR_OP_LOAD);
     buf_u8(&f->ops, EIR_T_I64);
     buf_u8(&f->ops, EIR_MEM_HAS_BASE);
@@ -866,21 +864,21 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_slot(&f->regs, 1);
     buf_sleb(&f->imms, 8);
 
-    /* Cross-class BITCAST i64 (INT i2) -> v2f32 (VEC v0) while NO VEC slot is defined yet! */
+    // Cross-class BITCAST i64 (INT i2) -> v2f32 (VEC v0) while NO VEC slot is defined yet!
     buf_u8(&f->ops, EIR_OP_BITCAST);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V2F32 | (EIR_T_I64 << 4)));
     buf_u8(&f->ops, 1);
-    buf_slot(&f->regs, 0); /* dst v0 (VEC) */
-    buf_slot(&f->regs, 2); /* src i2 (INT) */
+    buf_slot(&f->regs, 0); // dst v0 (VEC)
+    buf_slot(&f->regs, 2); // src i2 (INT)
 
-    /* Cross-class BITCAST v2f32 (VEC v0) -> i64 (INT i3) */
+    // Cross-class BITCAST v2f32 (VEC v0) -> i64 (INT i3)
     buf_u8(&f->ops, EIR_OP_BITCAST);
     buf_u8(&f->ops, (uint8_t)(EIR_T_I64 | (EIR_T_V2F32 << 4)));
     buf_u8(&f->ops, 1);
-    buf_slot(&f->regs, 3); /* dst i3 (INT) */
-    buf_slot(&f->regs, 0); /* src v0 (VEC) */
+    buf_slot(&f->regs, 3); // dst i3 (INT)
+    buf_slot(&f->regs, 0); // src v0 (VEC)
 
-    /* MOV (INT and VEC) */
+    // MOV (INT and VEC)
     buf_u8(&f->ops, EIR_OP_MOV);
     buf_u8(&f->ops, EIR_T_I64);
     buf_slot(&f->regs, 4);
@@ -890,7 +888,7 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_slot(&f->regs, 1);
     buf_slot(&f->regs, 0);
 
-    /* STORE reg val with base & STORE imm val without base */
+    // STORE reg val with base & STORE imm val without base
     buf_u8(&f->ops, EIR_OP_STORE);
     buf_u8(&f->ops, EIR_T_I64);
     buf_u8(&f->ops, EIR_MEM_HAS_BASE);
@@ -902,9 +900,9 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_u8(&f->ops, EIR_T_F32);
     buf_u8(&f->ops, EIR_STORE_VAL_IMM);
     buf_sleb(&f->imms, 4);
-    buf_uleb(&f->imms, 0); /* f32#0 */
+    buf_uleb(&f->imms, 0); // f32#0
 
-    /* Scalar ICMP with imm -> i5, then scalar SELECT -> i6 */
+    // Scalar ICMP with imm -> i5, then scalar SELECT -> i6
     buf_u8(&f->ops, EIR_OP_ICMP);
     buf_u8(&f->ops, (uint8_t)(EIR_T_I1 | (EIR_T_I64 << 4)));
     buf_u8(&f->ops, EIR_ICMP_EQ);
@@ -916,13 +914,13 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_u8(&f->ops, EIR_OP_SELECT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_I64 | (EIR_T_I64 << 4)));
     buf_u8(&f->ops, 3u | EIR_VAL_HAS_IMM);
-    buf_u8(&f->ops, 0x04u); /* false val imm */
+    buf_u8(&f->ops, 0x04u); // false val imm
     buf_slot(&f->regs, 6);
     buf_slot(&f->regs, 5);
     buf_slot(&f->regs, 4);
     buf_sleb(&f->imms, 42);
 
-    /* Vector FCMP (v4f32 -> v4i32) + vector SELECT */
+    // Vector FCMP (v4f32 -> v4i32) + vector SELECT
     emit_mov_imm(f, EIR_T_V4F32, 2, 0);
     buf_u8(&f->ops, EIR_OP_FCMP);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4I32 | (EIR_T_V4F32 << 4)));
@@ -940,7 +938,7 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_slot(&f->regs, 2);
     buf_slot(&f->regs, 2);
 
-    /* Scalar BR_CMP (fcmp) -> bb1 / bb2 */
+    // Scalar BR_CMP (fcmp) -> bb1 / bb2
     emit_mov_imm(f, EIR_T_F64, 5, 0);
     buf_u8(&f->ops, EIR_OP_BR_CMP);
     buf_u8(&f->ops, (uint8_t)(EIR_T_F64 | EIR_BRCMP_IS_FCMP));
@@ -951,11 +949,11 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     buf_uleb(&f->imms, 1);
     buf_uleb(&f->imms, 2);
 
-    /* bb1: ret */
+    // bb1: ret
     emit_ret_void(f);
-    /* bb2: trap */
+    // bb2: trap
     buf_u8(&f->ops, EIR_OP_TRAP);
-    /* bb3: unreachable (unreachable block with no reads) */
+    // bb3: unreachable (unreachable block with no reads)
     buf_u8(&f->ops, EIR_OP_UNREACHABLE);
 
     Buf pay = mod_finish(&mb);
@@ -964,10 +962,10 @@ static void test_valid_all_formats_and_cross_class_bitcast(void) {
     mod_free(&mb);
 }
 
-/* ---- Negative / hostile-input test suites -------------------------------- */
+// ---- Negative / hostile-input test suites --------------------------------
 
 static void test_reject_def_before_use_leaks(void) {
-    /* 1. Direct use of undefined INT slot in entry block */
+    // 1. Direct use of undefined INT slot in entry block
     {
         ModBuild mb;
         mod_init(&mb);
@@ -981,7 +979,7 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 2. Direct use of undefined VEC slot in entry block */
+    // 2. Direct use of undefined VEC slot in entry block
     {
         ModBuild mb;
         mod_init(&mb);
@@ -995,19 +993,19 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 3. Cross-class BITCAST i64 -> v2f32 with v0 defined but i0 UNDEFINED! */
+    // 3. Cross-class BITCAST i64 -> v2f32 with v0 defined but i0 UNDEFINED!
     {
         ModBuild mb;
         mod_init(&mb);
         mod_add_f64(&mb, 1.0);
         uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
         FuncBuild* f = mod_add_func(&mb, s0, 1, 1, 1);
-        emit_mov_imm(f, EIR_T_F64, 0, 0); /* v0 defined, i0 NOT defined */
+        emit_mov_imm(f, EIR_T_F64, 0, 0); // v0 defined, i0 NOT defined
         buf_u8(&f->ops, EIR_OP_BITCAST);
         buf_u8(&f->ops, (uint8_t)(EIR_T_V2F32 | (EIR_T_I64 << 4)));
         buf_u8(&f->ops, 1);
         buf_slot(&f->regs, 0);
-        buf_slot(&f->regs, 0); /* reads i0 (INT), NOT v0! */
+        buf_slot(&f->regs, 0); // reads i0 (INT), NOT v0!
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);
         expect_reject("bitcast i64->v2f32 undefined INT source", pay.data, pay.len,
@@ -1016,7 +1014,7 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 4. Diamond CFG partial-path leak (INT) */
+    // 4. Diamond CFG partial-path leak (INT)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1035,7 +1033,7 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 5. Diamond CFG partial-path leak (escaped VEC slot 300) */
+    // 5. Diamond CFG partial-path leak (escaped VEC slot 300)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1056,7 +1054,7 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 10. PCOPY parallel read-before-write */
+    // 10. PCOPY parallel read-before-write
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1079,7 +1077,7 @@ static void test_reject_def_before_use_leaks(void) {
         mod_free(&mb);
     }
 
-    /* 11. Unreachable block reading undefined slot */
+    // 11. Unreachable block reading undefined slot
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1098,7 +1096,7 @@ static void test_reject_def_before_use_leaks(void) {
 }
 
 static void test_reject_icall_and_tail_call_violations(void) {
-    /* 1. OOB target function index in icall table */
+    // 1. OOB target function index in icall table
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1113,7 +1111,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 2. icall table entry func signature mismatch */
+    // 2. icall table entry func signature mismatch
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1132,7 +1130,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 3. CALL_INDIRECT site sig_idx disagrees with table sig_idx */
+    // 3. CALL_INDIRECT site sig_idx disagrees with table sig_idx
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1157,7 +1155,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 4. CALL_INDIRECT OOB table_idx */
+    // 4. CALL_INDIRECT OOB table_idx
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1176,7 +1174,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 5. TAIL_CALL return signature mismatch with caller */
+    // 5. TAIL_CALL return signature mismatch with caller
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1200,7 +1198,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 6. TAIL_CALL_INDIRECT return signature mismatch with caller */
+    // 6. TAIL_CALL_INDIRECT return signature mismatch with caller
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1229,7 +1227,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 7. Empty icall table */
+    // 7. Empty icall table
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1243,7 +1241,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         mod_free(&mb);
     }
 
-    /* 8. Duplicate return destination slot in multi-return CALL_INTERNAL */
+    // 8. Duplicate return destination slot in multi-return CALL_INTERNAL
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1262,7 +1260,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
         buf_u8(&f0->ops, 0);
         buf_uleb(&f0->imms, 1);
         buf_slot(&f0->regs, 0);
-        buf_slot(&f0->regs, 0); /* duplicate dst i0! */
+        buf_slot(&f0->regs, 0); // duplicate dst i0!
         emit_ret_void(f0);
 
         Buf pay = mod_finish(&mb);
@@ -1273,7 +1271,7 @@ static void test_reject_icall_and_tail_call_violations(void) {
 }
 
 static void test_reject_malformed_slot_escapes(void) {
-    /* 1. Non-canonical escape (0xFF 0x00) */
+    // 1. Non-canonical escape (0xFF 0x00)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1291,7 +1289,7 @@ static void test_reject_malformed_slot_escapes(void) {
         mod_free(&mb);
     }
 
-    /* 2. Non-canonical escape (0xFF + 254) */
+    // 2. Non-canonical escape (0xFF + 254)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1309,7 +1307,7 @@ static void test_reject_malformed_slot_escapes(void) {
         mod_free(&mb);
     }
 
-    /* 3. Truncated 0xFF at end of regs stream */
+    // 3. Truncated 0xFF at end of regs stream
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1326,7 +1324,7 @@ static void test_reject_malformed_slot_escapes(void) {
         mod_free(&mb);
     }
 
-    /* 4. Escaped slot >= fe.int_slots */
+    // 4. Escaped slot >= fe.int_slots
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1340,7 +1338,7 @@ static void test_reject_malformed_slot_escapes(void) {
         mod_free(&mb);
     }
 
-    /* 5. Escaped slot uleb128 overflow */
+    // 5. Escaped slot uleb128 overflow
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1362,7 +1360,7 @@ static void test_reject_malformed_slot_escapes(void) {
 }
 
 static void test_reject_structural_and_bounds_violations(void) {
-    /* 1. Header & payload-size checks */
+    // 1. Header & payload-size checks
     {
         uint8_t tiny[8] = { 'E', 'I', 'R', '0', EIR_VERSION, 0, 0, 0 };
         expect_reject("truncated header", tiny, sizeof(tiny), "smaller than header");
@@ -1398,7 +1396,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 2. Zero blocks, block-count mismatch, missing trailing terminator, trailing regs/imms residue */
+    // 2. Zero blocks, block-count mismatch, missing trailing terminator, trailing regs/imms residue
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1415,7 +1413,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_init(&mb);
         uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
         FuncBuild* f = mod_add_func(&mb, s0, 2, 1, 0);
-        emit_mov_imm(f, EIR_T_I32, 0, 1); /* ops_len >= 2, but only 1 terminator */
+        emit_mov_imm(f, EIR_T_I32, 0, 1); // ops_len >= 2, but only 1 terminator
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);
         expect_reject("decoded block count != bb_count", pay.data, pay.len,
@@ -1440,7 +1438,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
         FuncBuild* f = mod_add_func(&mb, s0, 1, 0, 0);
         emit_ret_void(f);
-        buf_u8(&f->regs, 0); /* trailing unconsumed regs byte */
+        buf_u8(&f->regs, 0); // trailing unconsumed regs byte
         Buf pay = mod_finish(&mb);
         expect_reject("trailing regs residue", pay.data, pay.len, "did not consume whole regs/imms");
         buf_free(&pay);
@@ -1452,14 +1450,14 @@ static void test_reject_structural_and_bounds_violations(void) {
         uint32_t s0 = mod_add_sig(&mb, NULL, 0, NULL, 0);
         FuncBuild* f = mod_add_func(&mb, s0, 1, 0, 0);
         emit_ret_void(f);
-        buf_u8(&f->imms, 0); /* trailing unconsumed imms byte */
+        buf_u8(&f->imms, 0); // trailing unconsumed imms byte
         Buf pay = mod_finish(&mb);
         expect_reject("trailing imms residue", pay.data, pay.len, "did not consume whole regs/imms");
         buf_free(&pay);
         mod_free(&mb);
     }
 
-    /* 3. OOB branch & switch targets */
+    // 3. OOB branch & switch targets
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1490,7 +1488,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 4. Bad constant-pool indices (f64, f32, v128) */
+    // 4. Bad constant-pool indices (f64, f32, v128)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1528,7 +1526,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 5. Excessive slot / param / return counts, slot < param counts, entry signature */
+    // 5. Excessive slot / param / return counts, slot < param counts, entry signature
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1578,7 +1576,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         uint32_t s1 = mod_add_sig(&mb, p1, 2, NULL, 0);
         FuncBuild* f0 = mod_add_func(&mb, s0, 1, 0, 0);
         emit_ret_void(f0);
-        FuncBuild* f1 = mod_add_func(&mb, s1, 1, 0, 1); /* int_slots 0 < 1 INT param */
+        FuncBuild* f1 = mod_add_func(&mb, s1, 1, 0, 1); // int_slots 0 < 1 INT param
         emit_ret_void(f1);
         Buf pay = mod_finish(&mb);
         expect_reject("int_slots < n_int_p", pay.data, pay.len, "smaller than parameter counts");
@@ -1593,7 +1591,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         uint32_t s1 = mod_add_sig(&mb, p1, 2, NULL, 0);
         FuncBuild* f0 = mod_add_func(&mb, s0, 1, 0, 0);
         emit_ret_void(f0);
-        FuncBuild* f1 = mod_add_func(&mb, s1, 1, 1, 0); /* vec_slots 0 < 1 VEC param */
+        FuncBuild* f1 = mod_add_func(&mb, s1, 1, 1, 0); // vec_slots 0 < 1 VEC param
         emit_ret_void(f1);
         Buf pay = mod_finish(&mb);
         expect_reject("vec_slots < n_vec_p", pay.data, pay.len, "smaller than parameter counts");
@@ -1614,11 +1612,11 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 6. (live_mask removed from wire format; liveness computed by JIT) */
+    // 6. (live_mask removed from wire format; liveness computed by JIT)
 
-    /* 7. OOB MEMSET length, OOB ALLOCA size, non-pow2 ALLOCA align */
+    // 7. OOB MEMSET length, OOB ALLOCA size, non-pow2 ALLOCA align
     {
-        /* Issue #130: any u32 start + len must stay strictly inside the 6 GiB top guard (len <= 2 GiB). */
+        // Issue #130: any u32 start + len must stay strictly inside the 6 GiB top guard (len <= 2 GiB).
         const struct {
             const char* name;
             int has_base;
@@ -1686,7 +1684,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 8. MOV_IMM type mismatch (cross-class and same-class) */
+    // 8. MOV_IMM type mismatch (cross-class and same-class)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1723,7 +1721,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 9. Invalid casts (narrowing SEXT, mismatched-width BITCAST, non-ptr PTRTOINT/INTTOPTR) */
+    // 9. Invalid casts (narrowing SEXT, mismatched-width BITCAST, non-ptr PTRTOINT/INTTOPTR)
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1793,7 +1791,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 10. immmask & arity violations */
+    // 10. immmask & arity violations
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1802,7 +1800,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         FuncBuild* f1 = mod_add_func(&mb, s0, 1, 0, 0);
         emit_ret_void(f1);
         buf_u8(&f0->ops, EIR_OP_CALL_INTERNAL);
-        buf_u8(&f0->ops, EIR_CALL_HAS_IMM); /* 0 params! */
+        buf_u8(&f0->ops, EIR_CALL_HAS_IMM); // 0 params!
         buf_uleb(&f0->imms, 1);
         emit_ret_void(f0);
         Buf pay = mod_finish(&mb);
@@ -1821,7 +1819,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         emit_ret_void(f1);
         buf_u8(&f0->ops, EIR_OP_CALL_INTERNAL);
         buf_u8(&f0->ops, EIR_CALL_HAS_IMM);
-        buf_u8(&f0->ops, 0x03u); /* bit 1 unused for 1-param call! */
+        buf_u8(&f0->ops, 0x03u); // bit 1 unused for 1-param call!
         buf_uleb(&f0->imms, 1);
         buf_sleb(&f0->imms, 5);
         emit_ret_void(f0);
@@ -1838,7 +1836,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         emit_mov_imm(f, EIR_T_I32, 0, 1);
         buf_u8(&f->ops, EIR_OP_ADD);
         buf_u8(&f->ops, (uint8_t)(EIR_T_I32 | (EIR_T_I32 << 4)));
-        buf_u8(&f->ops, 1); /* ADD requires 2 operands! */
+        buf_u8(&f->ops, 1); // ADD requires 2 operands!
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 0);
         emit_ret_void(f);
@@ -1856,7 +1854,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         buf_u8(&f->ops, EIR_OP_ADD);
         buf_u8(&f->ops, (uint8_t)(EIR_T_I32 | (EIR_T_I32 << 4)));
         buf_u8(&f->ops, 2u | EIR_VAL_HAS_IMM);
-        buf_u8(&f->ops, 0x04u); /* bit 2 out of range for 2 ops! */
+        buf_u8(&f->ops, 0x04u); // bit 2 out of range for 2 ops!
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 0);
         buf_slot(&f->regs, 0);
@@ -1868,7 +1866,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         mod_free(&mb);
     }
 
-    /* 11. SIMD lane bounds & flags, duplicate PCOPY dst, unknown intrinsic, unknown opcode */
+    // 11. SIMD lane bounds & flags, duplicate PCOPY dst, unknown intrinsic, unknown opcode
     {
         ModBuild mb;
         mod_init(&mb);
@@ -1897,7 +1895,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_F32 << 4)));
         buf_u8(&f->ops, EIR_INS_BASE_ZERO | EIR_INS_ELT_IMM);
         buf_slot(&f->regs, 0);
-        buf_uleb(&f->imms, 4); /* lane 4 >= 4 */
+        buf_uleb(&f->imms, 4); // lane 4 >= 4
         buf_uleb(&f->imms, 0);
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);
@@ -1917,7 +1915,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         buf_u8(&f->ops, (uint8_t)(EIR_T_F64 | (EIR_T_V2F64 << 4)));
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 0);
-        buf_uleb(&f->imms, 2); /* lane 2 >= 2 */
+        buf_uleb(&f->imms, 2); // lane 2 >= 2
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);
         expect_reject("EXTRACTELT OOB lane", pay.data, pay.len, "extractelt lane index out of range");
@@ -1960,7 +1958,7 @@ static void test_reject_structural_and_bounds_violations(void) {
         buf_uleb(&f->imms, 4);
         buf_uleb(&f->imms, 0);
         buf_uleb(&f->imms, 1);
-        buf_uleb(&f->imms, 4); /* OOB for single-source v4f32 (max_sel=4) */
+        buf_uleb(&f->imms, 4); // OOB for single-source v4f32 (max_sel=4)
         buf_uleb(&f->imms, 3);
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);

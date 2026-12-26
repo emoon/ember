@@ -5,15 +5,13 @@
 
 #include "ember_eir_jit_x64_internal.h"
 
-/* ---- Indirect-call bounds check + target lookup -------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Indirect-call bounds check + target lookup --------------------------
 
 static void emit_icall_resolve(X64Ctx* c, unsigned idx_slot, uint32_t table_idx) {
     EirIcallTableEntry te;
     memcpy(&te, c->m->icall_tables + (size_t)table_idx * sizeof(te), sizeof(te));
     x64_jit_load_int_slot(c, X64_S0G, idx_slot);
-    /* Unsigned 64-bit bounds check: idx < te.entry_count, else abort trap. */
+    // Unsigned 64-bit bounds check: idx < te.entry_count, else abort trap.
     x64_alu_ri(&c->a, 1, 7, X64_S0G, te.entry_count);
     x64_jit_emit_trap_unless(c, 2, EIR_TRAP_ICALL_OOB);
     size_t lea_at, lea_end;
@@ -22,9 +20,7 @@ static void emit_icall_resolve(X64Ctx* c, unsigned idx_slot, uint32_t table_idx)
     x64_gpr_rsp(&c->a, 1, 0x89, X64_S0G, c->icall_tmp_off);
 }
 
-/* ---- Typed call & return marshaling helpers ------------------------------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Typed call & return marshaling helpers ------------------------------
 
 static void decode_call_val_one(X64Ctx* c, X64LowerCur* lc, EirType ty, int is_imm, X64CallArg* out) {
     *out = (X64CallArg) { 0, 0, 0, 0 };
@@ -42,16 +38,12 @@ static void decode_call_val_one(X64Ctx* c, X64LowerCur* lc, EirType ty, int is_i
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_call_vals(X64Ctx* c, X64LowerCur* lc, const EirType* types, unsigned count, const uint8_t* immmask,
                              X64CallArg* out) {
     for (unsigned i = 0; i < count; i++) {
         decode_call_val_one(c, lc, types[i], eir_jit_mask_bit(immmask, i), &out[i]);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void count_type_classes(const EirType* types, unsigned count, unsigned* out_n_int, unsigned* out_n_vec) {
     unsigned ni = 0, nv = 0;
@@ -66,8 +58,6 @@ static void count_type_classes(const EirType* types, unsigned count, unsigned* o
     *out_n_vec = nv;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_vec_imm_store(X64Ctx* c, EirType ty, const X64CallArg* val, int32_t off) {
     if (eir_type_is_vec(ty)) {
         x64_jit_set_xmm_v128(c, X64_S0X, (EirJitV128) { val->ilo, ty == EIR_T_V2F32 ? 0 : val->ihi });
@@ -76,8 +66,6 @@ static void emit_xfer_vec_imm_store(X64Ctx* c, EirType ty, const X64CallArg* val
     }
     x64_sse_base(&c->a, 0x00, 0, 0x11, X64_S0X, X64_S1G, off);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_xfer_vec_store(X64Ctx* c, EirType ty, const X64CallArg* val, unsigned vi) {
     int32_t off = (int32_t)offsetof(EirJitXfer, v) + (int32_t)((vi - X64_NVEC_REG) * 16u);
@@ -93,8 +81,6 @@ static void emit_xfer_vec_store(X64Ctx* c, EirType ty, const X64CallArg* val, un
     x64_sse_base(&c->a, 0x00, 0, 0x11, sx, X64_S1G, off);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_int_store(X64Ctx* c, EirType ty, const X64CallArg* val, unsigned ii) {
     int32_t off = (int32_t)offsetof(EirJitXfer, i) + (int32_t)((ii - X64_NINT_REG) * 8u);
     unsigned bits = eir_type_bits(ty);
@@ -109,8 +95,6 @@ static void emit_xfer_int_store(X64Ctx* c, EirType ty, const X64CallArg* val, un
     x64_gpr_base(&c->a, 1, 0x89, X64_S0G, X64_S1G, off);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_overflow_one_store(X64Ctx* c, EirType ty, const X64CallArg* val, int is_vec, unsigned idx) {
     if (is_vec && idx >= X64_NVEC_REG) {
         emit_xfer_vec_store(c, ty, val, idx);
@@ -119,10 +103,8 @@ static void emit_xfer_overflow_one_store(X64Ctx* c, EirType ty, const X64CallArg
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_overflow_stores(X64Ctx* c, const EirType* types, unsigned count, const X64CallArg* vals) {
-    x64_gpr_rsp(&c->a, 1, 0x8B, X64_S1G, c->xfer_ptr_off); /* rcx = &tls_xfer */
+    x64_gpr_rsp(&c->a, 1, 0x8B, X64_S1G, c->xfer_ptr_off); // rcx = &tls_xfer
     unsigned ii = 0, vi = 0;
     for (unsigned i = 0; i < count; i++) {
         int is_vec = (eir_type_class(types[i]) == EIR_RC_VEC);
@@ -130,8 +112,6 @@ static void emit_xfer_overflow_stores(X64Ctx* c, const EirType* types, unsigned 
         emit_xfer_overflow_one_store(c, types[i], &vals[i], is_vec, idx);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_xfer_vec_load(X64Ctx* c, unsigned dst, unsigned rv) {
     int32_t off = (int32_t)offsetof(EirJitXfer, v) + (int32_t)((rv - X64_NVEC_REG) * 16u);
@@ -143,8 +123,6 @@ static void emit_xfer_vec_load(X64Ctx* c, unsigned dst, unsigned rv) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_int_load(X64Ctx* c, unsigned dst, unsigned ri) {
     int32_t off = (int32_t)offsetof(EirJitXfer, i) + (int32_t)((ri - X64_NINT_REG) * 8u);
     int dp = x64_int_slot_phys(c, dst);
@@ -155,8 +133,6 @@ static void emit_xfer_int_load(X64Ctx* c, unsigned dst, unsigned ri) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_xfer_overflow_one_load(X64Ctx* c, unsigned dst, int is_vec, unsigned idx) {
     if (is_vec && idx >= X64_NVEC_REG) {
         emit_xfer_vec_load(c, dst, idx);
@@ -164,8 +140,6 @@ static void emit_xfer_overflow_one_load(X64Ctx* c, unsigned dst, int is_vec, uns
         emit_xfer_int_load(c, dst, idx);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_xfer_overflow_loads(X64Ctx* c, const EirType* rtypes, unsigned dst_cnt, const unsigned* dsts) {
     x64_gpr_rsp(&c->a, 1, 0x8B, X64_S1G, c->xfer_ptr_off);
@@ -176,8 +150,6 @@ static void emit_xfer_overflow_loads(X64Ctx* c, const EirType* rtypes, unsigned 
         emit_xfer_overflow_one_load(c, dsts[i], is_vec, idx);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_hw_marshal(X64Ctx* c, const EirType* types, unsigned count, const X64CallArg* vals) {
     X64PcopyOp mv[X64_NINT_REG + X64_NVEC_REG];
@@ -195,8 +167,6 @@ static int emit_hw_marshal(X64Ctx* c, const EirType* types, unsigned count, cons
     return x64_jit_emit_pcopy_moves(c, mv, nmv);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void mark_ret_skip(const X64Ctx* c, int is_vec, unsigned dst, uint16_t* skip_i, uint16_t* skip_v) {
     unsigned dloc = is_vec ? x64_vec_loc(c, dst) : x64_int_loc(c, dst);
     if (is_vec && dloc < X64_NVEC_REG) {
@@ -205,8 +175,6 @@ static void mark_ret_skip(const X64Ctx* c, int is_vec, unsigned dst, uint16_t* s
         *skip_i |= (uint16_t)(1u << dloc);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_hw_ret_capture(X64Ctx* c, const EirType* rtypes, unsigned dst_cnt, const unsigned* dsts,
                                uint16_t* skip_i, uint16_t* skip_v) {
@@ -226,7 +194,7 @@ static int emit_hw_ret_capture(X64Ctx* c, const EirType* rtypes, unsigned dst_cn
     return x64_jit_emit_pcopy_moves(c, mv, nmv);
 }
 
-/* ---- Typed calls (INTERNAL / INDIRECT / TAIL / RUNTIME) ------------------ */
+// ---- Typed calls (INTERNAL / INDIRECT / TAIL / RUNTIME) ------------------
 
 typedef struct {
     const EirType* ptypes;
@@ -254,16 +222,12 @@ typedef struct {
     unsigned n_vec_r;
 } DecodedCall;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int call_needs_xfer(const DecodedCall* dc) {
     if (dc->n_int_p > X64_NINT_REG || dc->n_vec_p > X64_NVEC_REG) {
         return 1;
     }
     return dc->n_int_r > X64_NINT_REG || dc->n_vec_r > X64_NVEC_REG;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_call_live_masks(X64Ctx* c, const CallDesc* desc, const DecodedCall* dc) {
     c->has_any_call = 1;
@@ -274,8 +238,6 @@ static void scan_call_live_masks(X64Ctx* c, const CallDesc* desc, const DecodedC
     c->fn_csave_int_mask |= im;
     c->fn_csave_vec_mask |= (uint16_t)(dc->vec_live_mask & 0xFFFu);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_call_frame_needs(X64Ctx* c, const CallDesc* desc, const DecodedCall* dc) {
     if (!desc->is_tail) {
@@ -292,10 +254,8 @@ static void scan_call_frame_needs(X64Ctx* c, const CallDesc* desc, const Decoded
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void stage_runtime_args(X64Ctx* c, unsigned nparam, const X64CallArg* args) {
-    static const int k_sysv_arg[4] = { 7 /*rdi*/, 6 /*rsi*/, 2 /*rdx*/, 1 /*rcx*/ };
+    static const int k_sysv_arg[4] = { 7, 6, 2, 1 }; // rdi, rsi, rdx, rcx
     for (unsigned i = 0; i < nparam; i++) {
         if (args[i].is_imm) {
             x64_mov_ri(&c->a, 1, X64_S0G, args[i].ilo);
@@ -309,8 +269,6 @@ static void stage_runtime_args(X64Ctx* c, unsigned nparam, const X64CallArg* arg
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void* runtime_intrin_fn(uint64_t target_id) {
     if (target_id == EIR_INTRIN_HOST_COMMIT) {
         return (void*)eir_jit_rt_host_commit;
@@ -323,8 +281,6 @@ static void* runtime_intrin_fn(uint64_t target_id) {
     }
     return NULL;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_runtime_call(X64Ctx* c, const CallDesc* desc, const DecodedCall* dc) {
     void* fn = runtime_intrin_fn(desc->target_id);
@@ -346,23 +302,17 @@ static int emit_runtime_call(X64Ctx* c, const CallDesc* desc, const DecodedCall*
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_indirect_jmp_or_call(X64Ctx* c, int is_tail) {
     x64_rex(&c->a, 0, 0, 0, X64_S0G, 0);
     x64_e8(&c->a, 0xFF);
     x64_modrm(&c->a, 3, is_tail ? 4 : 2, X64_S0G);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_direct_call_rel32(X64Ctx* c, int is_tail, uint32_t target_id) {
     x64_e8(&c->a, is_tail ? 0xE9 : 0xE8);
     x64_jit_add_call_fixup(c, c->a.len, target_id);
     x64_e32(&c->a, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_call_or_tail_branch(X64Ctx* c, const CallDesc* desc) {
     if (desc->is_indirect) {
@@ -377,8 +327,6 @@ static void emit_call_or_tail_branch(X64Ctx* c, const CallDesc* desc) {
         emit_direct_call_rel32(c, desc->is_tail, (uint32_t)desc->target_id);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint64_t x64_low_mask(unsigned count, unsigned max_regs) {
     unsigned n = count < max_regs ? count : max_regs;
@@ -404,8 +352,6 @@ static void apply_call_ipra_mask(const X64Ctx* c, const CallDesc* desc, DecodedC
     dc->int_live_mask &= ci;
     dc->vec_live_mask &= cv;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_typed_call(X64Ctx* c, X64LowerCur* lc, const CallDesc* desc, DecodedCall* dc) {
     memset(dc, 0, sizeof(*dc));
@@ -437,8 +383,6 @@ static int decode_typed_call(X64Ctx* c, X64LowerCur* lc, const CallDesc* desc, D
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_non_tail_call_returns(X64Ctx* c, const CallDesc* desc, const DecodedCall* dc) {
     uint16_t skip_i = 0, skip_v = 0;
     if (emit_hw_ret_capture(c, desc->rtypes, dc->dst_cnt, dc->dsts, &skip_i, &skip_v) < 0) {
@@ -450,8 +394,6 @@ static int emit_non_tail_call_returns(X64Ctx* c, const CallDesc* desc, const Dec
     x64_jit_restore_live_mask(c, dc->int_live_mask, dc->vec_live_mask, skip_i, skip_v, 0);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_call_args_and_branch(X64Ctx* c, const CallDesc* desc, const DecodedCall* dc) {
     if (!desc->is_tail) {
@@ -472,8 +414,6 @@ static int emit_call_args_and_branch(X64Ctx* c, const CallDesc* desc, const Deco
     emit_call_or_tail_branch(c, desc);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_typed_call(X64Ctx* c, X64LowerCur* lc, const CallDesc* desc) {
     DecodedCall dc;
@@ -496,17 +436,13 @@ static int lower_typed_call(X64Ctx* c, X64LowerCur* lc, const CallDesc* desc) {
     return emit_non_tail_call_returns(c, desc, &dc);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_ret_epilogue_jump(X64Ctx* c, uint32_t blk) {
     if (c->frame_bytes == 0 && !c->has_alloca) {
-        x64_e8(&c->a, 0xC3); /* inline ret for frameless leaf */
+        x64_e8(&c->a, 0xC3); // inline ret for frameless leaf
     } else if (blk + 1u != c->nblk) {
         x64_jit_emit_branch(c, 0, X64_RET_TARGET);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_ret_values(X64Ctx* c, const EirType* rtypes, unsigned nret, const X64CallArg* rvals) {
     if (c->cur_n_int_r > X64_NINT_REG || c->cur_n_vec_r > X64_NVEC_REG) {
@@ -514,8 +450,6 @@ static int emit_ret_values(X64Ctx* c, const EirType* rtypes, unsigned nret, cons
     }
     return emit_hw_marshal(c, rtypes, nret, rvals);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void mark_ret_int_reads(X64Ctx* c, const EirType* rtypes, unsigned nret, const X64CallArg* rvals) {
     for (unsigned i = 0; i < nret; i++) {
@@ -525,8 +459,6 @@ static void mark_ret_int_reads(X64Ctx* c, const EirType* rtypes, unsigned nret, 
     }
     x64_jit_cmp_discard(c);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_ret(X64Ctx* c, X64LowerCur* lc) {
     unsigned nret = c->cur_sig.ret_count;
@@ -557,8 +489,6 @@ int x64_jit_lower_ret(X64Ctx* c, X64LowerCur* lc) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_direct_call_sig(X64Ctx* c, X64LowerCur* lc, uint64_t* target_id, uint64_t* sig_idx) {
     *target_id = eir_jit_cur_uleb(&lc->ci);
     if (*target_id >= c->m->func_count) {
@@ -569,8 +499,6 @@ static int resolve_direct_call_sig(X64Ctx* c, X64LowerCur* lc, uint64_t* target_
     *sig_idx = cfe.sig_idx;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int resolve_call_sig_idx(X64Ctx* c, X64LowerCur* lc, int is_indirect, uint64_t* target_id, uint64_t* table_idx,
                                 uint64_t* sig_idx) {
@@ -589,8 +517,6 @@ static int resolve_call_sig_idx(X64Ctx* c, X64LowerCur* lc, int is_indirect, uin
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void unpack_sig_types(const EirModule* m, const EirSigEntry* cse, EirType* ptypes, EirType* rtypes) {
     for (unsigned i = 0; i < cse->param_count; i++) {
         ptypes[i] = (EirType)m->sig_types[cse->types_off + i];
@@ -599,8 +525,6 @@ static void unpack_sig_types(const EirModule* m, const EirSigEntry* cse, EirType
         rtypes[i] = (EirType)m->sig_types[cse->types_off + cse->param_count + i];
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_runtime_call_dispatch(X64Ctx* c, uint8_t flags, X64LowerCur* lc) {
     uint64_t intrin_id = eir_jit_cur_uleb(&lc->ci);
@@ -612,8 +536,6 @@ static int lower_runtime_call_dispatch(X64Ctx* c, uint8_t flags, X64LowerCur* lc
         = { isig->param_types, isig->param_count, isig->ret_types, isig->ret_count, flags, 0, 0, 1, intrin_id, 0 };
     return lower_typed_call(c, lc, &desc);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_call_dispatch(X64Ctx* c, X64LowerCur* lc) {
     EirFmt fmt = lc->fmt;

@@ -15,8 +15,6 @@ typedef struct {
     int is_indirect;
 } EirCallSigView;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_call_args(EirValState* v, EirStreams* st, EirInstr* ins, const EirCallSigView* cs) {
     unsigned i;
     unsigned reg_i = 0;
@@ -32,8 +30,6 @@ static void decode_call_args(EirValState* v, EirStreams* st, EirInstr* ins, cons
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_call_dsts(EirValState* v, EirCur* cr, EirInstr* ins, const EirCallSigView* cs) {
     unsigned i;
     for (i = 0; i < ins->nret && !v->failed; i++) {
@@ -42,16 +38,12 @@ static void decode_call_dsts(EirValState* v, EirCur* cr, EirInstr* ins, const Ei
     eir_val_check_unique_dsts(v, ins->nret, ins->dsts, cs->rtypes);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void finalize_non_tail_call(EirValState* v, const EirInstr* ins, const EirCallSigView* cs) {
     unsigned i;
     for (i = 0; i < ins->nret && !v->failed; i++) {
         eir_val_cfg_def(v, eir_type_class(cs->rtypes[i]), ins->dsts[i]);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void copy_call_sig_types(EirInstr* ins, const EirCallSigView* cs) {
     unsigned i;
@@ -64,8 +56,6 @@ static void copy_call_sig_types(EirInstr* ins, const EirCallSigView* cs) {
         ins->ret_types[i] = cs->rtypes[i];
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_typed_call(EirValState* v, EirStreams* st, EirInstr* ins, const EirCallSigView* cs) {
     if (v->failed) {
@@ -86,8 +76,6 @@ static void decode_typed_call(EirValState* v, EirStreams* st, EirInstr* ins, con
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_load(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->rty = eir_val_decode_single_type(v, &st->co, "load");
     ins->flags = eir_val_decode_flags(v, &st->co, EIR_LOAD_FLAGS_MASK, "load");
@@ -98,8 +86,6 @@ static int decode_fmt_load(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_cfg_def(v, eir_type_class(ins->rty), ins->dsts[0]);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_store(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->rty = eir_val_decode_single_type(v, &st->co, "store");
@@ -116,8 +102,6 @@ static int decode_fmt_store(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_memset(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->flags = eir_val_decode_flags(v, &st->co, EIR_MEM_HAS_BASE, "memset");
     eir_val_decode_mem_base(v, &st->cr, ins);
@@ -130,16 +114,12 @@ static int decode_fmt_memset(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_valid_alloca_align(uint64_t align) {
     if (align > EIR_MAX_ALLOCA_ALIGN) {
         return 0;
     }
     return align == 0 || (align & (align - 1u)) == 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_alloca(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->nret = 1;
@@ -156,15 +136,11 @@ static int decode_fmt_alloca(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_br(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->targets[0] = eir_vuleb(v, &st->ci);
     eir_val_cfg_add_edge(v, ins->targets[0]);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_br_cond(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->srcs[0] = eir_val_read_slot(v, &st->cr, EIR_RC_INT);
@@ -176,15 +152,11 @@ static int decode_fmt_br_cond(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_disasm_instr(const EirValState* v, const EirInstr* ins) {
     if (v->dis && v->dis->instr && !v->failed) {
         v->dis->instr(v->dis->ud, ins);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_disasm_endl(const EirValState* v) {
     if (v->dis && v->dis->endl && !v->failed) {
@@ -192,23 +164,17 @@ static void emit_disasm_endl(const EirValState* v) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_disasm_sw_case(const EirValState* v, int64_t val, uint64_t tgt) {
     if (v->dis && v->dis->sw_case && !v->failed) {
         v->dis->sw_case(v->dis->ud, val, tgt);
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_switch_case_limit(EirValState* v, uint64_t ncases) {
     if (!v->failed && ncases >= EIR_MAX_CFG_EDGES) {
         eir_vfailf(v, "switch case count %llu exceeds CFG edge limit %u", (unsigned long long)ncases, EIR_MAX_CFG_EDGES);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_switch(EirValState* v, EirStreams* st, EirInstr* ins) {
     uint64_t ncases;
@@ -234,8 +200,6 @@ static int decode_fmt_switch(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_ret(EirValState* v, EirStreams* st, EirInstr* ins) {
     unsigned nret = v->cur_sig.ret_count;
     const uint8_t* rtypes = v->sig_types + v->cur_sig.types_off + v->cur_sig.param_count;
@@ -260,16 +224,12 @@ static int decode_fmt_ret(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_nullary(EirValState* v, EirStreams* st, EirInstr* ins) {
     (void)v;
     (void)st;
     (void)ins;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_mov(EirValState* v, EirStreams* st, EirInstr* ins) {
     ins->rty = eir_val_decode_single_type(v, &st->co, "mov");
@@ -280,8 +240,6 @@ static int decode_fmt_mov(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_cfg_def(v, eir_type_class(ins->rty), ins->dsts[0]);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_mov_imm(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_decode_types(v, &st->co, &ins->rty, &ins->aux);
@@ -298,8 +256,6 @@ static int decode_fmt_mov_imm(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_pcopy_src(EirValState* v, EirStreams* st, EirType mt, int is_imm, unsigned* src, uint64_t* imm) {
     EirRegClass cls = eir_type_class(mt);
     if (is_imm) {
@@ -310,8 +266,6 @@ static void decode_pcopy_src(EirValState* v, EirStreams* st, EirType mt, int is_
     eir_val_cfg_use(v, cls, *src);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void record_pcopy_dst(EirValState* v, EirRegClass cls, unsigned dst) {
     unsigned bit = slot_bit_index(v, cls, dst);
     if (bs_test(v->pcopy_seen, bit)) {
@@ -320,8 +274,6 @@ static void record_pcopy_dst(EirValState* v, EirRegClass cls, unsigned dst) {
     }
     bs_set(v->pcopy_seen, bit);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_pcopy_move(EirValState* v, EirStreams* st) {
     uint8_t desc = eir_vu8(v, &st->co);
@@ -352,8 +304,6 @@ static void decode_pcopy_move(EirValState* v, EirStreams* st) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void commit_pcopy_defs(EirValState* v) {
     size_t base;
     unsigned w;
@@ -366,8 +316,6 @@ static void commit_pcopy_defs(EirValState* v) {
         v->killed[base + w] &= ~v->pcopy_seen[w];
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_pcopy(EirValState* v, EirStreams* st, EirInstr* ins) {
     uint64_t count = eir_vuleb(v, &st->ci);
@@ -389,8 +337,6 @@ static int decode_fmt_pcopy(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_call_math_args(EirValState* v, EirStreams* st, EirInstr* ins, uint8_t immmask_byte) {
     unsigned i;
     unsigned reg_i = 0;
@@ -404,8 +350,6 @@ static void decode_call_math_args(EirValState* v, EirStreams* st, EirInstr* ins,
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t check_call_math_header(EirValState* v, EirCur* co, EirInstr* ins) {
     uint8_t immmask_byte;
@@ -430,8 +374,6 @@ static uint8_t check_call_math_header(EirValState* v, EirCur* co, EirInstr* ins)
     return immmask_byte;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_call_math(EirValState* v, EirStreams* st, EirInstr* ins) {
     uint8_t immmask_byte = check_call_math_header(v, &st->co, ins);
     ins->nret = 1;
@@ -440,8 +382,6 @@ static int decode_fmt_call_math(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_cfg_def(v, EIR_RC_VEC, ins->dsts[0]);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_sig_call(EirValState* v, EirStreams* st, EirInstr* ins, uint32_t sig_idx, int is_tail,
                             int is_indirect) {
@@ -467,8 +407,6 @@ static void decode_sig_call(EirValState* v, EirStreams* st, EirInstr* ins, uint3
     decode_typed_call(v, st, ins, &cs);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_parallel_for_table_sig(EirValState* v, uint64_t table_idx) {
     EirIcallTableEntry te;
     EirSigEntry se;
@@ -478,8 +416,6 @@ static void check_parallel_for_table_sig(EirValState* v, uint64_t table_idx) {
         eir_vfail(v, "host_parallel_for table signature must be (i32, i32) -> ()");
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void validate_parallel_for_call(EirValState* v, const EirInstr* ins) {
     if ((ins->immmask[0] & 1u) == 0) {
@@ -492,8 +428,6 @@ static void validate_parallel_for_call(EirValState* v, const EirInstr* ins) {
     }
     check_parallel_for_table_sig(v, ins->imms[0]);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_call_runtime(EirValState* v, EirStreams* st, EirInstr* ins) {
     const EirIntrinsicSig* isig;
@@ -521,8 +455,6 @@ static int decode_fmt_call_runtime(EirValState* v, EirStreams* st, EirInstr* ins
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_call_direct(EirValState* v, EirStreams* st, EirInstr* ins) {
     int is_tail = (ins->fmt == EIR_FMT_TAIL_CALL);
     EirFuncEntry cfe;
@@ -543,8 +475,6 @@ static int decode_fmt_call_direct(EirValState* v, EirStreams* st, EirInstr* ins)
     decode_sig_call(v, st, ins, cfe.sig_idx, is_tail, 0);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_call_indirect_header(EirValState* v, const EirInstr* ins, int is_tail) {
     EirIcallTableEntry te;
@@ -568,8 +498,6 @@ static int check_call_indirect_header(EirValState* v, const EirInstr* ins, int i
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_fmt_call_indirect(EirValState* v, EirStreams* st, EirInstr* ins) {
     int is_tail = (ins->fmt == EIR_FMT_TAIL_CALL_INDIRECT);
     ins->flags = eir_val_decode_flags(v, &st->co, EIR_CALL_HAS_IMM, "indirect call");
@@ -582,8 +510,6 @@ static int decode_fmt_call_indirect(EirValState* v, EirStreams* st, EirInstr* in
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_shuffle_src(EirValState* v, EirStreams* st, EirInstr* ins, int is_imm, uint64_t* out_imm,
                                unsigned* reg_i) {
     if (is_imm) {
@@ -594,8 +520,6 @@ static void decode_shuffle_src(EirValState* v, EirStreams* st, EirInstr* ins, in
     eir_val_cfg_use(v, EIR_RC_VEC, ins->srcs[*reg_i]);
     (*reg_i)++;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_shuffle_lanes(EirValState* v, EirCur* ci, uint64_t nlanes, unsigned max_sel) {
     uint64_t k;
@@ -610,8 +534,6 @@ static void decode_shuffle_lanes(EirValState* v, EirCur* ci, uint64_t nlanes, un
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_shuffle_header(EirValState* v, EirInstr* ins, EirCur* co) {
     eir_val_decode_types(v, co, &ins->rty, &ins->aux);
@@ -636,8 +558,6 @@ static int check_shuffle_header(EirValState* v, EirInstr* ins, EirCur* co) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_shuffle(EirValState* v, EirStreams* st, EirInstr* ins) {
     uint64_t nlanes;
@@ -668,14 +588,10 @@ static int decode_fmt_shuffle(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int count_insertelt_base_modes(uint8_t flags) {
     return ((flags & EIR_INS_BASE_IMM) != 0) + ((flags & EIR_INS_BASE_ZERO) != 0)
            + ((flags & EIR_INS_BASE_POISON) != 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_insertelt_header(EirValState* v, EirInstr* ins, EirCur* co) {
     eir_val_decode_types(v, co, &ins->rty, &ins->aux);
@@ -702,8 +618,6 @@ static int check_insertelt_header(EirValState* v, EirInstr* ins, EirCur* co) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_insertelt_base(EirValState* v, EirStreams* st, EirInstr* ins, unsigned* reg_i) {
     uint8_t base_special = EIR_INS_BASE_IMM | EIR_INS_BASE_ZERO | EIR_INS_BASE_POISON;
     if ((ins->flags & base_special) == 0) {
@@ -715,8 +629,6 @@ static void decode_insertelt_base(EirValState* v, EirStreams* st, EirInstr* ins,
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_insertelt_elem(EirValState* v, EirStreams* st, EirInstr* ins, unsigned reg_i) {
     if (ins->flags & EIR_INS_ELT_IMM) {
         ins->imms[0] = eir_val_decode_imm(v, &st->ci, ins->aux);
@@ -725,8 +637,6 @@ static void decode_insertelt_elem(EirValState* v, EirStreams* st, EirInstr* ins,
     ins->srcs[reg_i] = eir_val_read_slot(v, &st->cr, eir_type_class(ins->aux));
     eir_val_cfg_use(v, eir_type_class(ins->aux), ins->srcs[reg_i]);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_insertelt(EirValState* v, EirStreams* st, EirInstr* ins) {
     unsigned reg_i = 0;
@@ -745,8 +655,6 @@ static int decode_fmt_insertelt(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_cfg_def(v, EIR_RC_VEC, ins->dsts[0]);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_fmt_extractelt(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_decode_types(v, &st->co, &ins->rty, &ins->aux);
@@ -799,8 +707,6 @@ static const EirValFmtFn s_fmt_decoders[] = {
     [EIR_FMT_EXTRACTELT] = decode_fmt_extractelt,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void advance_block_after_term(EirValState* v, const EirCur* co) {
     v->last_was_term = 1;
     v->cur_bb++;
@@ -811,8 +717,6 @@ static void advance_block_after_term(EirValState* v, const EirCur* co) {
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void finish_decoded_instr(EirValState* v, const EirCur* co, const EirInstr* ins, int streamed) {
     if (!streamed) {
@@ -825,8 +729,6 @@ static void finish_decoded_instr(EirValState* v, const EirCur* co, const EirInst
         v->last_was_term = 0;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_val_decode_instr(EirValState* v, EirStreams* st) {
     EirInstr ins;

@@ -1,10 +1,8 @@
 #pragma once
 
-/*
- * eir_x64_exp2_stub_test.h — bit-exact edge-case, live-register preservation,
- * and IPRA/LICM/regalloc tests for the zero-clobber x86-64 exp2.f64 JIT stub.
- * Included by tests/test_eir_jit_x64.c.
- */
+// eir_x64_exp2_stub_test.h — bit-exact edge-case, live-register preservation,
+// and IPRA/LICM/regalloc tests for the zero-clobber x86-64 exp2.f64 JIT stub.
+// Included by tests/test_eir_jit_x64.c.
 
 #include "eir_exp2_test_common.h"
 
@@ -26,7 +24,7 @@ static void check_x64_exp2_edges_mode(uint8_t flags, const char* tag) {
     mb_init(&mb);
     mb.flags = flags;
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* 12 live INTs + 16 VEC slots (0..10 live sentinels, 11=src, 12=dst, 13..15 spilled). */
+    // 12 live INTs + 16 VEC slots (0..10 live sentinels, 11=src, 12=dst, 13..15 spilled).
     FnB* f = mb_fn(&mb, sv, 1, 12, 16);
 
     for (unsigned s = 0; s < 12u; s++) {
@@ -54,7 +52,7 @@ static void check_x64_exp2_edges_mode(uint8_t flags, const char* tag) {
         em_store_abs(f, EIR_T_F64, 13, off);
         off += 8;
     }
-    /* Non-f64 fallback paths: exp2.f32 and exp2.v2f64. */
+    // Non-f64 fallback paths: exp2.f32 and exp2.v2f64.
     em_mov_imm_pool(f, EIR_T_F32, 11, mb_f32(&mb, 2.5f));
     em_call_math_1(f, EIR_MATH_EXP2, EIR_T_F32, 12, 11);
     em_store_abs(f, EIR_T_F32, 12, off);
@@ -82,9 +80,9 @@ static void check_x64_exp2_edges_mode(uint8_t flags, const char* tag) {
 }
 
 static Buf build_exp2_analysis_mod(void) {
-    /* f0: loop with exp2.f64 and hot FP const + 2 INTs.
-     * f1: exp2.f32 (must stay C-ABI even when EIR_JIT_MATH_INLINE_EXP2_F64 is enabled).
-     * f2: mixed exp2.f64 (i0 live across exp2 only) + sin.f64 (i1 live across sin) in a loop. */
+    // f0: loop with exp2.f64 and hot FP const + 2 INTs.
+    // f1: exp2.f32 (must stay C-ABI even when EIR_JIT_MATH_INLINE_EXP2_F64 is enabled).
+    // f2: mixed exp2.f64 (i0 live across exp2 only) + sin.f64 (i1 live across sin) in a loop.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);

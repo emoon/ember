@@ -14,8 +14,6 @@ typedef struct {
     uint64_t hi;
 } PcopyMove;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 imm_v128(const EirModule* m, EirCur* ci, EirType ty) {
     uint64_t idx = cur_uleb(ci);
     V128 r = { 0, 0 };
@@ -29,8 +27,6 @@ static V128 imm_v128(const EirModule* m, EirCur* ci, EirType ty) {
     }
     return r;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 imm_vec_val(const EirModule* m, EirCur* ci, EirType ty) {
     uint64_t idx;
@@ -52,8 +48,6 @@ static V128 imm_vec_val(const EirModule* m, EirCur* ci, EirType ty) {
     return v128_from_f64(m->f64_pool[idx]);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 EirVal eir_val_read_typed_imm(const EirModule* m, EirCur* ci, EirType ty) {
     EirVal val = { 0, { 0, 0 } };
     if (eir_type_class(ty) == EIR_RC_VEC) {
@@ -64,8 +58,6 @@ EirVal eir_val_read_typed_imm(const EirModule* m, EirCur* ci, EirType ty) {
     return val;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_val_check_slot(const EirStepCtx* s, EirRegClass cls, unsigned slot, const char* what) {
     unsigned cap = (cls == EIR_RC_VEC) ? s->F->vec_cnt : s->F->int_cnt;
     if (slot >= cap) {
@@ -73,8 +65,6 @@ int eir_val_check_slot(const EirStepCtx* s, EirRegClass cls, unsigned slot, cons
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_read_typed_slot(const EirStepCtx* s, EirType ty, unsigned slot, int mask_int, EirVal* out, const char* what) {
     EirRegClass cls = eir_type_class(ty);
@@ -91,8 +81,6 @@ int eir_val_read_typed_slot(const EirStepCtx* s, EirType ty, unsigned slot, int 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_val_decode_typed_operand(EirStepCtx* s, EirType ty, int is_imm, int mask_int, EirVal* out, const char* what) {
     unsigned slot;
     if (is_imm) {
@@ -108,16 +96,12 @@ int eir_val_decode_typed_operand(EirStepCtx* s, EirType ty, int is_imm, int mask
     return eir_val_read_typed_slot(s, ty, slot, mask_int, out, what);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int finish_decode(const EirStepCtx* s, const char* what) {
     if (step_streams_overrun(s)) {
         return eir_ifailf(s->err, s->errlen, "EIR %s ran past stream end", what);
     }
     return s->exec ? 1 : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int finish_decode_dst(const EirStepCtx* s, EirRegClass cls, unsigned dst, const char* what) {
     int st = finish_decode(s, what);
@@ -126,8 +110,6 @@ static int finish_decode_dst(const EirStepCtx* s, EirRegClass cls, unsigned dst,
     }
     return eir_val_check_slot(s, cls, dst, what) == 0 ? 1 : -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_val_operands(EirStepCtx* s, EirValEvalReq* req, uint8_t immmask, EirVal* ops) {
     for (unsigned k = 0; k < req->nsrc; k++) {
@@ -141,8 +123,6 @@ static int decode_val_operands(EirStepCtx* s, EirValEvalReq* req, uint8_t immmas
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_val(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -165,8 +145,6 @@ static int step_fmt_val(EirStepCtx* s, EirOp op) {
     return s->exec ? eir_interp_exec_val(s, &req) : 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_mem_addr_ex(const EirStepCtx* s, int has_base, unsigned base_slot, int has_index, unsigned idx_slot,
                                uint8_t scale, int64_t disp, const char* what, uint64_t* out_addr) {
     if (has_base && eir_val_check_slot(s, EIR_RC_INT, base_slot, what) != 0) {
@@ -186,8 +164,6 @@ static int resolve_mem_addr(const EirStepCtx* s, int has_base, unsigned base_slo
     return resolve_mem_addr_ex(s, has_base, base_slot, 0, 0, 0, disp, what, out_addr);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void load_vec_from_mem(const uint8_t* mem, uint64_t addr, unsigned nb, V128* out) {
     V128 v = { 0, 0 };
     if (nb == 4u) {
@@ -203,8 +179,6 @@ static void load_vec_from_mem(const uint8_t* mem, uint64_t addr, unsigned nb, V1
     *out = v;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void read_mem_to_slot(EirStepCtx* s, EirType rty, unsigned dst, uint64_t addr, unsigned nb) {
     if (eir_type_class(rty) == EIR_RC_VEC) {
         load_vec_from_mem(s->ctx->mem, addr, nb, &s->F->v[dst]);
@@ -215,8 +189,6 @@ static void read_mem_to_slot(EirStepCtx* s, EirType rty, unsigned dst, uint64_t 
     s->F->i[dst] = zext_to(v, rty);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_mem_span(const EirStepCtx* s, uint64_t addr, unsigned nb, const char* opname) {
     if (!mem_ok(s->ctx, addr, nb)) {
         return eir_ifailf(s->err, s->errlen, "EIR %s out of bounds (addr=0x%llx nb=%u mem_size=0x%llx)", opname,
@@ -224,8 +196,6 @@ static int check_mem_span(const EirStepCtx* s, uint64_t addr, unsigned nb, const
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_load(EirStepCtx* s, EirOp op) {
     EirType rty = (EirType)(cur_u8(&s->co) & 0x0fu);
@@ -257,8 +227,6 @@ static int step_fmt_load(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void store_vec_to_mem(uint8_t* mem, uint64_t addr, unsigned nb, V128 v) {
     if (nb == 4u) {
         uint32_t b = (uint32_t)v.lo;
@@ -271,8 +239,6 @@ static void store_vec_to_mem(uint8_t* mem, uint64_t addr, unsigned nb, V128 v) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void write_mem_from_val(uint8_t* mem, EirType vty, uint64_t addr, unsigned nb, EirVal val) {
     if (eir_type_class(vty) == EIR_RC_VEC) {
         store_vec_to_mem(mem, addr, nb, val.v);
@@ -282,16 +248,12 @@ static void write_mem_from_val(uint8_t* mem, EirType vty, uint64_t addr, unsigne
     memcpy(mem + addr, &v, nb);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_store_value(const EirStepCtx* s, EirType vty, int val_imm, unsigned val_slot, EirVal* val) {
     if (val_imm) {
         return 0;
     }
     return eir_val_read_typed_slot(s, vty, val_slot, 1, val, "store val");
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_store(EirStepCtx* s, EirOp op) {
     EirType vty = (EirType)(cur_u8(&s->co) & 0x0fu);
@@ -326,8 +288,6 @@ static int step_fmt_store(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_memset(EirStepCtx* s, EirOp op) {
     int has_base = (cur_u8(&s->co) & EIR_MEM_HAS_BASE) != 0;
     unsigned base_slot = has_base ? cur_slot(&s->cr) : 0;
@@ -358,8 +318,6 @@ static int step_fmt_memset(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int alloc_from_arena(EirStepCtx* s, uint64_t size, uint64_t align, uint32_t* out_sp) {
     uint64_t sp = s->ctx->alloca_sp;
     if (align == 0) {
@@ -376,8 +334,6 @@ static int alloc_from_arena(EirStepCtx* s, uint64_t size, uint64_t align, uint32
     *out_sp = (uint32_t)sp;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_alloca(EirStepCtx* s, EirOp op) {
     unsigned dst = cur_slot(&s->cr);
@@ -408,8 +364,6 @@ typedef struct {
     int ftz;
 } VecCmpReq;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int eval_vec_cmp_lane(const VecCmpReq* c, EirType selem, unsigned l) {
     unsigned sebits = eir_type_bits(selem);
     if (c->op != EIR_OP_FCMP) {
@@ -420,8 +374,6 @@ static int eval_vec_cmp_lane(const VecCmpReq* c, EirType selem, unsigned l) {
     }
     return eir_interp_eval_fcmp_f64(c->pred, v128_lane_f64(c->lhs, l), v128_lane_f64(c->rhs, l), c->ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 eval_vec_cmp(const VecCmpReq* c) {
     unsigned lanes = eir_vec_lanes(c->oty);
@@ -434,8 +386,6 @@ static V128 eval_vec_cmp(const VecCmpReq* c) {
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_cmp(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -465,8 +415,6 @@ static int step_fmt_cmp(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_br(EirStepCtx* s, EirOp op) {
     uint64_t tgt = cur_uleb(&s->ci);
     (void)op;
@@ -478,8 +426,6 @@ static int step_fmt_br(EirStepCtx* s, EirOp op) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_br_cond(EirStepCtx* s, EirOp op) {
     unsigned cond = cur_slot(&s->cr);
@@ -498,8 +444,6 @@ static int step_fmt_br_cond(EirStepCtx* s, EirOp op) {
     *s->out_next = (s->F->i[cond] & 1u) ? (int)t_tgt : (int)f_tgt;
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_br_cmp(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -528,8 +472,6 @@ static int step_fmt_br_cmp(EirStepCtx* s, EirOp op) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int scan_switch_cases(EirStepCtx* s, uint64_t ncases, uint64_t mask, uint64_t cond) {
     int chosen = -1;
     for (uint64_t k = 0; k < ncases && !s->ci.overrun; k++) {
@@ -541,8 +483,6 @@ static int scan_switch_cases(EirStepCtx* s, uint64_t ncases, uint64_t mask, uint
     }
     return chosen;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_switch(EirStepCtx* s, EirOp op) {
     EirType oty = (EirType)(cur_u8(&s->co) & 0x0fu);
@@ -569,8 +509,6 @@ static int step_fmt_switch(EirStepCtx* s, EirOp op) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void store_ret_val(RetVals* out_rets, unsigned i, EirType rt, EirVal val) {
     if (!out_rets) {
         return;
@@ -581,8 +519,6 @@ static void store_ret_val(RetVals* out_rets, unsigned i, EirType rt, EirVal val)
         out_rets->i[i] = val.i;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_ret_values(EirStepCtx* s, unsigned nret, const uint8_t* rtypes, const uint8_t immmask[8]) {
     for (unsigned i = 0; i < nret; i++) {
@@ -597,8 +533,6 @@ static int decode_ret_values(EirStepCtx* s, unsigned nret, const uint8_t* rtypes
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_ret(EirStepCtx* s, EirOp op) {
     unsigned nret = s->cur_sig->ret_count;
@@ -623,16 +557,12 @@ static int step_fmt_ret(EirStepCtx* s, EirOp op) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_nullary(EirStepCtx* s, EirOp op) {
     if (s->exec) {
         *s->out_next = (op == EIR_OP_TRAP) ? -3 : -2;
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void write_typed_slot(EirFrame* F, EirType ty, unsigned dst, EirVal val) {
     if (eir_type_class(ty) == EIR_RC_VEC) {
@@ -641,8 +571,6 @@ static void write_typed_slot(EirFrame* F, EirType ty, unsigned dst, EirVal val) 
         F->i[dst] = zext_to(val.i, ty);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_mov(EirStepCtx* s, EirOp op) {
     EirType ty = (EirType)(cur_u8(&s->co) & 0x0fu);
@@ -662,8 +590,6 @@ static int step_fmt_mov(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_mov_imm(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
     EirType ty = (EirType)(tb & 0x0fu);
@@ -680,8 +606,6 @@ static int step_fmt_mov_imm(EirStepCtx* s, EirOp op) {
     write_typed_slot(s->F, ty, dst, val);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_pcopy_one_move(EirStepCtx* s, PcopyMove* out) {
     uint8_t desc = cur_u8(&s->co);
@@ -703,8 +627,6 @@ static int decode_pcopy_one_move(EirStepCtx* s, PcopyMove* out) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_pcopy_moves(EirStepCtx* s, uint64_t count, PcopyMove* moves) {
     for (uint64_t k = 0; k < count; k++) {
         if (decode_pcopy_one_move(s, moves ? &moves[k] : NULL) != 0) {
@@ -713,8 +635,6 @@ static int decode_pcopy_moves(EirStepCtx* s, uint64_t count, PcopyMove* moves) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void apply_pcopy_moves(EirFrame* F, uint64_t count, const PcopyMove* moves) {
     for (uint64_t k = 0; k < count; k++) {
@@ -727,8 +647,6 @@ static void apply_pcopy_moves(EirFrame* F, uint64_t count, const PcopyMove* move
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static PcopyMove* alloc_pcopy_moves(EirStepCtx* s, uint64_t count, PcopyMove* stack_buf) {
     if (count <= 64u) {
         return stack_buf;
@@ -739,8 +657,6 @@ static PcopyMove* alloc_pcopy_moves(EirStepCtx* s, uint64_t count, PcopyMove* st
     }
     return moves;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_pcopy(EirStepCtx* s, EirOp op) {
     uint64_t count = cur_uleb(&s->ci);
@@ -768,33 +684,23 @@ static int step_fmt_pcopy(EirStepCtx* s, EirOp op) {
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_call_math_wrap(EirStepCtx* s, EirOp op) {
     (void)op;
     return eir_interp_step_call_math(s);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_call_runtime_wrap(EirStepCtx* s, EirOp op) {
     (void)op;
     return eir_interp_step_call_runtime(s);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_call_direct_wrap(EirStepCtx* s, EirOp op) {
     return eir_interp_step_call_sig(s, op == EIR_OP_TAIL_CALL, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_fmt_call_indirect_wrap(EirStepCtx* s, EirOp op) {
     return eir_interp_step_call_sig(s, op == EIR_OP_TAIL_CALL_INDIRECT, 1);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pick_shuffle_lane(V128* res, unsigned ebits, unsigned dst_lane, unsigned src_lanes, const V128 srcs[2],
                               uint64_t sel) {
@@ -802,8 +708,6 @@ static void pick_shuffle_lane(V128* res, unsigned ebits, unsigned dst_lane, unsi
     unsigned slane = (unsigned)(sel < src_lanes ? sel : sel - src_lanes);
     v128_set_lane(res, ebits, dst_lane, v128_lane(src, ebits, slane));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 eval_shuffle_lanes(EirStepCtx* s, EirType rty, EirType sty, const V128 srcs[2], uint64_t nlanes) {
     unsigned ebits = eir_type_bits(eir_vec_elem(rty));
@@ -817,8 +721,6 @@ static V128 eval_shuffle_lanes(EirStepCtx* s, EirType rty, EirType sty, const V1
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_shuffle(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -853,8 +755,6 @@ static int step_fmt_shuffle(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 insert_vec_lane(EirType rty, EirType ety, V128 base, uint64_t lane, EirVal elt) {
     unsigned ebits = eir_type_bits(ety);
     uint64_t elt_bits = (eir_type_class(ety) == EIR_RC_VEC) ? elt.v.lo : elt.i;
@@ -864,8 +764,6 @@ static V128 insert_vec_lane(EirType rty, EirType ety, V128 base, uint64_t lane, 
     v128_set_lane(&base, ebits, (unsigned)lane, elt_bits & width_mask(ebits));
     return base;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_insertelt(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -896,8 +794,6 @@ static int step_fmt_insertelt(EirStepCtx* s, EirOp op) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void write_extractelt_dst(EirFrame* F, EirType ety, unsigned dst, uint64_t bits) {
     if (eir_type_class(ety) == EIR_RC_VEC) {
         F->v[dst].lo = (ety == EIR_T_F32) ? (bits & UINT64_C(0xffffffff)) : bits;
@@ -906,8 +802,6 @@ static void write_extractelt_dst(EirFrame* F, EirType ety, unsigned dst, uint64_
         F->i[dst] = zext_to(bits, ety);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int step_fmt_extractelt(EirStepCtx* s, EirOp op) {
     uint8_t tb = cur_u8(&s->co);
@@ -958,8 +852,6 @@ static const EirStepFmtFn s_step_handlers[] = {
     [EIR_FMT_INSERTELT] = step_fmt_insertelt,
     [EIR_FMT_EXTRACTELT] = step_fmt_extractelt,
 };
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_step(EirStepCtx* s) {
     uint8_t opb = cur_u8(&s->co);

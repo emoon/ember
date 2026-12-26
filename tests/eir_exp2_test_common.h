@@ -1,9 +1,7 @@
 #pragma once
 
-/*
- * eir_exp2_test_common.h — shared edge-case inputs and bit-exact output
- * verifier for x86-64 and AArch64 exp2.f64 stub tests.
- */
+// eir_exp2_test_common.h — shared edge-case inputs and bit-exact output
+// verifier for x86-64 and AArch64 exp2.f64 stub tests.
 
 static uint64_t exp2_test_d2u(double v) {
     uint64_t b = 0;
@@ -33,10 +31,10 @@ static unsigned build_exp2_edge_inputs(uint64_t* out) {
     out[n++] = exp2_test_d2u(nextafter(1024.0, 0.0));
     out[n++] = exp2_test_d2u(nextafter(1024.0, INFINITY));
     out[n++] = exp2_test_d2u(-0x1p-54);
-    out[n++] = UINT64_C(0x7ff8000000001234); /* positive qNaN payload */
-    out[n++] = UINT64_C(0xfff800000000abcd); /* negative qNaN payload */
-    out[n++] = UINT64_C(0x7ff0000000000001); /* positive sNaN payload */
-    out[n++] = UINT64_C(0xfff0000000000042); /* negative sNaN payload */
+    out[n++] = UINT64_C(0x7ff8000000001234); // positive qNaN payload
+    out[n++] = UINT64_C(0xfff800000000abcd); // negative qNaN payload
+    out[n++] = UINT64_C(0x7ff0000000000001); // positive sNaN payload
+    out[n++] = UINT64_C(0xfff0000000000042); // negative sNaN payload
     return n;
 }
 

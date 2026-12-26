@@ -1,7 +1,5 @@
-/*
- * ember_player_ring.c — Committed cursor queries, modulo ring/linear audio
- * readback, playback capabilities, and master/per-channel scope peeks (ADR 0009).
- */
+// ember_player_ring.c — Committed cursor queries, modulo ring/linear audio
+// readback, playback capabilities, and master/per-channel scope peeks (ADR 0009).
 
 #include "ember_format.h"
 #include "ember_player_state.h"
@@ -22,10 +20,10 @@ static inline bool player_scope_args_valid(const EirPlayerState* state, u32 wind
     return player_has_song(state) && out != NULL && window != 0;
 }
 
-/* Earliest frame safely readable from a ring of `ring` frames given `available`
- * committed frames. Must be called with `state->mu` held. When the worker is
- * actively rendering outside `state->mu`, excludes the in-flight chunk slots
- * [available, available + max_commit_frames) mod ring from historical reads. */
+// Earliest frame safely readable from a ring of `ring` frames given `available`
+// committed frames. Must be called with `state->mu` held. When the worker is
+// actively rendering outside `state->mu`, excludes the in-flight chunk slots
+// [available, available + max_commit_frames) mod ring from historical reads.
 uint32_t eir_player_ring_win_lo_locked(const EirPlayerState* state, uint32_t available, uint32_t ring) {
     if (ring == 0)
         return 0;
@@ -169,8 +167,8 @@ static u32 ring_read_raw_locked(EirPlayerState* state, const PlayerRingRegion* r
         return 0;
     u32 can_read = u32_min(req->available - req->offset, req->num_frames);
     if (r->sample_size == 2) {
-        /* Stage raw int16 bytes in the upper half of `out` while holding state->mu,
-         * then convert int16 -> f32 in-place after releasing the lock. */
+        // Stage raw int16 bytes in the upper half of `out` while holding state->mu,
+        // then convert int16 -> f32 in-place after releasing the lock.
         uint8_t* raw = (uint8_t*)req->out + (size_t)can_read * r->samples_per_frame * sizeof(int16_t);
         req->staged_i16 = raw;
         return ring_copy_raw_chunks(state, r, req->offset, can_read, raw);
@@ -179,8 +177,8 @@ static u32 ring_read_raw_locked(EirPlayerState* state, const PlayerRingRegion* r
     return ring_copy_raw_chunks(state, r, req->offset, can_read, (uint8_t*)req->out);
 }
 
-/* Shared modulo ring/linear sample reader used by eir_player_read,
- * eir_player_master_scope, and eir_player_channel_scope. */
+// Shared modulo ring/linear sample reader used by eir_player_read,
+// eir_player_master_scope, and eir_player_channel_scope.
 static u32 player_read_ring_region(EirPlayerState* state, const PlayerRingRegion* r, u32 frame_offset, u32 num_frames,
                                    f32* out) {
     if (!ring_read_args_valid(state, r, num_frames, out))
@@ -224,7 +222,7 @@ static PlayerRingRegion player_master_region(const EirPlayerState* state, int cl
 u32 eir_player_read(EirPlayerState* state, u32 frame_offset, u32 num_frames, f32* out) {
     if (!player_has_song(state))
         return 0;
-    PlayerRingRegion r = player_master_region(state, /*clamp_evicted=*/0, /*advance_cursor=*/1);
+    PlayerRingRegion r = player_master_region(state, 0, 1); // clamp_evicted=0, advance_cursor=1
     return player_read_ring_region(state, &r, frame_offset, num_frames, out);
 }
 
@@ -255,7 +253,7 @@ u32 eir_player_master_scope(EirPlayerState* state, u32 sample, u32 window, f32* 
     u32 start = 0;
     uint64_t end_excl = 0;
     player_scope_window(sample, window, &start, &end_excl);
-    PlayerRingRegion r = player_master_region(state, /*clamp_evicted=*/1, /*advance_cursor=*/0);
+    PlayerRingRegion r = player_master_region(state, 1, 0); // clamp_evicted=1, advance_cursor=0
     return player_read_ring_region(state, &r, start, (u32)(end_excl - start), out);
 }
 

@@ -15,8 +15,6 @@ static const IcmpInfo s_icmp_info[10] = {
     [EIR_ICMP_SLT] = { 12, 1 }, [EIR_ICMP_SLE] = { 14, 1 },
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static const IcmpInfo* icmp_info(uint8_t pred) {
     return &s_icmp_info[(pred <= EIR_ICMP_SLE) ? pred : 0u];
 }
@@ -53,8 +51,6 @@ static const FcmpInfo s_fcmp_info[16] = {
     [EIR_FCMP_TRUE - EIR_FCMP_FALSE] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0x0f },
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static const FcmpInfo* fcmp_info(uint8_t pred) {
     return (pred >= EIR_FCMP_FALSE && pred <= EIR_FCMP_TRUE) ? &s_fcmp_info[pred - EIR_FCMP_FALSE] : NULL;
 }
@@ -79,8 +75,6 @@ typedef struct {
     EirJitV128 vimm;
 } CmpOp;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lastcmp_matches(const X64Ctx* c, const IcmpReq* req) {
     if (!c->lastcmp_prev.valid || c->lastcmp_prev.bits != req->oty_bits) {
         return 0;
@@ -90,8 +84,6 @@ static int lastcmp_matches(const X64Ctx* c, const IcmpReq* req) {
     }
     return req->b_is_imm ? (c->lastcmp_prev.b_imm == req->b_imm) : (c->lastcmp_prev.b_slot == req->b_slot);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_icmp_wide(X64Ctx* c, const IcmpReq* req) {
     int w = (req->oty_bits == 64u);
@@ -113,8 +105,6 @@ static void emit_icmp_wide(X64Ctx* c, const IcmpReq* req) {
     c->lastcmp.b_imm = req->b_imm;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void extend_icmp_reg(X64Ctx* c, int reg, int sgn, unsigned bits) {
     if (sgn) {
         x64_jit_sext_reg(c, reg, bits);
@@ -122,8 +112,6 @@ static void extend_icmp_reg(X64Ctx* c, int reg, int sgn, unsigned bits) {
         x64_jit_zext_reg(c, reg, bits);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void load_narrow_icmp_rhs(X64Ctx* c, const IcmpReq* req, int sgn) {
     if (!req->b_is_imm) {
@@ -137,8 +125,6 @@ static void load_narrow_icmp_rhs(X64Ctx* c, const IcmpReq* req, int sgn) {
         x64_jit_sext_reg(c, X64_S1G, req->oty_bits);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_icmp_flags(X64Ctx* c, const IcmpReq* req) {
     const IcmpInfo* ii = icmp_info(req->pred);
@@ -157,8 +143,6 @@ static int emit_icmp_flags(X64Ctx* c, const IcmpReq* req) {
     return ii->cc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_fcmp_combine(X64Ctx* c, uint8_t cmp_pfx, uint8_t comb_pfx, const FcmpInfo* fi, int lx, int rx) {
     x64_movaps_rr(&c->a, X64_S2X, lx);
     x64_sse_rr_imm(&c->a, cmp_pfx, 0xC2, X64_S2X, rx, fi->imm);
@@ -169,8 +153,6 @@ static void emit_fcmp_combine(X64Ctx* c, uint8_t cmp_pfx, uint8_t comb_pfx, cons
     x64_sse_rr_imm(&c->a, cmp_pfx, 0xC2, X64_S3X, rx, fi->imm2);
     x64_sse_rr(&c->a, comb_pfx, 0, fi->combine == 1 ? 0x56 : 0x54, X64_S2X, X64_S3X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_fcmp_bool(X64Ctx* c, uint8_t pred, int is32, int lhs_x, int rhs_x, int dst_g) {
     const FcmpInfo* fi = fcmp_info(pred);
@@ -190,8 +172,6 @@ static void emit_fcmp_bool(X64Ctx* c, uint8_t pred, int is32, int lhs_x, int rhs
     x64_alu_ri(&c->a, 1, 4, dst_g, 1);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_fcmp_const(X64Ctx* c, unsigned dst, int constval) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S0X);
     if (constval == 0) {
@@ -201,8 +181,6 @@ static void emit_vec_fcmp_const(X64Ctx* c, unsigned dst, int constval) {
     }
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_vec_fcmp(X64Ctx* c, const CmpOp* cm) {
     const FcmpInfo* fi = fcmp_info(cm->pred);
@@ -225,8 +203,6 @@ static int emit_vec_fcmp(X64Ctx* c, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_icmp_lane(X64Ctx* c, const IcmpInfo* ii, unsigned ebits, unsigned lane) {
     x64_jit_emit_vec_lane_step2(c, lane, ebits, ii->is_signed);
     x64_cmp_rr(&c->a, 1, X64_S0G, X64_S1G);
@@ -235,8 +211,6 @@ static void emit_vec_icmp_lane(X64Ctx* c, const IcmpInfo* ii, unsigned ebits, un
     x64_neg_r(&c->a, 1, X64_S0G);
     x64_jit_emit_insert_int_lane_reg(c, X64_S2X, X64_S0G, ebits, lane);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 typedef struct {
     uint8_t is_eq;
@@ -252,14 +226,10 @@ static const V4IcmpDesc s_v4_icmp[10] = {
     [EIR_ICMP_SLE] = { 0, 0, 0, 1 },
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_invert_mask(X64Ctx* c, int reg) {
     x64_pcmpeqd_rr(&c->a, X64_S3X, X64_S3X);
     x64_pxor_rr(&c->a, reg, X64_S3X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_icmp_v4i32(X64Ctx* c, const CmpOp* cm) {
     const V4IcmpDesc* d = &s_v4_icmp[(cm->pred <= EIR_ICMP_SLE) ? cm->pred : 0u];
@@ -280,8 +250,6 @@ static void emit_vec_icmp_v4i32(X64Ctx* c, const CmpOp* cm) {
     }
     x64_jit_store_vec_slot(c, cm->dst, lhs);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_vec_icmp(X64Ctx* c, const CmpOp* cm) {
     unsigned lanes = eir_vec_lanes(cm->oty);
@@ -305,8 +273,6 @@ static int emit_vec_icmp(X64Ctx* c, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_scalar_fp_rhs(X64Ctx* c, const CmpOp* cm, int is32) {
     if (cm->b_imm) {
         x64_jit_set_xmm_const(c, X64_S1X, cm->vimm.lo, is32);
@@ -314,8 +280,6 @@ static int load_scalar_fp_rhs(X64Ctx* c, const CmpOp* cm, int is32) {
     }
     return x64_jit_vec_operand(c, cm->rhs, X64_S1X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_scalar_icmp(X64Ctx* c, const CmpOp* cm, int r) {
     IcmpReq req = { cm->pred, eir_type_bits(cm->oty), cm->lhs, cm->b_imm, cm->rhs, cm->iimm };
@@ -326,8 +290,6 @@ static void emit_scalar_icmp(X64Ctx* c, const CmpOp* cm, int r) {
         c->lastcmp.valid = 0;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_scalar_cmp(X64Ctx* c, EirOp op, const CmpOp* cm) {
     int r = x64_jit_int_result_reg(c, cm->dst);
@@ -342,8 +304,6 @@ static void emit_scalar_cmp(X64Ctx* c, EirOp op, const CmpOp* cm) {
     x64_jit_int_result_store(c, cm->dst, r);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_cmp_rhs_imm(X64Ctx* c, X64LowerCur* lc, int is_vec_or_fp, CmpOp* cm) {
     if (!cm->b_imm) {
         return;
@@ -354,8 +314,6 @@ static void decode_cmp_rhs_imm(X64Ctx* c, X64LowerCur* lc, int is_vec_or_fp, Cmp
         cm->iimm = (uint64_t)eir_jit_cur_sleb(&lc->ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int ensure_ver_buf(X64Ctx* c, uint32_t** buf, size_t* cap, size_t need) {
     if (need > *cap) {
@@ -376,16 +334,12 @@ static int ensure_ver_buf(X64Ctx* c, uint32_t** buf, size_t* cap, size_t need) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_cmp_prepare_func(X64Ctx* c) {
     if (ensure_ver_buf(c, &c->cmp.int_ver, &c->cmp.int_ver_cap, c->cur_fe.int_slots) < 0) {
         return -1;
     }
     return ensure_ver_buf(c, &c->cmp.vec_ver, &c->cmp.vec_ver_cap, c->cur_fe.vec_slots);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_cmp_free(X64Ctx* c) {
     free(c->cmp.ent);
@@ -398,15 +352,11 @@ void x64_jit_cmp_free(X64Ctx* c) {
     c->cmp.defs = NULL;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_cmp_block_begin(X64Ctx* c, int pass) {
     memset(c->cmp.live, 0, sizeof(c->cmp.live));
     c->cmp.ndef = 0;
     c->cmp.pass = pass;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cmp_slot_live(const X64CmpFuse* cf, unsigned slot) {
     return slot < X64_CMP_FUSE_SLOTS && (((cf->live[slot >> 6] >> (slot & 63u)) & 1u) != 0);
@@ -417,8 +367,6 @@ static void cmp_mark_need(X64Ctx* c, uint32_t def) {
         c->cmp.defs[def].need = 1u;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_cmp_flush(X64Ctx* c) {
     for (unsigned w = 0; w < X64_CMP_FUSE_SLOTS / 64u; w++) {
@@ -433,13 +381,9 @@ void x64_jit_cmp_flush(X64Ctx* c) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_cmp_discard(X64Ctx* c) {
     memset(c->cmp.live, 0, sizeof(c->cmp.live));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void cmp_propagate_deps(X64Ctx* c, uint32_t idx) {
     for (int k = 0; k < 2; k++) {
@@ -463,15 +407,11 @@ int x64_jit_cmp_pass0_finish(X64Ctx* c) {
     return any;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_cmp_read_int(X64Ctx* c, unsigned slot) {
     if (cmp_slot_live(&c->cmp, slot)) {
         cmp_mark_need(c, c->cmp.ent[slot].def);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_cmp_def_int(X64Ctx* c, unsigned slot) {
     if (slot < c->cmp.int_ver_cap) {
@@ -482,15 +422,11 @@ void x64_jit_cmp_def_int(X64Ctx* c, unsigned slot) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_cmp_def_vec(X64Ctx* c, unsigned slot) {
     if (slot < c->cmp.vec_ver_cap) {
         c->cmp.vec_ver[slot]++;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cmp_item_ok(const X64CmpFuse* cf, const X64CmpItem* it) {
     const uint32_t* ver = (it->kind == 1u) ? cf->vec_ver : cf->int_ver;
@@ -514,8 +450,6 @@ static int cmp_ent_ok(const X64CmpFuse* cf, unsigned slot) {
     return (int)e->n;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int cmp_reserve_def(X64Ctx* c, uint32_t* out_def) {
     if (!c->cmp.ent) {
         c->cmp.ent = (X64CmpEnt*)malloc(X64_CMP_FUSE_SLOTS * sizeof(X64CmpEnt));
@@ -537,16 +471,12 @@ static int cmp_reserve_def(X64Ctx* c, uint32_t* out_def) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void cmp_record_def(X64Ctx* c, unsigned dst, const X64CmpEnt* e) {
     x64_jit_cmp_def_int(c, dst);
     c->cmp.ndef = e->def + 1u;
     c->cmp.ent[dst] = *e;
     c->cmp.live[dst >> 6] |= UINT64_C(1) << (dst & 63u);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cmp_pair_combinable(const X64CmpFuse* cf, unsigned s0, unsigned s1) {
     if (cmp_ent_ok(cf, s0) != 1 || cmp_ent_ok(cf, s1) != 1) {
@@ -577,8 +507,6 @@ int x64_jit_cmp_try_combine_i1(X64Ctx* c, EirOp op, unsigned dst, unsigned s0, u
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_fcmp_mask_avx(X64Ctx* c, const X64CmpItem* p, int dst_x) {
     int p32 = (p->bits == 32u);
     uint8_t pfx = p32 ? 0xF3 : 0xF2;
@@ -594,8 +522,6 @@ static void emit_fcmp_mask_avx(X64Ctx* c, const X64CmpItem* p, int dst_x) {
     x64_vex_rr_imm(&c->a, vop, dst_x, ax, bx, imm);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_fcmp_mask_sse(X64Ctx* c, const X64CmpItem* p) {
     const FcmpInfo* fi = fcmp_info(p->pred);
     int p32 = (p->bits == 32u);
@@ -604,8 +530,6 @@ static void emit_fcmp_mask_sse(X64Ctx* c, const X64CmpItem* p) {
         = p->b_imm ? (x64_jit_set_xmm_const(c, X64_S1X, p->bi, p32), X64_S1X) : x64_jit_vec_operand(c, p->b, X64_S1X);
     emit_fcmp_combine(c, p32 ? 0xF3 : 0xF2, p32 ? 0x00 : 0x66, fi, fi->swap ? bx : ax, fi->swap ? ax : bx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_fcmp_mask_avx_entry(X64Ctx* c, const X64CmpEnt* e, int is32) {
     emit_fcmp_mask_avx(c, &e->c[0], X64_S2X);
@@ -641,8 +565,6 @@ int x64_jit_try_emit_fcmp_mask(X64Ctx* c, unsigned slot, int is32) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_emit_cond_cc(X64Ctx* c, unsigned slot, int scratch) {
     if (cmp_ent_ok(&c->cmp, slot) == 1 && c->cmp.ent[slot].c[0].kind == 2u) {
         const X64CmpItem* it = &c->cmp.ent[slot].c[0];
@@ -654,8 +576,6 @@ int x64_jit_emit_cond_cc(X64Ctx* c, unsigned slot, int scratch) {
     x64_test_r8_i(&c->a, p, 1u);
     return 5;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cmp_operands_in_ver(const CmpOp* cm, size_t cap) {
     return cm->lhs < cap && (cm->b_imm || cm->rhs < cap);
@@ -683,8 +603,6 @@ static int scalar_cmp_can_defer(const X64Ctx* c, EirOp op, const CmpOp* cm) {
     }
     return (op == EIR_OP_FCMP) ? fcmp_can_defer(c, cm) : icmp_can_defer(c, cm);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_cmp_tracked(X64Ctx* c, EirOp op, const CmpOp* cm) {
     if (!scalar_cmp_can_defer(c, op, cm)) {
@@ -717,8 +635,6 @@ static int lower_scalar_cmp_tracked(X64Ctx* c, EirOp op, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_lower_cmp(X64Ctx* c, X64LowerCur* lc) {
     EirOp op = lc->op;
     CmpOp cm = { 0 };
@@ -750,8 +666,6 @@ int x64_jit_lower_cmp(X64Ctx* c, X64LowerCur* lc) {
     return lower_scalar_cmp_tracked(c, op, &cm);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_br_fcmp_ucomi(X64Ctx* c, const FcmpInfo* fi, uint32_t t, uint32_t fl, uint32_t blk) {
     if (fi->br_mode == 1) {
         x64_jit_emit_branch_pair(c, fi->br_cc, t, fl, blk);
@@ -763,8 +677,6 @@ static void emit_br_fcmp_ucomi(X64Ctx* c, const FcmpInfo* fi, uint32_t t, uint32
         x64_jit_emit_branch(c, 0, fl);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_br_fcmp(X64Ctx* c, const CmpOp* cm, uint32_t t, uint32_t fl, uint32_t blk) {
     const FcmpInfo* fi = fcmp_info(cm->pred);
@@ -785,8 +697,6 @@ static int emit_br_fcmp(X64Ctx* c, const CmpOp* cm, uint32_t t, uint32_t fl, uin
     emit_br_fcmp_ucomi(c, fi, t, fl, blk);
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_br_cmp(X64Ctx* c, X64LowerCur* lc) {
     CmpOp cm = { 0 };

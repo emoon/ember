@@ -46,8 +46,6 @@ typedef struct {
     uint64_t* vec_aff;
 } RaFuncCosts;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline uint64_t ra_low_mask(unsigned count, unsigned max_regs) {
     unsigned n = count < max_regs ? count : max_regs;
     if (n == 0) {
@@ -57,8 +55,8 @@ static inline uint64_t ra_low_mask(unsigned count, unsigned max_regs) {
 }
 
 static uint64_t slot_hw_score(const uint64_t* weight, uint32_t v, unsigned nreg) {
-    /* Respect ADR 0008 LLVM-BFI priority ranking for slots < nreg unless a
-     * higher slot is at least a full loop nesting level (8x) hotter. */
+    // Respect ADR 0008 LLVM-BFI priority ranking for slots < nreg unless a
+    // higher slot is at least a full loop nesting level (8x) hotter.
     uint64_t w = weight[v];
     if (v >= nreg) {
         return w;
@@ -112,7 +110,7 @@ static uint64_t eval_reg_cost(const RaClassInput* in, uint32_t v, unsigned p) {
         return pen + 2u * in->ccall_w[v];
     }
     if (in->ccall_w[v] == 0 && p >= in->nparam) {
-        /* Keep C-callee-saved regs free in non-C-calling leaves for callers. */
+        // Keep C-callee-saved regs free in non-C-calling leaves for callers.
         return pen + 1u;
     }
     return pen;
@@ -230,7 +228,7 @@ static int assign_class_locations(const RaClassInput* in, uint16_t* out_loc, uin
     return 0;
 }
 
-/* ---- Call clobber lookup & cost accumulation ----------------------------- */
+// ---- Call clobber lookup & cost accumulation -----------------------------
 
 static RaClobber clobber_all(const EirJitRegallocAbi* abi) {
     uint64_t ai = ra_low_mask(abi->nint_reg, abi->nint_reg);
@@ -476,7 +474,7 @@ static int alloc_func_outputs(const RaFuncScan* s, const EirJitRegallocAbi* abi,
 }
 
 typedef struct {
-    uint8_t* flags; /* bit 0: visited, bit 1: in queue */
+    uint8_t* flags; // bit 0: visited, bit 1: in queue
     uint32_t* queue;
     uint32_t qhead;
     uint32_t qtail;
@@ -624,7 +622,7 @@ static void materialize_post_ra_liveness(const RaFuncScan* s, EirJitFuncLiveness
     }
     if (any_ge64_in_hw(fra->int_loc, fra->int_slot_count, s->abi.nint_reg)
         || any_ge64_in_hw(fra->vec_loc, fra->vec_slot_count, s->abi.nvec_reg)) {
-        return; /* rare >64-slot promotion: caller falls back to full liveness */
+        return; // rare >64-slot promotion: caller falls back to full liveness
     }
     for (size_t k = 0; k < lv->count; k++) {
         lv->calls[k].int_mask
@@ -684,7 +682,7 @@ static int allocate_scanned_function(uint32_t fi, RaFuncScan* s, const EirJitReg
     return rc;
 }
 
-/* ---- Public entry points ------------------------------------------------- */
+// ---- Public entry points -------------------------------------------------
 
 int eir_jit_resolve_call_liveness(const EirModule* m, uint32_t fi, const EirJitFuncRegalloc* ra, unsigned nint_reg,
                                    unsigned nvec_reg, EirJitFuncLiveness* out) {

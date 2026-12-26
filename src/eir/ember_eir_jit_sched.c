@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ---- PCOPY topological & cycle-peeling scheduler ------------------------- */
+// ---- PCOPY topological & cycle-peeling scheduler -------------------------
 
 typedef struct {
     unsigned max_int;
@@ -22,8 +22,6 @@ typedef struct {
     uint16_t use_stk[128];
     int32_t owner_stk[128];
 } PcopySched;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_sched_free(PcopySched* ps) {
     if (ps->done != ps->done_stk) {
@@ -40,13 +38,9 @@ static void pcopy_sched_free(PcopySched* ps) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static unsigned pcopy_slot_key(const PcopySched* ps, int is_vec, unsigned slot) {
     return is_vec ? (ps->max_int + slot) : slot;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_compute_bounds(const EirJitPcopyOp* mv, unsigned n, unsigned min_int, unsigned min_vec,
                                  PcopySched* ps) {
@@ -63,16 +57,12 @@ static void pcopy_compute_bounds(const EirJitPcopyOp* mv, unsigned n, unsigned m
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void* pcopy_alloc_or_stack(void* stk, unsigned count, unsigned stk_cap, size_t elem_size) {
     if (count <= stk_cap) {
         return stk;
     }
     return malloc((size_t)count * elem_size);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int pcopy_alloc_buffers(unsigned n, unsigned total, PcopySched* ps) {
     ps->done = (uint8_t*)pcopy_alloc_or_stack(ps->done_stk, n, 64u, sizeof(uint8_t));
@@ -90,8 +80,6 @@ static int pcopy_alloc_buffers(unsigned n, unsigned total, PcopySched* ps) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void pcopy_reset_slots(unsigned n, unsigned total, PcopySched* ps) {
     memset(ps->done, 0, n);
     memset(ps->use_cnt, 0, (size_t)total * sizeof(uint16_t));
@@ -99,8 +87,6 @@ static void pcopy_reset_slots(unsigned n, unsigned total, PcopySched* ps) {
         ps->owner[i] = -1;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_collect_ready(const EirJitPcopyOp* mv, unsigned n, PcopySched* ps) {
     ps->rtop = 0;
@@ -110,8 +96,6 @@ static void pcopy_collect_ready(const EirJitPcopyOp* mv, unsigned n, PcopySched*
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_populate_graph(const EirJitPcopyOp* mv, unsigned n, unsigned total, PcopySched* ps) {
     pcopy_reset_slots(n, total, ps);
@@ -123,8 +107,6 @@ static void pcopy_populate_graph(const EirJitPcopyOp* mv, unsigned n, unsigned t
     }
     pcopy_collect_ready(mv, n, ps);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_release_src_dep(const EirJitPcopyOp* op, PcopySched* ps) {
     if (op->src_is_imm || op->src == op->dst) {
@@ -140,8 +122,6 @@ static void pcopy_release_src_dep(const EirJitPcopyOp* op, PcopySched* ps) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void pcopy_drain_acyclic(const EirJitPcopyOp* mv, PcopySched* ps, const EirJitPcopyOps* ops, void* ctx) {
     while (ps->rtop > 0) {
         unsigned k = ps->ready[--ps->rtop];
@@ -153,8 +133,6 @@ static void pcopy_drain_acyclic(const EirJitPcopyOp* mv, PcopySched* ps, const E
         pcopy_release_src_dep(&mv[k], ps);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void pcopy_peel_cycle(const EirJitPcopyOp* mv, PcopySched* ps, unsigned seed, const EirJitPcopyOps* ops,
                              void* ctx) {
@@ -178,8 +156,6 @@ static void pcopy_peel_cycle(const EirJitPcopyOp* mv, PcopySched* ps, unsigned s
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_jit_schedule_pcopy(const EirJitPcopyOp* mv, unsigned n, unsigned min_int_slots, unsigned min_vec_slots,
                             const EirJitPcopyOps* ops, void* ctx) {
     if (n == 0) {
@@ -202,15 +178,13 @@ int eir_jit_schedule_pcopy(const EirJitPcopyOp* mv, unsigned n, unsigned min_int
     return 0;
 }
 
-/* ---- Switch jump-table & binary-search planning -------------------------- */
+// ---- Switch jump-table & binary-search planning --------------------------
 
 typedef struct {
     uint64_t cval;
     uint32_t tgt;
     uint32_t orig_idx;
 } SwitchSorted;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int cmp_switch_case(const void* a, const void* b) {
     const SwitchSorted* sa = (const SwitchSorted*)a;
@@ -221,16 +195,12 @@ static int cmp_switch_case(const void* a, const void* b) {
     return (sa->orig_idx < sb->orig_idx) ? -1 : (sa->orig_idx > sb->orig_idx) ? 1 : 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_switch_decode_cases(EirJitCur* ci, uint64_t ncases, uint64_t mask, EirJitSwitchCase* cases) {
     for (uint64_t k = 0; k < ncases && !ci->overrun; k++) {
         cases[k].cval = (uint64_t)eir_jit_cur_sleb(ci) & mask;
         cases[k].tgt = (uint32_t)eir_jit_cur_uleb(ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void switch_find_minmax(const EirJitSwitchCase* cases, uint64_t ncases, uint64_t* out_min, uint64_t* out_max) {
     uint64_t min_v = cases[0].cval;
@@ -246,8 +216,6 @@ static void switch_find_minmax(const EirJitSwitchCase* cases, uint64_t ncases, u
     *out_min = min_v;
     *out_max = max_v;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_switch_dense_span(const EirJitSwitchCase* cases, uint64_t ncases, uint64_t* out_min, uint32_t* out_span) {
     if (ncases < 4 || ncases > EIR_JIT_JTAB_MAX_CASES) {
@@ -265,20 +233,16 @@ int eir_jit_switch_dense_span(const EirJitSwitchCase* cases, uint64_t ncases, ui
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_switch_fill_targets(uint32_t* targets, uint32_t span, uint32_t def, const EirJitSwitchCase* cases,
                                   uint64_t ncases, uint64_t min_v) {
     for (uint32_t i = 0; i < span; i++) {
         targets[i] = def;
     }
-    /* Reverse fill so first matching case wins on duplicates (matches interp). */
+    // Reverse fill so first matching case wins on duplicates (matches interp).
     for (int64_t k = (int64_t)ncases - 1; k >= 0; k--) {
         targets[cases[k].cval - min_v] = cases[k].tgt;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint32_t switch_dedup_sorted(const SwitchSorted* scases, uint32_t ncases, EirJitSwitchCase* out) {
     uint32_t nuniq = 0;
@@ -291,8 +255,6 @@ static uint32_t switch_dedup_sorted(const SwitchSorted* scases, uint32_t ncases,
     }
     return nuniq;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 uint32_t eir_jit_switch_sort_dedup(const EirJitSwitchCase* in, uint32_t ncases, EirJitSwitchCase* out) {
     SwitchSorted scases[EIR_JIT_JTAB_MAX_CASES];

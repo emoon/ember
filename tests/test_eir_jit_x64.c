@@ -1,14 +1,12 @@
-/*
- * test_eir_jit_x64.c — comprehensive synthetic stress, semantics, SIMD, and
- * hostile-input parity suite for the single-pass EIR x86-64 JIT backend
- * (ADR 0006 + ADR 0008, issue #135).
- *
- * Pure C (no LLVM, no Capstone, no legacy EIR v5). Every functional test
- * compiles a validated EIR module, asserts compile time < 50 ms, runs both
- * the EIR C reference interpreter (eir_exec) and the x86-64 JIT
- * (eir_jit_exec) on identically seeded flat memory, and verifies bit-exact
- * agreement.
- */
+// test_eir_jit_x64.c — comprehensive synthetic stress, semantics, SIMD, and
+// hostile-input parity suite for the single-pass EIR x86-64 JIT backend
+// (ADR 0006 + ADR 0008, issue #135).
+//
+// Pure C (no LLVM, no Capstone, no legacy EIR v5). Every functional test
+// compiles a validated EIR module, asserts compile time < 50 ms, runs both
+// the EIR C reference interpreter (eir_exec) and the x86-64 JIT
+// (eir_jit_exec) on identically seeded flat memory, and verifies bit-exact
+// agreement.
 
 #include "ember_eir.h"
 #include "ember_eir_interp.h"
@@ -38,7 +36,7 @@ static int g_failures = 0;
         }                                                        \
     } while (0)
 
-/* ---- Minimal EIR binary module builder -------------------------------- */
+// ---- Minimal EIR binary module builder --------------------------------
 
 typedef struct {
     uint8_t* data;
@@ -263,7 +261,7 @@ static Buf mb_finish(const ModB* mb) {
     return out;
 }
 
-/* ---- Instruction emitter helpers ----------------------------------------- */
+// ---- Instruction emitter helpers -----------------------------------------
 
 static void em_mov_imm_i(FnB* f, EirType ty, unsigned dst, int64_t imm) {
     buf_u8(&f->ops, EIR_OP_MOV_IMM);
@@ -386,7 +384,7 @@ static void em_alloca(FnB* f, unsigned dst, uint64_t size, uint64_t align) {
     buf_uleb(&f->imms, align);
 }
 
-/* ---- Dual-engine parity runner (interp vs x64 JIT) ----------------------- */
+// ---- Dual-engine parity runner (interp vs x64 JIT) -----------------------
 
 typedef struct {
     void (*seed_mem)(uint8_t* mem, size_t size);
@@ -527,15 +525,15 @@ static int run_jit_fork_status(const Buf* pay) {
     return status;
 }
 
-/* ---- Test 1: High live-slot pressure (>12, >28, and >255 escaped) -------- */
+// ---- Test 1: High live-slot pressure (>12, >28, and >255 escaped) --------
 
 static void test_high_slot_pressure(void) {
     printf("  high live-slot pressure (>12, >28, >255 escaped) ... ");
     ModB mb;
     mb_init(&mb);
     uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* 300 INT slots and 300 VEC slots: covers 0..11 (hw), 12..35 (frame),
-     * and 260..275 (0xFF escaped frame slots). */
+    // 300 INT slots and 300 VEC slots: covers 0..11 (hw), 12..35 (frame),
+    // and 260..275 (0xFF escaped frame slots).
     FnB* f = mb_fn(&mb, s0, 1, 300, 300);
 
     for (unsigned i = 0; i < 36; i++)
@@ -552,7 +550,7 @@ static void test_high_slot_pressure(void) {
         em_mov_imm_pool(f, EIR_T_F64, i, fi);
     }
 
-    /* Fold all simultaneously live INT slots into slot 299. */
+    // Fold all simultaneously live INT slots into slot 299.
     em_mov_imm_i(f, EIR_T_I64, 299, 0);
     for (unsigned i = 0; i < 36; i++)
         em_val2_rr(f, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 299, 299, i);
@@ -560,7 +558,7 @@ static void test_high_slot_pressure(void) {
         em_val2_rr(f, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 299, 299, i);
     em_store_abs(f, EIR_T_I64, 299, 0);
 
-    /* Fold all simultaneously live VEC slots into slot 299. */
+    // Fold all simultaneously live VEC slots into slot 299.
     uint32_t zf = mb_f64(&mb, 0.0);
     em_mov_imm_pool(f, EIR_T_F64, 299, zf);
     for (unsigned i = 0; i < 36; i++)
@@ -596,7 +594,7 @@ static void test_high_slot_pressure(void) {
     printf("ok\n");
 }
 
-/* ---- Test 2: Spilled PHIs (PCOPY) & swap cycles (reg/frame/mixed/large) -- */
+// ---- Test 2: Spilled PHIs (PCOPY) & swap cycles (reg/frame/mixed/large) --
 
 static void test_pcopy_cycles(void) {
     printf("  spilled PCOPY swap cycles, 80-move rotation, & 128-bit/v2f32 cycles ... ");
@@ -611,9 +609,9 @@ static void test_pcopy_cycles(void) {
         em_mov_imm_pool(f, EIR_T_F64, i, fi);
     }
 
-    /* Emit an 80-move PCOPY:
-     *   - 40 INT slots in a single 40-cycle crossing hw (0..11) and frame (12..39)
-     *   - 39 VEC slots in a single 39-cycle rotation (0..38) + 1 immediate overwrite (39). */
+    // Emit an 80-move PCOPY:
+    //   - 40 INT slots in a single 40-cycle crossing hw (0..11) and frame (12..39)
+    //   - 39 VEC slots in a single 39-cycle rotation (0..38) + 1 immediate overwrite (39).
     buf_u8(&f->ops, EIR_OP_PCOPY);
     buf_uleb(&f->imms, 80);
     for (unsigned i = 0; i < 40; i++) {
@@ -636,24 +634,24 @@ static void test_pcopy_cycles(void) {
     for (unsigned i = 0; i < 40; i++)
         em_store_abs(f, EIR_T_F64, i, (int64_t)(320u + i * 8u));
 
-    /* 128-bit VEC swap cycles (v4f32 and v2i64 across hw & frame slots, with
-     * distinct non-zero upper 64 bits) + v2f32 high-64-bit clearing via PCOPY. */
+    // 128-bit VEC swap cycles (v4f32 and v2i64 across hw & frame slots, with
+    // distinct non-zero upper 64 bits) + v2f32 high-64-bit clearing via PCOPY.
     float vf0[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
     float vf1[4] = { 5.0f, 6.0f, 7.0f, 8.0f };
     float vf2[4] = { 9.0f, 10.0f, 11.0f, 12.0f };
     int64_t vq0[2] = { INT64_C(0x1111222233334444), INT64_C(0x5555666677778888) };
     int64_t vq1[2] = { INT64_C(0x0102030405060708), INT64_C(0x1112131415161718) };
     float dirty_v2[4] = { 1.25f, -2.5f, 999.0f, -888.0f };
-    em_mov_imm_pool(f, EIR_T_V4F32, 0, mb_v128(&mb, vf0));  /* hw */
-    em_mov_imm_pool(f, EIR_T_V4F32, 1, mb_v128(&mb, vf1));  /* hw */
-    em_mov_imm_pool(f, EIR_T_V4F32, 40, mb_v128(&mb, vf2)); /* frame */
-    em_mov_imm_pool(f, EIR_T_V2I64, 2, mb_v128(&mb, vq0));  /* hw */
-    em_mov_imm_pool(f, EIR_T_V2I64, 41, mb_v128(&mb, vq1)); /* frame */
+    em_mov_imm_pool(f, EIR_T_V4F32, 0, mb_v128(&mb, vf0));  // hw
+    em_mov_imm_pool(f, EIR_T_V4F32, 1, mb_v128(&mb, vf1));  // hw
+    em_mov_imm_pool(f, EIR_T_V4F32, 40, mb_v128(&mb, vf2)); // frame
+    em_mov_imm_pool(f, EIR_T_V2I64, 2, mb_v128(&mb, vq0));  // hw
+    em_mov_imm_pool(f, EIR_T_V2I64, 41, mb_v128(&mb, vq1)); // frame
     em_mov_imm_pool(f, EIR_T_V4F32, 42, mb_v128(&mb, dirty_v2));
     em_mov_imm_pool(f, EIR_T_V4F32, 3, mb_v128(&mb, dirty_v2));
 
-    /* 7-move PCOPY: 3-cycle v4f32 (0<-1<-40<-0), 2-cycle v2i64 (2<->41),
-     * and v2f32 moves (hw<-frame 4<-42, frame<-hw 43<-3) clearing upper 64 bits. */
+    // 7-move PCOPY: 3-cycle v4f32 (0<-1<-40<-0), 2-cycle v2i64 (2<->41),
+    // and v2f32 moves (hw<-frame 4<-42, frame<-hw 43<-3) clearing upper 64 bits.
     buf_u8(&f->ops, EIR_OP_PCOPY);
     buf_uleb(&f->imms, 7);
     buf_u8(&f->ops, (uint8_t)EIR_T_V4F32);
@@ -689,7 +687,7 @@ static void test_pcopy_cycles(void) {
     off += 16;
     em_store_abs(f, EIR_T_V2I64, 41, off);
     off += 16;
-    /* Store v2f32 destinations as v2f32 (8 bytes each) for interp parity. */
+    // Store v2f32 destinations as v2f32 (8 bytes each) for interp parity.
     em_store_abs(f, EIR_T_V2F32, 4, off);
     off += 8;
     em_store_abs(f, EIR_T_V2F32, 43, off);
@@ -708,7 +706,7 @@ static void test_pcopy_cycles(void) {
         double got39 = 0.0;
         memcpy(&got39, mem + 320u + 39u * 8u, 8);
         CHECK(got39 == 999.5, "pcopy VEC[39] = %.2f != 999.5", got39);
-        /* Verify 128-bit cycle upper lanes preserved bit-exact. */
+        // Verify 128-bit cycle upper lanes preserved bit-exact.
         float got_v0[4] = { 0 };
         memcpy(got_v0, mem + 640u, 16);
         CHECK(got_v0[2] == 7.0f && got_v0[3] == 8.0f, "pcopy 128-bit v4f32 upper lanes clobbered");
@@ -716,14 +714,14 @@ static void test_pcopy_cycles(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* Verify JIT PCOPY clears upper 64 bits on v2f32 moves even if source reg had dirty upper lanes. */
+    // Verify JIT PCOPY clears upper 64 bits on v2f32 moves even if source reg had dirty upper lanes.
     {
         ModB dm;
         mb_init(&dm);
         uint32_t dsv = mb_sig(&dm, NULL, 0, NULL, 0);
         FnB* df = mb_fn(&dm, dsv, 1, 0, 16);
-        em_mov_imm_pool(df, EIR_T_V4F32, 0, mb_v128(&dm, dirty_v2));  /* hw with dirty hi */
-        em_mov_imm_pool(df, EIR_T_V4F32, 13, mb_v128(&dm, dirty_v2)); /* frame with dirty hi */
+        em_mov_imm_pool(df, EIR_T_V4F32, 0, mb_v128(&dm, dirty_v2));  // hw with dirty hi
+        em_mov_imm_pool(df, EIR_T_V4F32, 13, mb_v128(&dm, dirty_v2)); // frame with dirty hi
         buf_u8(&df->ops, EIR_OP_PCOPY);
         buf_uleb(&df->imms, 2);
         buf_u8(&df->ops, (uint8_t)EIR_T_V2F32);
@@ -762,7 +760,7 @@ static void test_pcopy_cycles(void) {
     printf("ok\n");
 }
 
-/* ---- Test 3: Multi-scalar/vector calls & returns (>12 overflow) + live masks */
+// ---- Test 3: Multi-scalar/vector calls & returns (>12 overflow) + live masks
 
 static void test_multi_calls_and_live_masks(void) {
     printf("  multi-scalar/vector calls (>12 args/rets) & live-mask preservation ... ");
@@ -770,8 +768,8 @@ static void test_multi_calls_and_live_masks(void) {
     mb_init(&mb);
 
     uint32_t sig_void = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* Callee signature: 16 i64 + 16 f64 params (32 total, >12 in BOTH classes!),
-     * returning 14 i64 + 2 f64 (16 returns, >12 INT!). */
+    // Callee signature: 16 i64 + 16 f64 params (32 total, >12 in BOTH classes!),
+    // returning 14 i64 + 2 f64 (16 returns, >12 INT!).
     EirType ptypes[32], rtypes[16];
     for (unsigned i = 0; i < 16; i++)
         ptypes[i] = EIR_T_I64;
@@ -783,36 +781,36 @@ static void test_multi_calls_and_live_masks(void) {
     rtypes[15] = EIR_T_F64;
     uint32_t sig_big = mb_sig(&mb, ptypes, 32, rtypes, 16);
 
-    /* Func 0 (entry): defines 72 INT slots and 20 VEC slots, preserves live
-     * subset across CALL_INTERNAL to Func 1 (including slot >= 64!). */
+    // Func 0 (entry): defines 72 INT slots and 20 VEC slots, preserves live
+    // subset across CALL_INTERNAL to Func 1 (including slot >= 64!).
     FnB* f0 = mb_fn(&mb, sig_void, 1, 72, 20);
     for (unsigned i = 0; i < 20; i++)
         em_mov_imm_i(f0, EIR_T_I64, i, (int64_t)(10 + i));
-    em_mov_imm_i(f0, EIR_T_I64, 70, 777777); /* >= 64: auto-preserved */
+    em_mov_imm_i(f0, EIR_T_I64, 70, 777777); // >= 64: auto-preserved
     for (unsigned i = 0; i < 20; i++)
         em_mov_imm_pool(f0, EIR_T_F64, i, mb_f64(&mb, 0.5 * (double)(i + 1)));
 
-    /* Keep live: INT {0, 1, 5, 11, 12, 19} and VEC {0, 7, 11, 12, 19} (+ INT 70).
-     * Pass INT slots 15..0 (reversed, including dead-after-call slots 2..4!) and
-     * VEC slots 15..0, receive 14 INT rets into slots 20..33 and 2 VEC rets into 2..3. */
+    // Keep live: INT {0, 1, 5, 11, 12, 19} and VEC {0, 7, 11, 12, 19} (+ INT 70).
+    // Pass INT slots 15..0 (reversed, including dead-after-call slots 2..4!) and
+    // VEC slots 15..0, receive 14 INT rets into slots 20..33 and 2 VEC rets into 2..3.
     uint64_t int_live = (1ull << 0) | (1ull << 1) | (1ull << 5) | (1ull << 11) | (1ull << 12) | (1ull << 19);
     uint64_t vec_live = (1ull << 0) | (1ull << 7) | (1ull << 11) | (1ull << 12) | (1ull << 19);
 
     buf_u8(&f0->ops, EIR_OP_CALL_INTERNAL);
-    buf_u8(&f0->ops, 0);    /* no imm args */
-    buf_uleb(&f0->imms, 1); /* fidx = 1 */
+    buf_u8(&f0->ops, 0);    // no imm args
+    buf_uleb(&f0->imms, 1); // fidx = 1
     (void)int_live;
     (void)vec_live;
     for (unsigned i = 0; i < 14; i++)
-        buf_slot(&f0->regs, 20 + i); /* INT ret dsts (frame-backed) */
-    buf_slot(&f0->regs, 2);          /* VEC ret dst 0 */
-    buf_slot(&f0->regs, 3);          /* VEC ret dst 1 */
+        buf_slot(&f0->regs, 20 + i); // INT ret dsts (frame-backed)
+    buf_slot(&f0->regs, 2);          // VEC ret dst 0
+    buf_slot(&f0->regs, 3);          // VEC ret dst 1
     for (unsigned i = 0; i < 16; i++)
-        buf_slot(&f0->regs, 15 - i); /* reversed INT args */
+        buf_slot(&f0->regs, 15 - i); // reversed INT args
     for (unsigned i = 0; i < 16; i++)
-        buf_slot(&f0->regs, 15 - i); /* reversed VEC args */
+        buf_slot(&f0->regs, 15 - i); // reversed VEC args
 
-    /* Store all returned values + all preserved live values to memory. */
+    // Store all returned values + all preserved live values to memory.
     unsigned off = 0;
     for (unsigned i = 0; i < 14; i++) {
         em_store_abs(f0, EIR_T_I64, 20 + i, off);
@@ -834,8 +832,8 @@ static void test_multi_calls_and_live_masks(void) {
     }
     em_ret_void(f0);
 
-    /* Func 1: scrambles regs 0..15, computes 14 INT rets (each p[i] + p[15])
-     * and 2 VEC rets (sum of first 8 VECs, sum of last 8 VECs). */
+    // Func 1: scrambles regs 0..15, computes 14 INT rets (each p[i] + p[15])
+    // and 2 VEC rets (sum of first 8 VECs, sum of last 8 VECs).
     FnB* f1 = mb_fn(&mb, sig_big, 1, 32, 20);
     for (unsigned i = 0; i < 14; i++)
         em_val2_rr(f1, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 16 + i, i, 15);
@@ -845,7 +843,7 @@ static void test_multi_calls_and_live_masks(void) {
     em_mov(f1, EIR_T_F64, 17, 8);
     for (unsigned i = 9; i < 16; i++)
         em_val2_rr(f1, EIR_OP_FADD, EIR_T_F64, EIR_T_F64, 17, 17, i);
-    /* Clobber hw regs 0..11 in callee to prove caller live-mask save/restore works! */
+    // Clobber hw regs 0..11 in callee to prove caller live-mask save/restore works!
     for (unsigned i = 0; i < 12; i++) {
         em_mov_imm_i(f1, EIR_T_I64, i, (int64_t)0xBAD0000 + i);
         em_mov_imm_pool(f1, EIR_T_F64, i, mb_f64(&mb, -999.0));
@@ -869,20 +867,20 @@ static void test_multi_calls_and_live_masks(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* Part B: Overflow VEC returns (>12, 15 VEC returns including 128-bit v4f32 &
-     * v2f64), EIR_CALL_HAS_IMM immediate args, and hw-register return dsts
-     * overlapping live-mask bits (skip_i/skip_v) and forming a return swap cycle! */
+    // Part B: Overflow VEC returns (>12, 15 VEC returns including 128-bit v4f32 &
+    // v2f64), EIR_CALL_HAS_IMM immediate args, and hw-register return dsts
+    // overlapping live-mask bits (skip_i/skip_v) and forming a return swap cycle!
     mb_init(&mb);
     uint32_t sv2 = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* Callee: 2 i64 + 1 v4f32 + 1 v2f64 params -> 1 i64 + 14 VEC (f64/v4f32/v2f64) = 15 returns. */
+    // Callee: 2 i64 + 1 v4f32 + 1 v2f64 params -> 1 i64 + 14 VEC (f64/v4f32/v2f64) = 15 returns.
     EirType vp[4] = { EIR_T_I64, EIR_T_I64, EIR_T_V4F32, EIR_T_V2F64 };
     EirType vr[16];
     vr[0] = EIR_T_I64;
     vr[1] = EIR_T_I64;
     for (unsigned i = 0; i < 12; i++)
         vr[2 + i] = EIR_T_F64;
-    vr[14] = EIR_T_V4F32; /* VEC ret #12 (overflow via EirJitXfer!) */
-    vr[15] = EIR_T_V2F64; /* VEC ret #13 (overflow via EirJitXfer!) */
+    vr[14] = EIR_T_V4F32; // VEC ret #12 (overflow via EirJitXfer!)
+    vr[15] = EIR_T_V2F64; // VEC ret #13 (overflow via EirJitXfer!)
     uint32_t sig_vret = mb_sig(&mb, vp, 4, vr, 16);
 
     float varg_f[4] = { 1.5f, 2.5f, 3.5f, 4.5f };
@@ -891,36 +889,36 @@ static void test_multi_calls_and_live_masks(void) {
     uint32_t cvd = mb_v128(&mb, varg_d);
 
     FnB* c0 = mb_fn(&mb, sv2, 1, 12, 20);
-    /* Seed caller live slots: INT {0, 1, 2}, VEC {0, 1, 2}. */
+    // Seed caller live slots: INT {0, 1, 2}, VEC {0, 1, 2}.
     em_mov_imm_i(c0, EIR_T_I64, 0, 111);
     em_mov_imm_i(c0, EIR_T_I64, 1, 222);
-    em_mov_imm_i(c0, EIR_T_I64, 2, 333); /* stays preserved! */
+    em_mov_imm_i(c0, EIR_T_I64, 2, 333); // stays preserved!
     em_mov_imm_pool(c0, EIR_T_F64, 0, mb_f64(&mb, 10.0));
     em_mov_imm_pool(c0, EIR_T_F64, 1, mb_f64(&mb, 20.0));
-    em_mov_imm_pool(c0, EIR_T_F64, 2, mb_f64(&mb, 30.0)); /* stays preserved! */
+    em_mov_imm_pool(c0, EIR_T_F64, 2, mb_f64(&mb, 30.0)); // stays preserved!
     em_mov_imm_pool(c0, EIR_T_V4F32, 3, cvf);
 
-    /* Call Func 1 with:
-     *   - EIR_CALL_HAS_IMM: arg0 = reg 0, arg1 = imm 500, arg2 = reg 3 (v4f32), arg3 = imm cvd (v2f64)
-     *   - live masks include dsts {0,1} AND non-dst {2} -> tests skip_i/skip_v!
-     *   - INT return dsts = {1, 0} (swap cycle!)
-     *   - VEC return dsts = {1, 0, 4..13, 14, 15} (swap cycle on 0<->1 + overflow VEC rets 12..13 -> 14..15!). */
+    // Call Func 1 with:
+    //   - EIR_CALL_HAS_IMM: arg0 = reg 0, arg1 = imm 500, arg2 = reg 3 (v4f32), arg3 = imm cvd (v2f64)
+    //   - live masks include dsts {0,1} AND non-dst {2} -> tests skip_i/skip_v!
+    //   - INT return dsts = {1, 0} (swap cycle!)
+    //   - VEC return dsts = {1, 0, 4..13, 14, 15} (swap cycle on 0<->1 + overflow VEC rets 12..13 -> 14..15!).
     uint64_t il2 = (1ull << 0) | (1ull << 1) | (1ull << 2);
     uint64_t vl2 = (1ull << 0) | (1ull << 1) | (1ull << 2);
     buf_u8(&c0->ops, EIR_OP_CALL_INTERNAL);
     buf_u8(&c0->ops, EIR_CALL_HAS_IMM);
-    buf_u8(&c0->ops, 0x0Au); /* immmask: bits 1 and 3 are immediates! */
+    buf_u8(&c0->ops, 0x0Au); // immmask: bits 1 and 3 are immediates!
     buf_uleb(&c0->imms, 1);
     (void)il2;
     (void)vl2;
-    /* 16 return dsts: */
-    buf_slot(&c0->regs, 1); /* INT ret 0 -> slot 1 */
-    buf_slot(&c0->regs, 0); /* INT ret 1 -> slot 0 */
-    buf_slot(&c0->regs, 1); /* VEC ret 0 -> slot 1 */
-    buf_slot(&c0->regs, 0); /* VEC ret 1 -> slot 0 */
+    // 16 return dsts:
+    buf_slot(&c0->regs, 1); // INT ret 0 -> slot 1
+    buf_slot(&c0->regs, 0); // INT ret 1 -> slot 0
+    buf_slot(&c0->regs, 1); // VEC ret 0 -> slot 1
+    buf_slot(&c0->regs, 0); // VEC ret 1 -> slot 0
     for (unsigned i = 2; i < 14; i++)
-        buf_slot(&c0->regs, 2 + i); /* VEC rets 2..13 -> slots 4..15 */
-    /* 4 args (regs for 0, 2; imms for 1, 3): */
+        buf_slot(&c0->regs, 2 + i); // VEC rets 2..13 -> slots 4..15
+    // 4 args (regs for 0, 2; imms for 1, 3):
     buf_slot(&c0->regs, 0);
     buf_slot(&c0->regs, 3);
     buf_sleb(&c0->imms, 500);
@@ -945,8 +943,8 @@ static void test_multi_calls_and_live_masks(void) {
     off2 += 16;
     em_ret_void(c0);
 
-    /* Func 1: returns (p0+p1, p1-p0, 12 f64s, v4f32+v4f32, v2f64+v2f64) with
-     * clobbered live regs 2 so caller preservation is verified. */
+    // Func 1: returns (p0+p1, p1-p0, 12 f64s, v4f32+v4f32, v2f64+v2f64) with
+    // clobbered live regs 2 so caller preservation is verified.
     FnB* c1 = mb_fn(&mb, sig_vret, 1, 6, 20);
     em_val2_rr(c1, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 3, 0, 1);
     em_val2_rr(c1, EIR_OP_SUB, EIR_T_I64, EIR_T_I64, 4, 1, 0);
@@ -989,7 +987,7 @@ static void test_multi_calls_and_live_masks(void) {
     printf("ok\n");
 }
 
-/* ---- Test 4: TAIL_CALL (50,000 deep O(1) stack + alloca reclamation) ----- */
+// ---- Test 4: TAIL_CALL (50,000 deep O(1) stack + alloca reclamation) -----
 
 static void test_tail_call_deep(void) {
     printf("  TAIL_CALL 50,000 deep O(1) stack + alloca reclaim + frame mismatch ... ");
@@ -1001,7 +999,7 @@ static void test_tail_call_deep(void) {
     EirType tr[1] = { EIR_T_I64 };
     uint32_t sig_rec = mb_sig(&mb, tp, 2, tr, 1);
 
-    /* Func 0 (entry): calls Func 1(50000, 0), stores result. */
+    // Func 0 (entry): calls Func 1(50000, 0), stores result.
     FnB* f0 = mb_fn(&mb, sig_void, 1, 2, 0);
     em_mov_imm_i(f0, EIR_T_I64, 0, 50000);
     em_mov_imm_i(f0, EIR_T_I64, 1, 0);
@@ -1014,17 +1012,17 @@ static void test_tail_call_deep(void) {
     em_store_abs(f0, EIR_T_I64, 0, 0);
     em_ret_void(f0);
 
-    /* Func 1 (large frame: 24 INT slots + 64-byte ALLOCA per call):
-     *   if n == 0 return acc;
-     *   else tail_call Func 2(n - 1, acc + n). */
+    // Func 1 (large frame: 24 INT slots + 64-byte ALLOCA per call):
+    //   if n == 0 return acc;
+    //   else tail_call Func 2(n - 1, acc + n).
     FnB* f1 = mb_fn(&mb, sig_rec, 3, 24, 0);
     em_alloca(f1, 20, 64, 16);
-    em_store_base(f1, EIR_T_I64, 0, 20, 0); /* touch alloca */
+    em_store_base(f1, EIR_T_I64, 0, 20, 0); // touch alloca
     em_brcmp_i(f1, EIR_T_I64, EIR_ICMP_EQ, 0, 0, 1, 2);
-    /* b1: ret acc (slot 1) */
+    // b1: ret acc (slot 1)
     unsigned r1[1] = { 1 };
     em_ret_regs(f1, r1, 1);
-    /* b2: slot 22 = n - 1, slot 23 = acc + n; tail_call Func 2(slot 22, slot 23) */
+    // b2: slot 22 = n - 1, slot 23 = acc + n; tail_call Func 2(slot 22, slot 23)
     em_val2_ri(f1, EIR_OP_SUB, EIR_T_I64, 22, 0, 1);
     em_val2_rr(f1, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 23, 1, 0);
     buf_u8(&f1->ops, EIR_OP_TAIL_CALL);
@@ -1033,9 +1031,9 @@ static void test_tail_call_deep(void) {
     buf_slot(&f1->regs, 22);
     buf_slot(&f1->regs, 23);
 
-    /* Func 2 (tiny frameless leaf: 4 INT slots):
-     *   if n == 0 return acc;
-     *   else tail_call Func 1(n - 1, acc + n). */
+    // Func 2 (tiny frameless leaf: 4 INT slots):
+    //   if n == 0 return acc;
+    //   else tail_call Func 1(n - 1, acc + n).
     FnB* f2 = mb_fn(&mb, sig_rec, 3, 4, 0);
     em_brcmp_i(f2, EIR_T_I64, EIR_ICMP_EQ, 0, 0, 1, 2);
     em_ret_regs(f2, r1, 1);
@@ -1048,8 +1046,8 @@ static void test_tail_call_deep(void) {
     buf_slot(&f2->regs, 3);
 
     Buf pay = mb_finish(&mb);
-    /* Tight 4 KB alloca arena: 50,000 * 64 = 3.2 MB would blow up immediately
-     * if TAIL_CALL didn't reclaim alloca_sp on every iteration! */
+    // Tight 4 KB alloca arena: 50,000 * 64 = 3.2 MB would blow up immediately
+    // if TAIL_CALL didn't reclaim alloca_sp on every iteration!
     RunOpts opts;
     memset(&opts, 0, sizeof(opts));
     opts.alloca_sp = 1u << 20;
@@ -1067,7 +1065,7 @@ static void test_tail_call_deep(void) {
     printf("ok\n");
 }
 
-/* ---- Test 5: CALL_INDIRECT / TAIL_CALL_INDIRECT (valid + OOB ud2 trap) --- */
+// ---- Test 5: CALL_INDIRECT / TAIL_CALL_INDIRECT (valid + OOB ud2 trap) ---
 
 static void test_call_indirect(void) {
     printf("  CALL_INDIRECT & TAIL_CALL_INDIRECT (valid + OOB ud2 trap) ... ");
@@ -1082,9 +1080,9 @@ static void test_call_indirect(void) {
     uint32_t tbl_fns[3] = { 1, 2, 3 };
     uint32_t ti = mb_icall(&mb, sig_u, tbl_fns, 3);
 
-    /* Func 0: seed ALL hw INT (0..11) and hw VEC (0..11, including 128-bit) live
-     * across CALL_INDIRECT (with live masks) while callees clobber all hw regs 0..11;
-     * also test TAIL_CALL_INDIRECT via Func 4. */
+    // Func 0: seed ALL hw INT (0..11) and hw VEC (0..11, including 128-bit) live
+    // across CALL_INDIRECT (with live masks) while callees clobber all hw regs 0..11;
+    // also test TAIL_CALL_INDIRECT via Func 4.
     FnB* f0 = mb_fn(&mb, sig_void, 1, 14, 14);
     for (unsigned s = 0; s < 12; s++) {
         em_mov_imm_i(f0, EIR_T_I64, s, (int64_t)(1000 + s * 13));
@@ -1103,7 +1101,7 @@ static void test_call_indirect(void) {
         buf_slot(&f0->regs, 13);
         em_store_abs(f0, EIR_T_I32, 13, (int64_t)(idx * 4u));
 
-        /* Tail indirect via Func 4(idx, 20), also preserving live masks. */
+        // Tail indirect via Func 4(idx, 20), also preserving live masks.
         em_mov_imm_i(f0, EIR_T_I32, 12, idx);
         em_mov_imm_i(f0, EIR_T_I32, 13, 20);
         buf_u8(&f0->ops, EIR_OP_CALL_INTERNAL);
@@ -1125,7 +1123,7 @@ static void test_call_indirect(void) {
     }
     em_ret_void(f0);
 
-    /* Func 1: x + 1, Func 2: x * 3, Func 3: x - 7; each clobbers hw INT/VEC 0..11! */
+    // Func 1: x + 1, Func 2: x * 3, Func 3: x - 7; each clobbers hw INT/VEC 0..11!
     EirOp ic_ops[3] = { EIR_OP_ADD, EIR_OP_MUL, EIR_OP_SUB };
     int64_t ic_imms[3] = { 1, 3, 7 };
     for (int k = 0; k < 3; k++) {
@@ -1139,7 +1137,7 @@ static void test_call_indirect(void) {
         em_ret_regs(fk, rk, 1);
     }
 
-    /* Func 4(idx, x): TAIL_CALL_INDIRECT tbl[idx](x). */
+    // Func 4(idx, x): TAIL_CALL_INDIRECT tbl[idx](x).
     FnB* f4 = mb_fn(&mb, sig_disp, 1, 2, 0);
     buf_u8(&f4->ops, EIR_OP_TAIL_CALL_INDIRECT);
     buf_u8(&f4->ops, 0);
@@ -1169,7 +1167,7 @@ static void test_call_indirect(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* Hostile OOB CALL_INDIRECT & TAIL_CALL_INDIRECT -> SIGILL (ud2). */
+    // Hostile OOB CALL_INDIRECT & TAIL_CALL_INDIRECT -> SIGILL (ud2).
     int64_t bad_indices[3] = { 3, -1, (int64_t)(1ull << 40) };
     for (int mode = 0; mode < 2; mode++) {
         for (int bi = 0; bi < 3; bi++) {
@@ -1193,7 +1191,7 @@ static void test_call_indirect(void) {
                 buf_slot(&e->regs, 1);
                 em_ret_void(e);
             } else {
-                /* Call helper Func 2 that does TAIL_CALL_INDIRECT with OOB idx. */
+                // Call helper Func 2 that does TAIL_CALL_INDIRECT with OOB idx.
                 em_mov_imm_i(e, EIR_T_I64, 0, bad_indices[bi]);
                 buf_u8(&e->ops, EIR_OP_CALL_INTERNAL);
                 buf_u8(&e->ops, 0);
@@ -1231,7 +1229,7 @@ static void test_call_indirect(void) {
     printf("ok\n");
 }
 
-/* ---- Test 6: Register-direct SIMD / lane extract / insert / shuffle ------ */
+// ---- Test 6: Register-direct SIMD / lane extract / insert / shuffle ------
 
 static void test_simd_lane_and_shuffle(void) {
     printf("  register-direct SIMD, lane extract/insert (ZERO/POISON), & const shuffles ... ");
@@ -1257,8 +1255,8 @@ static void test_simd_lane_and_shuffle(void) {
     uint32_t cf32 = mb_f32(&mb, 99.25f);
     uint32_t cf64 = mb_f64(&mb, -77.5);
 
-    /* Func 0: pure hw-register leaf function (<=12 INT/VEC, NO calls, NO vtmp!)
-     * so we can ALSO verify zero stack frame / zero stack round-trips! */
+    // Func 0: pure hw-register leaf function (<=12 INT/VEC, NO calls, NO vtmp!)
+    // so we can ALSO verify zero stack frame / zero stack round-trips!
     FnB* f = mb_fn(&mb, sv, 1, 8, 12);
     em_mov_imm_pool(f, EIR_T_V4F32, 0, ca);
     em_mov_imm_pool(f, EIR_T_V4F32, 1, cb);
@@ -1272,7 +1270,7 @@ static void test_simd_lane_and_shuffle(void) {
 
     unsigned off = 0;
 
-    /* 1. EXTRACTELT on all 4 lanes of v4f32, 2 lanes of v2f64, 4 of v4i32, 2 of v2i64, 2 of v2f32. */
+    // 1. EXTRACTELT on all 4 lanes of v4f32, 2 lanes of v2f64, 4 of v4i32, 2 of v2i64, 2 of v2f32.
     for (unsigned l = 0; l < 4; l++) {
         buf_u8(&f->ops, EIR_OP_EXTRACTELT);
         buf_u8(&f->ops, (uint8_t)(EIR_T_F32 | (EIR_T_V4F32 << 4)));
@@ -1319,8 +1317,8 @@ static void test_simd_lane_and_shuffle(void) {
         off += 4;
     }
 
-    /* 2. INSERTELT: BASE_ZERO (lane 0 & 2), BASE_POISON (lane 0 & 3), BASE_IMM,
-     * reg base (v4f32, v2f64, v4i32, v2i64, v2f32), and ELT_IMM. */
+    // 2. INSERTELT: BASE_ZERO (lane 0 & 2), BASE_POISON (lane 0 & 3), BASE_IMM,
+    // reg base (v4f32, v2f64, v4i32, v2i64, v2f32), and ELT_IMM.
     for (unsigned mode = 0; mode < 2; mode++) {
         uint8_t bf = mode ? EIR_INS_BASE_POISON : EIR_INS_BASE_ZERO;
         buf_u8(&f->ops, EIR_OP_INSERTELT);
@@ -1341,7 +1339,7 @@ static void test_simd_lane_and_shuffle(void) {
         em_store_abs(f, EIR_T_V2F64, 10, off);
         off += 16;
     }
-    /* BASE_IMM + reg elt into lane 2 of v4f32. */
+    // BASE_IMM + reg elt into lane 2 of v4f32.
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_F32 << 4)));
     buf_u8(&f->ops, EIR_INS_BASE_IMM);
@@ -1352,7 +1350,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V4F32, 9, off);
     off += 16;
 
-    /* reg base + reg elt on v4i32 (lane 1) & v2i64 (lane 1). */
+    // reg base + reg elt on v4i32 (lane 1) & v2i64 (lane 1).
     em_mov_imm_i(f, EIR_T_I32, 2, 123456);
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4I32 | (EIR_T_I32 << 4)));
@@ -1375,7 +1373,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V2I64, 9, off);
     off += 16;
 
-    /* BASE_ZERO and BASE_POISON on integer vectors (v4i32 & v2i64 lane 0). */
+    // BASE_ZERO and BASE_POISON on integer vectors (v4i32 & v2i64 lane 0).
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4I32 | (EIR_T_I32 << 4)));
     buf_u8(&f->ops, EIR_INS_BASE_ZERO);
@@ -1394,7 +1392,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V2I64, 9, off);
     off += 16;
 
-    /* INSERTELT with EIR_INS_ELT_IMM: reg-base + imm-elt, and BASE_IMM + imm-elt fold. */
+    // INSERTELT with EIR_INS_ELT_IMM: reg-base + imm-elt, and BASE_IMM + imm-elt fold.
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_F32 << 4)));
     buf_u8(&f->ops, EIR_INS_ELT_IMM);
@@ -1415,7 +1413,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V4I32, 9, off);
     off += 16;
 
-    /* INSERTELT on v2f32 (lane 0 & lane 1) + dst == elt aliasing on v4f32 & v2f64! */
+    // INSERTELT on v2f32 (lane 0 & lane 1) + dst == elt aliasing on v4f32 & v2f64!
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V2F32 | (EIR_T_F32 << 4)));
     buf_u8(&f->ops, 0);
@@ -1423,14 +1421,14 @@ static void test_simd_lane_and_shuffle(void) {
     buf_slot(&f->regs, 6);
     buf_slot(&f->regs, 7);
     buf_uleb(&f->imms, 1);
-    em_store_abs(f, EIR_T_V4F32, 9, off); /* 16-byte store verifies upper 64 bits == 0 */
+    em_store_abs(f, EIR_T_V4F32, 9, off); // 16-byte store verifies upper 64 bits == 0
     off += 16;
 
     em_mov(f, EIR_T_F32, 11, 7);
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_F32 << 4)));
     buf_u8(&f->ops, 0);
-    buf_slot(&f->regs, 11); /* dst == elt (slot 11)! */
+    buf_slot(&f->regs, 11); // dst == elt (slot 11)!
     buf_slot(&f->regs, 0);
     buf_slot(&f->regs, 11);
     buf_uleb(&f->imms, 2);
@@ -1441,16 +1439,16 @@ static void test_simd_lane_and_shuffle(void) {
     buf_u8(&f->ops, EIR_OP_INSERTELT);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V2F64 | (EIR_T_F64 << 4)));
     buf_u8(&f->ops, 0);
-    buf_slot(&f->regs, 11); /* dst == elt (slot 11)! */
+    buf_slot(&f->regs, 11); // dst == elt (slot 11)!
     buf_slot(&f->regs, 2);
     buf_slot(&f->regs, 11);
     buf_uleb(&f->imms, 1);
     em_store_abs(f, EIR_T_V2F64, 11, off);
     off += 16;
 
-    /* 3. SHUFFLE: constant-source SRC0_IMM, SRC1_IMM, both-imm, UNDEF, v2f64,
-     * arbitrary cross-lane v4f32, and widening v2f32 -> v4f32. */
-    /* SRC0_IMM + reg src1: pick {s0[3], s1[1], UNDEF, s0[0]}. */
+    // 3. SHUFFLE: constant-source SRC0_IMM, SRC1_IMM, both-imm, UNDEF, v2f64,
+    // arbitrary cross-lane v4f32, and widening v2f32 -> v4f32.
+    // SRC0_IMM + reg src1: pick {s0[3], s1[1], UNDEF, s0[0]}.
     buf_u8(&f->ops, EIR_OP_SHUFFLE);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_V4F32 << 4)));
     buf_u8(&f->ops, EIR_SHUF_HAS_SRC1 | EIR_SHUF_SRC0_IMM);
@@ -1465,7 +1463,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V4F32, 9, off);
     off += 16;
 
-    /* reg src0 + SRC1_IMM on v2f64: {s1[1], s0[0]}. */
+    // reg src0 + SRC1_IMM on v2f64: {s1[1], s0[0]}.
     buf_u8(&f->ops, EIR_OP_SHUFFLE);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V2F64 | (EIR_T_V2F64 << 4)));
     buf_u8(&f->ops, EIR_SHUF_HAS_SRC1 | EIR_SHUF_SRC1_IMM);
@@ -1478,7 +1476,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V2F64, 10, off);
     off += 16;
 
-    /* Both-imm shuffle (compile-time folded!). */
+    // Both-imm shuffle (compile-time folded!).
     buf_u8(&f->ops, EIR_OP_SHUFFLE);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_V4F32 << 4)));
     buf_u8(&f->ops, EIR_SHUF_HAS_SRC1 | EIR_SHUF_SRC0_IMM | EIR_SHUF_SRC1_IMM);
@@ -1493,7 +1491,7 @@ static void test_simd_lane_and_shuffle(void) {
     em_store_abs(f, EIR_T_V4F32, 11, off);
     off += 16;
 
-    /* Widening shuffle: v2f32 + v2f32 -> v4f32 {0, 3, 1, 2}. */
+    // Widening shuffle: v2f32 + v2f32 -> v4f32 {0, 3, 1, 2}.
     buf_u8(&f->ops, EIR_OP_SHUFFLE);
     buf_u8(&f->ops, (uint8_t)(EIR_T_V4F32 | (EIR_T_V2F32 << 4)));
     buf_u8(&f->ops, EIR_SHUF_HAS_SRC1 | EIR_SHUF_SRC1_IMM);
@@ -1514,8 +1512,8 @@ static void test_simd_lane_and_shuffle(void) {
     uint8_t mem[768] = { 0 };
     run_parity(&pay, off, mem, NULL, NULL);
 
-    /* Verify register-direct lowering emitted ZERO stack frame AND ZERO prologue
-     * register-zeroing (Func 0 starts directly at its first body op: movups xmm0, [rip+...]). */
+    // Verify register-direct lowering emitted ZERO stack frame AND ZERO prologue
+    // register-zeroing (Func 0 starts directly at its first body op: movups xmm0, [rip+...]).
     char err[256] = { 0 };
     EirModule m;
     EirJitModule jm;
@@ -1534,7 +1532,7 @@ static void test_simd_lane_and_shuffle(void) {
         int has_sub_rsp = (jm.code[f0_start] == 0x48 && (jm.code[f0_start + 1] == 0x83 || jm.code[f0_start + 1] == 0x81)
                            && jm.code[f0_start + 2] == 0xEC);
         CHECK(!has_sub_rsp, "register-direct SIMD/lane leaf unexpectedly allocated a stack frame!");
-        /* First body instruction is `movups xmm0, [rip + disp32]` -> `0F 10 05` (no xor/pxor zeroing!). */
+        // First body instruction is `movups xmm0, [rip + disp32]` -> `0F 10 05` (no xor/pxor zeroing!).
         int starts_with_body
             = (jm.code[f0_start] == 0x0F && jm.code[f0_start + 1] == 0x10 && jm.code[f0_start + 2] == 0x05);
         CHECK(starts_with_body, "frameless leaf prologue emitted unexpected prefix/zeroing bytes: %02x %02x %02x",
@@ -1546,9 +1544,9 @@ static void test_simd_lane_and_shuffle(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* Also verify a framed function (14 INT + 14 VEC slots, no calls) allocates
-     * a tight 56-byte frame (2*16 + 2*8 = 48 -> 8 mod 16 = 56) with ZERO prologue
-     * register zeroing (immediately followed by `mov eax, 0x42` = B8 42 00 00 00). */
+    // Also verify a framed function (14 INT + 14 VEC slots, no calls) allocates
+    // a tight 56-byte frame (2*16 + 2*8 = 48 -> 8 mod 16 = 56) with ZERO prologue
+    // register zeroing (immediately followed by `mov eax, 0x42` = B8 42 00 00 00).
     mb_init(&mb);
     uint32_t svf = mb_sig(&mb, NULL, 0, NULL, 0);
     FnB* ff = mb_fn(&mb, svf, 1, 14, 14);
@@ -1582,7 +1580,7 @@ static void test_simd_lane_and_shuffle(void) {
     printf("ok\n");
 }
 
-/* ---- Test 7: Casts (UITOFP/FPTOUI edges), vector ALU/CMP/SELECT, math ---- */
+// ---- Test 7: Casts (UITOFP/FPTOUI edges), vector ALU/CMP/SELECT, math ----
 
 static void test_ops_casts_and_math(void) {
     printf("  scalar/vector ALU, UITOFP/FPTOUI edges, CMP/SELECT, SWITCH, 15 math callees ... ");
@@ -1592,7 +1590,7 @@ static void test_ops_casts_and_math(void) {
     FnB* f = mb_fn(&mb, sv, 6, 16, 16);
     unsigned off = 0;
 
-    /* Edge UITOFP i64 (MSB set -> f64 and f32) and FPTOUI (neg, NaN, >2^32, >2^63, >2^64). */
+    // Edge UITOFP i64 (MSB set -> f64 and f32) and FPTOUI (neg, NaN, >2^32, >2^63, >2^64).
     em_mov_imm_i(f, EIR_T_I64, 0, (int64_t)UINT64_C(0x8000000000000001));
     em_mov_imm_i(f, EIR_T_I64, 1, (int64_t)UINT64_C(0xFFFFFFFFFFFFFF80));
     em_val1_r(f, EIR_OP_UITOFP, EIR_T_F64, EIR_T_I64, 0, 0);
@@ -1613,7 +1611,7 @@ static void test_ops_casts_and_math(void) {
         off += 8;
     }
 
-    /* SDIV/SREM edge cases: div-by-zero -> 0, INT64_MIN / -1 -> INT64_MIN / 0. */
+    // SDIV/SREM edge cases: div-by-zero -> 0, INT64_MIN / -1 -> INT64_MIN / 0.
     em_mov_imm_i(f, EIR_T_I64, 4, INT64_MIN);
     em_mov_imm_i(f, EIR_T_I64, 5, -1);
     em_mov_imm_i(f, EIR_T_I64, 6, 0);
@@ -1627,7 +1625,7 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(f, EIR_T_I64, 9, off);
     off += 8;
 
-    /* Vector integer ALU + shifts (including shift >= ebits), v2f32 fcmp -> v2i64 -> select. */
+    // Vector integer ALU + shifts (including shift >= ebits), v2f32 fcmp -> v2i64 -> select.
     int32_t va4[4] = { -16, 32, 100, -100 };
     int32_t vb4[4] = { 2, 35, 1, 64 };
     uint32_t cva = mb_v128(&mb, va4);
@@ -1661,8 +1659,8 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(f, EIR_T_V2F32, 11, off);
     off += 8;
 
-    /* All 15 math callees on f64 + live hw INT (0..11, both SysV caller-saved and
-     * callee-saved) + live hw VEC (0..11, including 128-bit v4f32) preservation! */
+    // All 15 math callees on f64 + live hw INT (0..11, both SysV caller-saved and
+    // callee-saved) + live hw VEC (0..11, including 128-bit v4f32) preservation!
     for (unsigned s = 0; s < 12; s++)
         em_mov_imm_i(f, EIR_T_I64, s, (int64_t)(2000 + s * 19));
     for (unsigned s = 0; s < 11; s++)
@@ -1670,7 +1668,7 @@ static void test_ops_casts_and_math(void) {
     float live_v11[4] = { 11.5f, -12.5f, 13.5f, -14.5f };
     em_mov_imm_pool(f, EIR_T_V4F32, 11, mb_v128(&mb, live_v11));
 
-    em_mov_imm_pool(f, EIR_T_F64, 12, mb_f64(&mb, 1.375)); /* frame-backed VEC slot 12! */
+    em_mov_imm_pool(f, EIR_T_F64, 12, mb_f64(&mb, 1.375)); // frame-backed VEC slot 12!
     em_mov_imm_pool(f, EIR_T_F64, 13, mb_f64(&mb, 0.625));
     for (uint8_t mc = 0; mc < EIR_MATH_COUNT; mc++) {
         unsigned ar = eir_math_callee_arity(mc);
@@ -1685,7 +1683,7 @@ static void test_ops_casts_and_math(void) {
         em_store_abs(f, EIR_T_F64, 14, off);
         off += 8;
     }
-    /* Store all 12 preserved hw INT + 12 preserved hw VEC slots after CALL_MATH. */
+    // Store all 12 preserved hw INT + 12 preserved hw VEC slots after CALL_MATH.
     unsigned math_live_off = off;
     for (unsigned s = 0; s < 12; s++) {
         em_store_abs(f, EIR_T_I64, s, off);
@@ -1698,8 +1696,8 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(f, EIR_T_V4F32, 11, off);
     off += 16;
 
-    /* fmod.f64(x, ±1.0) inlined fast-path: test positive, negative, and -2.0 (-0.0 sign!)
-     * targeting BOTH a hw VEC slot (0) AND a frame-backed VEC slot (14 >= 12)! */
+    // fmod.f64(x, ±1.0) inlined fast-path: test positive, negative, and -2.0 (-0.0 sign!)
+    // targeting BOTH a hw VEC slot (0) AND a frame-backed VEC slot (14 >= 12)!
     double fmod1_xs[3] = { 3.75, -3.75, -2.0 };
     uint32_t c_p1 = mb_f64(&mb, 1.0);
     uint32_t c_m1 = mb_f64(&mb, -1.0);
@@ -1708,7 +1706,7 @@ static void test_ops_casts_and_math(void) {
         em_mov_imm_pool(f, EIR_T_F64, 12, mb_f64(&mb, fmod1_xs[xi]));
         for (int neg = 0; neg < 2; neg++) {
             uint32_t cm = neg ? c_m1 : c_p1;
-            /* hw dst (slot 0) */
+            // hw dst (slot 0)
             buf_u8(&f->ops, EIR_OP_CALL_MATH);
             buf_u8(&f->ops, EIR_MATH_FMOD);
             buf_u8(&f->ops, EIR_T_F64);
@@ -1719,7 +1717,7 @@ static void test_ops_casts_and_math(void) {
             buf_uleb(&f->imms, cm);
             em_store_abs(f, EIR_T_F64, 0, off);
             off += 8;
-            /* frame-backed dst (slot 14 >= 12): regression for S0X clobber bug! */
+            // frame-backed dst (slot 14 >= 12): regression for S0X clobber bug!
             buf_u8(&f->ops, EIR_OP_CALL_MATH);
             buf_u8(&f->ops, EIR_MATH_FMOD);
             buf_u8(&f->ops, EIR_T_F64);
@@ -1733,7 +1731,7 @@ static void test_ops_casts_and_math(void) {
         }
     }
 
-    /* f32 round(0.49999997f): tests float-precision round vs double-widened round. */
+    // f32 round(0.49999997f): tests float-precision round vs double-widened round.
     em_mov_imm_pool(f, EIR_T_F32, 15, mb_f32(&mb, 0.49999997f));
     buf_u8(&f->ops, EIR_OP_CALL_MATH);
     buf_u8(&f->ops, EIR_MATH_ROUND);
@@ -1744,20 +1742,20 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(f, EIR_T_F32, 15, off);
     off += 4;
 
-    /* Dense SWITCH with duplicate key (first-wins -> b2, not b3). */
+    // Dense SWITCH with duplicate key (first-wins -> b2, not b3).
     em_mov_imm_i(f, EIR_T_I32, 10, 2);
     buf_u8(&f->ops, EIR_OP_SWITCH);
     buf_u8(&f->ops, EIR_T_I32);
     buf_slot(&f->regs, 10);
-    buf_uleb(&f->imms, 5); /* ncases */
-    buf_uleb(&f->imms, 5); /* default -> b5 */
+    buf_uleb(&f->imms, 5); // ncases
+    buf_uleb(&f->imms, 5); // default -> b5
     int64_t sw_vals[5] = { 0, 1, 2, 2, 3 };
     uint32_t sw_tgts[5] = { 1, 1, 2, 3, 4 };
     for (int k = 0; k < 5; k++) {
         buf_sleb(&f->imms, sw_vals[k]);
         buf_uleb(&f->imms, sw_tgts[k]);
     }
-    /* b1..b5: store block tag and ret. */
+    // b1..b5: store block tag and ret.
     for (uint32_t b = 1; b <= 5; b++) {
         em_mov_imm_i(f, EIR_T_I32, 11, (int64_t)(100 + b));
         em_store_abs(f, EIR_T_I32, 11, off);
@@ -1779,7 +1777,7 @@ static void test_ops_casts_and_math(void) {
         float gv11[4] = { 0 };
         memcpy(gv11, mem + math_live_off + 96u + 88u, 16);
         CHECK(gv11[0] == 11.5f && gv11[3] == -14.5f, "CALL_MATH live 128-bit VEC[11] clobbered");
-        /* Explicit check on frame-backed fmod(3.75, 1.0) == 0.75 and fmod(-3.75, 1.0) == -0.75. */
+        // Explicit check on frame-backed fmod(3.75, 1.0) == 0.75 and fmod(-3.75, 1.0) == -0.75.
         double fm_pos = 0.0, fm_neg = 0.0;
         memcpy(&fm_pos, mem + fmod1_off + 8u, 8);
         memcpy(&fm_neg, mem + fmod1_off + 40u, 8);
@@ -1788,15 +1786,15 @@ static void test_ops_casts_and_math(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* Part B: Packed FP ALU, packed int ICMP, vector CALL_MATH, vector casts,
-     * BITCAST across int/fp/vec, sparse binary-search SWITCH, small linear SWITCH,
-     * and BR_CMP with EIR_BRCMP_IS_FCMP (all 16 predicates on ordered + NaN). */
+    // Part B: Packed FP ALU, packed int ICMP, vector CALL_MATH, vector casts,
+    // BITCAST across int/fp/vec, sparse binary-search SWITCH, small linear SWITCH,
+    // and BR_CMP with EIR_BRCMP_IS_FCMP (all 16 predicates on ordered + NaN).
     mb_init(&mb);
     uint32_t sv2 = mb_sig(&mb, NULL, 0, NULL, 0);
     FnB* g = mb_fn(&mb, sv2, 1, 16, 16);
     unsigned goff = 0;
 
-    /* 1. Packed FP vector ALU: FADD/FSUB/FMUL/FDIV/FNEG/FMIN/FMAX on v4f32 & v2f64. */
+    // 1. Packed FP vector ALU: FADD/FSUB/FMUL/FDIV/FNEG/FMIN/FMAX on v4f32 & v2f64.
     float fa[4] = { 1.5f, -4.0f, 9.25f, 0.5f };
     float fb[4] = { 2.0f, 3.0f, -1.25f, 4.0f };
     double da[2] = { 6.5, -3.25 };
@@ -1821,7 +1819,7 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(g, EIR_T_V2F64, 5, goff);
     goff += 16;
 
-    /* 2. Packed integer ICMP on v4i32 and v2i64 (signed + unsigned preds). */
+    // 2. Packed integer ICMP on v4i32 and v2i64 (signed + unsigned preds).
     int32_t ia4[4] = { -5, 10, 0, INT32_MIN };
     int32_t ib4[4] = { 5, 10, -1, 1 };
     int64_t ia2[2] = { -100, INT64_C(0x7000000000000000) };
@@ -1853,7 +1851,7 @@ static void test_ops_casts_and_math(void) {
         goff += 16;
     }
 
-    /* 3. Vector CALL_MATH (inlined SQRT/FABS/FLOOR + out-of-line SIN/POW/FMOD). */
+    // 3. Vector CALL_MATH (inlined SQRT/FABS/FLOOR + out-of-line SIN/POW/FMOD).
     float mf4[4] = { 4.0f, 9.25f, 1.5f, 2.25f };
     float mf4b[4] = { 2.0f, 0.5f, 3.0f, 1.5f };
     double md2[2] = { 1.75, 4.5 };
@@ -1888,7 +1886,7 @@ static void test_ops_casts_and_math(void) {
         goff += 16;
     }
 
-    /* 4. Vector casts: FPEXT, FPTRUNC, SITOFP, UITOFP (incl. i64 MSB set), FPTOSI, FPTOUI. */
+    // 4. Vector casts: FPEXT, FPTRUNC, SITOFP, UITOFP (incl. i64 MSB set), FPTOSI, FPTOUI.
     float v2f_in[4] = { -3.5f, 7.25f, 0.0f, 0.0f };
     uint64_t uq2[2] = { UINT64_C(0x8000000000000005), UINT64_C(42) };
     double d_ui[2] = { -1.0, 1.1e19 };
@@ -1930,8 +1928,8 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(g, EIR_T_V2I64, 12, goff);
     goff += 16;
 
-    /* 5. BITCAST across int/fp/vec (i32<->f32, i64<->f64, i64<->v2f32, v4i32<->v4f32). */
-    em_mov_imm_i(g, EIR_T_I32, 0, 0x3FC00000); /* 1.5f */
+    // 5. BITCAST across int/fp/vec (i32<->f32, i64<->f64, i64<->v2f32, v4i32<->v4f32).
+    em_mov_imm_i(g, EIR_T_I32, 0, 0x3FC00000); // 1.5f
     em_val1_r(g, EIR_OP_BITCAST, EIR_T_F32, EIR_T_I32, 15, 0);
     em_val1_r(g, EIR_OP_BITCAST, EIR_T_I32, EIR_T_F32, 1, 15);
     em_store_abs(g, EIR_T_F32, 15, goff);
@@ -1939,7 +1937,7 @@ static void test_ops_casts_and_math(void) {
     em_store_abs(g, EIR_T_I32, 1, goff);
     goff += 4;
 
-    em_mov_imm_i(g, EIR_T_I64, 2, INT64_C(0x400921FB54442D18)); /* pi */
+    em_mov_imm_i(g, EIR_T_I64, 2, INT64_C(0x400921FB54442D18)); // pi
     em_val1_r(g, EIR_OP_BITCAST, EIR_T_F64, EIR_T_I64, 15, 2);
     em_val1_r(g, EIR_OP_BITCAST, EIR_T_I64, EIR_T_F64, 3, 15);
     em_val1_r(g, EIR_OP_BITCAST, EIR_T_V2F32, EIR_T_I64, 14, 2);
@@ -1960,8 +1958,8 @@ static void test_ops_casts_and_math(void) {
     buf_free(&pay2);
     mb_free(&mb);
 
-    /* Part C: Sparse SWITCH (binary search, ncases=10 non-dense), small linear SWITCH
-     * (ncases=2), and BR_CMP with EIR_BRCMP_IS_FCMP across ALL 16 predicates (ordered + NaN). */
+    // Part C: Sparse SWITCH (binary search, ncases=10 non-dense), small linear SWITCH
+    // (ncases=2), and BR_CMP with EIR_BRCMP_IS_FCMP across ALL 16 predicates (ordered + NaN).
     mb_init(&mb);
     uint32_t sv3 = mb_sig(&mb, NULL, 0, NULL, 0);
     EirType tp_i[1] = { EIR_T_I64 }, tr_i[1] = { EIR_T_I32 };
@@ -1969,7 +1967,7 @@ static void test_ops_casts_and_math(void) {
     EirType tp_ff[2] = { EIR_T_F64, EIR_T_F64 };
     uint32_t sig_fc = mb_sig(&mb, tp_ff, 2, tr_i, 1);
 
-    /* Func 0: call sparse switch (Func 1), linear switch (Func 2), and all 16 fcmp BR_CMPs (Funcs 3..18). */
+    // Func 0: call sparse switch (Func 1), linear switch (Func 2), and all 16 fcmp BR_CMPs (Funcs 3..18).
     FnB* e3 = mb_fn(&mb, sv3, 1, 4, 4);
     unsigned o3 = 0;
     int64_t sparse_queries[4] = { 10, 50000, 9999999, 12345 };
@@ -1994,7 +1992,7 @@ static void test_ops_casts_and_math(void) {
         em_store_abs(e3, EIR_T_I32, 1, o3);
         o3 += 4;
     }
-    /* Test all 16 EIR_FCMP_* predicates via BR_CMP on (1.0, 2.0), (2.0, 2.0), (NAN, 1.0). */
+    // Test all 16 EIR_FCMP_* predicates via BR_CMP on (1.0, 2.0), (2.0, 2.0), (NAN, 1.0).
     double fpairs[3][2] = { { 1.0, 2.0 }, { 2.0, 2.0 }, { NAN, 1.0 } };
     for (int pi = 0; pi < 3; pi++) {
         em_mov_imm_pool(e3, EIR_T_F64, 0, mb_f64(&mb, fpairs[pi][0]));
@@ -2012,14 +2010,14 @@ static void test_ops_casts_and_math(void) {
     }
     em_ret_void(e3);
 
-    /* Func 1: sparse 10-case SWITCH (exercises emit_switch_bsearch). */
+    // Func 1: sparse 10-case SWITCH (exercises emit_switch_bsearch).
     FnB* fsp = mb_fn(&mb, sig_sw, 12, 2, 0);
     int64_t sp_keys[10] = { 10, 500, 1200, 8000, 50000, 120000, 400000, 1000000, 5000000, 9999999 };
     buf_u8(&fsp->ops, EIR_OP_SWITCH);
     buf_u8(&fsp->ops, EIR_T_I64);
     buf_slot(&fsp->regs, 0);
     buf_uleb(&fsp->imms, 10);
-    buf_uleb(&fsp->imms, 11); /* default */
+    buf_uleb(&fsp->imms, 11); // default
     for (unsigned k = 0; k < 10; k++) {
         buf_sleb(&fsp->imms, sp_keys[k]);
         buf_uleb(&fsp->imms, k + 1u);
@@ -2030,7 +2028,7 @@ static void test_ops_casts_and_math(void) {
         em_ret_regs(fsp, r1, 1);
     }
 
-    /* Func 2: small linear 2-case SWITCH (ncases < 4). */
+    // Func 2: small linear 2-case SWITCH (ncases < 4).
     FnB* flin = mb_fn(&mb, sig_sw, 4, 2, 0);
     buf_u8(&flin->ops, EIR_OP_SWITCH);
     buf_u8(&flin->ops, EIR_T_I64);
@@ -2047,7 +2045,7 @@ static void test_ops_casts_and_math(void) {
         em_ret_regs(flin, r1, 1);
     }
 
-    /* Funcs 3..18: one function per EIR_FCMP_* predicate using BR_CMP + EIR_BRCMP_IS_FCMP. */
+    // Funcs 3..18: one function per EIR_FCMP_* predicate using BR_CMP + EIR_BRCMP_IS_FCMP.
     for (unsigned p = 0; p < 16; p++) {
         FnB* fc = mb_fn(&mb, sig_fc, 4, 1, 2);
         buf_u8(&fc->ops, EIR_OP_BR_CMP);
@@ -2058,13 +2056,13 @@ static void test_ops_casts_and_math(void) {
         buf_slot(&fc->regs, 1);
         buf_uleb(&fc->imms, 1);
         buf_uleb(&fc->imms, 2);
-        /* b1 (true): slot0 = 1; br b3 */
+        // b1 (true): slot0 = 1; br b3
         em_mov_imm_i(fc, EIR_T_I32, 0, 1);
         em_br(fc, 3);
-        /* b2 (false): slot0 = 0; br b3 */
+        // b2 (false): slot0 = 0; br b3
         em_mov_imm_i(fc, EIR_T_I32, 0, 0);
         em_br(fc, 3);
-        /* b3: ret slot0 */
+        // b3: ret slot0
         unsigned r0[1] = { 0 };
         em_ret_regs(fc, r0, 1);
     }
@@ -2090,7 +2088,7 @@ static void test_ops_casts_and_math(void) {
     printf("ok\n");
 }
 
-/* ---- Test 8: CALL_RUNTIME (HOST_COMMIT + GSM_DECODE) --------------------- */
+// ---- Test 8: CALL_RUNTIME (HOST_COMMIT + GSM_DECODE) ---------------------
 
 typedef struct {
     int commits;
@@ -2209,7 +2207,7 @@ static void test_call_runtime(void) {
     uint64_t ilive = (1ull << 0) | (1ull << 13);
     uint64_t vlive = (1ull << 1);
 
-    /* host_commit(100) -> slot 3 */
+    // host_commit(100) -> slot 3
     buf_u8(&f->ops, EIR_OP_CALL_RUNTIME);
     buf_u8(&f->ops, 0);
     buf_uleb(&f->imms, EIR_INTRIN_HOST_COMMIT);
@@ -2218,7 +2216,7 @@ static void test_call_runtime(void) {
     buf_slot(&f->regs, 3);
     buf_slot(&f->regs, 2);
 
-    /* gsm_decode(dst=512, src=256, bytes=8, samples=8) -> slot 4 */
+    // gsm_decode(dst=512, src=256, bytes=8, samples=8) -> slot 4
     em_mov_imm_i(f, EIR_T_PTR, 5, 512);
     em_mov_imm_i(f, EIR_T_PTR, 6, 256);
     em_mov_imm_i(f, EIR_T_I32, 7, 8);
@@ -2240,8 +2238,8 @@ static void test_call_runtime(void) {
     em_ret_void(f);
 
     Buf pay = mb_finish(&mb);
-    /* Run interpreter and JIT with fresh callback state each so commit count
-     * starts identically at 0 for both engines! */
+    // Run interpreter and JIT with fresh callback state each so commit count
+    // starts identically at 0 for both engines!
     char err[256] = { 0 };
     EirModule m;
     EirJitModule jm;
@@ -2272,11 +2270,11 @@ static void test_call_runtime(void) {
     CHECK(memcmp(mi.base, mj.base, 600) == 0, "CALL_RUNTIME memory mismatch");
     CHECK(sj.commits == 1 && sj.total_frames == 100 && sj.gsm_calls == 1, "unexpected callback counts");
 
-    /* Error / abort / longjmp unwind paths on the same compiled module:
-     *   (a) host_commit callback failure -> returns -1
-     *   (b) gsm_decode built-in decoder (gsm_decode_cb == NULL) rejects truncated 8-byte input -> returns -1
-     *   (c) gsm_decode callback failure -> returns -1
-     *   (d) host_commit without callback + cancel_flag=1 -> returns cancelled=1. */
+    // Error / abort / longjmp unwind paths on the same compiled module:
+    //   (a) host_commit callback failure -> returns -1
+    //   (b) gsm_decode built-in decoder (gsm_decode_cb == NULL) rejects truncated 8-byte input -> returns -1
+    //   (c) gsm_decode callback failure -> returns -1
+    //   (d) host_commit without callback + cancel_flag=1 -> returns cancelled=1.
     {
         EirExecCtx cf = { 0 };
         cf.mem = mj.base;
@@ -2309,11 +2307,11 @@ static void test_call_runtime(void) {
     buf_free(&pay);
     mb_free(&mb);
 
-    /* (e) host_commit with NULL callback + cancel_flag=1 -> returns 1 (no abort),
-     * (f) gsm_decode negative lengths & OOB guest spans -> clean longjmp abort (-1),
-     * (g) cancel_flag=1 inside CALL_MATH (sin/cos) -> clean longjmp abort (-1). */
+    // (e) host_commit with NULL callback + cancel_flag=1 -> returns 1 (no abort),
+    // (f) gsm_decode negative lengths & OOB guest spans -> clean longjmp abort (-1),
+    // (g) cancel_flag=1 inside CALL_MATH (sin/cos) -> clean longjmp abort (-1).
     {
-        /* host_commit with no callback checks *cancel_flag. */
+        // host_commit with no callback checks *cancel_flag.
         ModB cm;
         mb_init(&cm);
         uint32_t csv = mb_sig(&cm, NULL, 0, NULL, 0);
@@ -2340,15 +2338,15 @@ static void test_call_runtime(void) {
         mb_free(&cm);
     }
     {
-        /* gsm_decode OOB guest span & negative length checks. */
+        // gsm_decode OOB guest span & negative length checks.
         struct {
             uint32_t dst, src;
             int32_t sb, ds;
         } bad_gsm[4] = {
-            { 512, 256, -1, 8 },           /* negative src_bytes */
-            { 512, 256, 8, -4 },           /* negative dst_samples */
-            { (1u << 20) - 4, 256, 8, 8 }, /* dst OOB (8*2=16 > 4) */
-            { 512, (1u << 20) - 2, 8, 8 }, /* src OOB (8 > 2) */
+            { 512, 256, -1, 8 },           // negative src_bytes
+            { 512, 256, 8, -4 },           // negative dst_samples
+            { (1u << 20) - 4, 256, 8, 8 }, // dst OOB (8*2=16 > 4)
+            { 512, (1u << 20) - 2, 8, 8 }, // src OOB (8 > 2)
         };
         for (int bi = 0; bi < 4; bi++) {
             ModB gm;
@@ -2395,7 +2393,7 @@ static void test_call_runtime(void) {
     printf("ok\n");
 }
 
-/* ---- Test 9: Module FTZ/DAZ flushing & host MXCSR restoration ------------ */
+// ---- Test 9: Module FTZ/DAZ flushing & host MXCSR restoration ------------
 
 static uint32_t read_mxcsr(void) {
     uint32_t m = 0;
@@ -2408,7 +2406,7 @@ static void check_fp_ctrl_cancel_restore(uint8_t callee, uint8_t flags, uint32_t
 static void test_ftz_daz(void) {
     printf("  module FTZ/DAZ flushing & host MXCSR restoration ... ");
     uint32_t mxcsr_before = read_mxcsr();
-    /* Ensure host starts with FTZ|DAZ cleared for the test. */
+    // Ensure host starts with FTZ|DAZ cleared for the test.
     uint32_t clean = mxcsr_before & ~0x8040u;
     __asm__ __volatile__("ldmxcsr %0" : : "m"(clean));
 
@@ -2419,7 +2417,7 @@ static void test_ftz_daz(void) {
         mb.flags = ftz ? EIR_FLAG_FTZ : 0;
         uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
         FnB* f = mb_fn(&mb, sv, 1, 0, 3);
-        /* Subnormal f32: 1e-40f + 0.0f -> preserved when ftz=0, flushed to 0 when ftz=1. */
+        // Subnormal f32: 1e-40f + 0.0f -> preserved when ftz=0, flushed to 0 when ftz=1.
         em_mov_imm_pool(f, EIR_T_F32, 0, mb_f32(&mb, 1e-40f));
         em_mov_imm_pool(f, EIR_T_F32, 1, mb_f32(&mb, 0.0f));
         em_val2_rr(f, EIR_OP_FADD, EIR_T_F32, EIR_T_F32, 2, 0, 1);
@@ -2444,8 +2442,8 @@ static void test_ftz_daz(void) {
     CHECK(out_noftz != 0, "subnormal was unexpectedly flushed with FTZ=0");
     CHECK(out_ftz == 0, "subnormal was NOT flushed with FTZ=1 (bits=0x%08x)", out_ftz);
 
-    /* Verify host MXCSR FTZ/DAZ bits are STILL restored after a longjmp abort
-     * from inside an EIR_FLAG_FTZ module (cancel_flag=1 inside sin/cos stub)! */
+    // Verify host MXCSR FTZ/DAZ bits are STILL restored after a longjmp abort
+    // from inside an EIR_FLAG_FTZ module (cancel_flag=1 inside sin/cos stub)!
     check_fp_ctrl_cancel_restore(EIR_MATH_SIN, EIR_FLAG_FTZ, 0x8040u, "ftz");
 
     __asm__ __volatile__("ldmxcsr %0" : : "m"(mxcsr_before));
@@ -2459,7 +2457,7 @@ static uint64_t run_rz_f64_add_case(uint8_t flags) {
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
     FnB* f = mb_fn(&mb, sv, 1, 0, 3);
     em_mov_imm_pool(f, EIR_T_F64, 0, mb_f64(&mb, 1.0));
-    em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, 1.6653345369377348e-16)); /* 1.5 * 2^-53 */
+    em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, 1.6653345369377348e-16)); // 1.5 * 2^-53
     em_val2_rr(f, EIR_OP_FADD, EIR_T_F64, EIR_T_F64, 2, 0, 1);
     em_store_abs(f, EIR_T_F64, 2, 0);
     em_ret_void(f);
@@ -2539,7 +2537,7 @@ static void test_rz_rounding(void) {
     printf("ok\n");
 }
 
-/* ---- Test 10: Hostile TRAP, UNREACHABLE, ALLOCA OOB, guard bands, base narrowing */
+// ---- Test 10: Hostile TRAP, UNREACHABLE, ALLOCA OOB, guard bands, base narrowing
 
 static sigjmp_buf g_segv_jmp;
 static volatile sig_atomic_t g_segv_hit;
@@ -2566,7 +2564,7 @@ static int hc_unwind_cb(void* ud, int32_t frames, int32_t* out_cancelled) {
 static void test_hostile_and_security(void) {
     printf("  hostile TRAP/UNREACHABLE/ALLOCA-OOB, guard bands, ADR 0006 base narrowing ... ");
 
-    /* 1. TRAP & UNREACHABLE -> SIGILL (ud2). */
+    // 1. TRAP & UNREACHABLE -> SIGILL (ud2).
     EirOp term_ops[2] = { EIR_OP_TRAP, EIR_OP_UNREACHABLE };
     for (int i = 0; i < 2; i++) {
         ModB mb;
@@ -2582,13 +2580,13 @@ static void test_hostile_and_security(void) {
         mb_free(&mb);
     }
 
-    /* 2. ALLOCA arena exhaustion -> SIGILL (ud2). */
+    // 2. ALLOCA arena exhaustion -> SIGILL (ud2).
     {
         ModB mb;
         mb_init(&mb);
         uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
         FnB* f = mb_fn(&mb, sv, 1, 1, 0);
-        em_alloca(f, 0, 8192, 16); /* > 4096 arena in run_jit_fork_status */
+        em_alloca(f, 0, 8192, 16); // > 4096 arena in run_jit_fork_status
         em_ret_void(f);
         Buf pay = mb_finish(&mb);
         int st = run_jit_fork_status(&pay);
@@ -2597,7 +2595,7 @@ static void test_hostile_and_security(void) {
         mb_free(&mb);
     }
 
-    /* 3. Guard-band reservation fault test (low guard, boundary, high guard, top-edge). */
+    // 3. Guard-band reservation fault test (low guard, boundary, high guard, top-edge).
     {
         EirMem mem;
         char err[128] = { 0 };
@@ -2624,9 +2622,9 @@ static void test_hostile_and_security(void) {
         eir_jit_mem_free(&mem);
     }
 
-    /* 4. ADR 0006 §3 base-register narrowing (WIDE_BASE = 0x3000000C0 -> 0xC0)
-     *    on BOTH hw-backed base (slot 0) and frame-backed base (slot 14),
-     *    covering LOAD, STORE, STORE_IMM, short MEMSET (<=32), long MEMSET (>32). */
+    // 4. ADR 0006 §3 base-register narrowing (WIDE_BASE = 0x3000000C0 -> 0xC0)
+    //    on BOTH hw-backed base (slot 0) and frame-backed base (slot 14),
+    //    covering LOAD, STORE, STORE_IMM, short MEMSET (<=32), long MEMSET (>32).
     {
         const uint64_t WIDE_BASE = UINT64_C(0x3000000C0);
         const uint32_t WRAPPED = (uint32_t)WIDE_BASE;
@@ -2635,10 +2633,10 @@ static void test_hostile_and_security(void) {
         uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
         FnB* f = mb_fn(&mb, sv, 1, 16, 0);
 
-        em_mov_imm_i(f, EIR_T_I64, 0, (int64_t)WIDE_BASE);  /* hw slot */
-        em_mov_imm_i(f, EIR_T_I64, 14, (int64_t)WIDE_BASE); /* frame slot */
+        em_mov_imm_i(f, EIR_T_I64, 0, (int64_t)WIDE_BASE);  // hw slot
+        em_mov_imm_i(f, EIR_T_I64, 14, (int64_t)WIDE_BASE); // frame slot
 
-        /* STORE_IMM via hw base at +0. */
+        // STORE_IMM via hw base at +0.
         buf_u8(&f->ops, EIR_OP_STORE);
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops, EIR_MEM_HAS_BASE | EIR_STORE_VAL_IMM);
@@ -2646,11 +2644,11 @@ static void test_hostile_and_security(void) {
         buf_sleb(&f->imms, 0);
         buf_sleb(&f->imms, 0x5AFE5A7E);
 
-        /* LOAD via frame base at +0 -> slot 15, STORE via frame base at +4. */
+        // LOAD via frame base at +0 -> slot 15, STORE via frame base at +4.
         em_load_base(f, EIR_T_I32, 15, 14, 0);
         em_store_base(f, EIR_T_I32, 15, 14, 4);
 
-        /* Short MEMSET (12 bytes) via hw base at +16. */
+        // Short MEMSET (12 bytes) via hw base at +16.
         buf_u8(&f->ops, EIR_OP_MEMSET);
         buf_u8(&f->ops, EIR_MEM_HAS_BASE);
         buf_slot(&f->regs, 0);
@@ -2658,7 +2656,7 @@ static void test_hostile_and_security(void) {
         buf_sleb(&f->imms, 0xAB);
         buf_uleb(&f->imms, 12);
 
-        /* Long MEMSET (40 bytes) via frame base at +64. */
+        // Long MEMSET (40 bytes) via frame base at +64.
         buf_u8(&f->ops, EIR_OP_MEMSET);
         buf_u8(&f->ops, EIR_MEM_HAS_BASE);
         buf_slot(&f->regs, 14);
@@ -2682,7 +2680,7 @@ static void test_hostile_and_security(void) {
         mb_free(&mb);
     }
 
-    /* 5. Unknown opcode rejected by BOTH validator gate and JIT backend. */
+    // 5. Unknown opcode rejected by BOTH validator gate and JIT backend.
     {
         ModB mb;
         mb_init(&mb);
@@ -2690,7 +2688,7 @@ static void test_hostile_and_security(void) {
         FnB* f = mb_fn(&mb, sv, 1, 0, 0);
         em_ret_void(f);
         Buf pay = mb_finish(&mb);
-        size_t op_off = pay.len - 1; /* last byte is the single RET opcode */
+        size_t op_off = pay.len - 1; // last byte is the single RET opcode
 
         EirModule m;
         char err[256] = { 0 };
@@ -2699,7 +2697,7 @@ static void test_hostile_and_security(void) {
 
         pay.data[op_off] = EIR_OP_RET;
         CHECK(eir_module_parse(pay.data, pay.len, &m, err, sizeof(err)) == 0, "clean parse failed");
-        pay.data[op_off] = 0xEE; /* mutate aliased ops stream post-gate */
+        pay.data[op_off] = 0xEE; // mutate aliased ops stream post-gate
         EirJitModule jm;
         err[0] = 0;
         CHECK(eir_jit_compile_module(&m, &jm, err, sizeof(err)) != 0 && err[0] != 0,
@@ -2709,8 +2707,8 @@ static void test_hostile_and_security(void) {
         mb_free(&mb);
     }
 
-    /* 6. Hostile HOST_COMMIT frame counts (<0 and >EIR_MAX_HOST_COMMIT_FRAMES)
-     *    rejected cleanly by JIT runtime, plus deterministic loop unwind on cancel. */
+    // 6. Hostile HOST_COMMIT frame counts (<0 and >EIR_MAX_HOST_COMMIT_FRAMES)
+    //    rejected cleanly by JIT runtime, plus deterministic loop unwind on cancel.
     {
         const int32_t bad_frames[2] = { -1, (int32_t)(EIR_MAX_HOST_COMMIT_FRAMES + 1u) };
         for (int bi = 0; bi < 2; bi++) {
@@ -2753,15 +2751,15 @@ static void test_hostile_and_security(void) {
             mb_free(&mb);
         }
 
-        /* Deterministic loop unwind on HOST_COMMIT cancel (parity with interpreter). */
+        // Deterministic loop unwind on HOST_COMMIT cancel (parity with interpreter).
         ModB mb;
         mb_init(&mb);
         uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
         FnB* f = mb_fn(&mb, sv, 3, 5, 0);
-        /* B0: r0 = 0; br B1 */
+        // B0: r0 = 0; br B1
         em_mov_imm_i(f, EIR_T_I32, 0, 0);
         em_br(f, 1);
-        /* B1: r0 += 1; r1 = host_commit(256); if (r1 != 0) br B2 else br B1 */
+        // B1: r0 += 1; r1 = host_commit(256); if (r1 != 0) br B2 else br B1
         em_mov_imm_i(f, EIR_T_I32, 2, 1);
         em_val2_rr(f, EIR_OP_ADD, EIR_T_I32, EIR_T_I32, 0, 0, 2);
         em_mov_imm_i(f, EIR_T_I32, 3, 256);
@@ -2771,7 +2769,7 @@ static void test_hostile_and_security(void) {
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 3);
         em_brcmp_i(f, EIR_T_I32, EIR_ICMP_NE, 1, 0, 2, 1);
-        /* B2: mem[0] = r0; ret */
+        // B2: mem[0] = r0; ret
         em_store_abs(f, EIR_T_I32, 0, 0);
         em_ret_void(f);
 
@@ -2820,7 +2818,7 @@ static int sleep_commit_cb(void* ud, int32_t frames, int32_t* out_cancel) {
         (*calls)++;
     }
     (void)frames;
-    /* Brief sleep lets helper threads finish spinning and park on cv_work. */
+    // Brief sleep lets helper threads finish spinning and park on cv_work.
     usleep(2000);
     if (out_cancel) {
         *out_cancel = 0;
@@ -2841,7 +2839,7 @@ static void em_pfor_call(FnB* f, uint64_t live_i, uint64_t live_v, int64_t tbl, 
 }
 
 static void emit_parallel_multiwave_worker(FnB* fw, uint32_t d_scale) {
-    /* Worker: alloca(64,16) + memset + store/load + sin((idx*17+3)*0.25) -> [ctx + idx*8]. */
+    // Worker: alloca(64,16) + memset + store/load + sin((idx*17+3)*0.25) -> [ctx + idx*8].
     em_alloca(fw, 2, 64, 16);
     buf_u8(&fw->ops, EIR_OP_MEMSET);
     buf_u8(&fw->ops, EIR_MEM_HAS_BASE);
@@ -2904,8 +2902,8 @@ static Buf build_parallel_multiwave_payload(void) {
     uint32_t tbl = mb_icall(&mb, sw, ent, 1);
     emit_parallel_multiwave_worker(fw, d_scale);
 
-    /* Entry: seed 12 INT + 12 VEC slots; run 6 waves (64, 2, 3, 17, 1, 0) with a
-     * host_commit sleep after wave 0 to exercise cv_work wakeup and partial-worker waves. */
+    // Entry: seed 12 INT + 12 VEC slots; run 6 waves (64, 2, 3, 17, 1, 0) with a
+    // host_commit sleep after wave 0 to exercise cv_work wakeup and partial-worker waves.
     for (unsigned s = 0; s < 12; s++) {
         em_mov_imm_i(f0, EIR_T_I64, s, (int64_t)(0x10000 + s * 31));
         em_mov_imm_pool(f0, EIR_T_F64, s, mb_f64(&mb, 10.5 + (double)s));
@@ -3276,7 +3274,7 @@ static void em_vec_shift_imm(FnB* f, EirOp op, EirType ty, unsigned dst, unsigne
     buf_u8(&f->ops, (uint8_t)op);
     buf_u8(&f->ops, (uint8_t)(ty | (ty << 4)));
     buf_u8(&f->ops, (uint8_t)(2u | EIR_VAL_HAS_IMM));
-    buf_u8(&f->ops, 0x02u); /* rhs is immediate */
+    buf_u8(&f->ops, 0x02u); // rhs is immediate
     buf_slot(&f->regs, dst);
     buf_slot(&f->regs, lhs);
     buf_uleb(&f->imms, pool_idx);
@@ -3334,8 +3332,8 @@ static void emit_fp_select_imm_cases(ModB* mb, FnB* f, uint32_t* off) {
 
     for (int cv = 0; cv < 4; cv++) {
         em_mov_imm_i(f, EIR_T_I32, 0, cv);
-        /* src[2] == +0.0 fast path (andps-only), src[1] == +0.0 fast path (andnps-only),
-         * non-zero FP immediates, and -0.0 immediate (must not trigger +0.0 fast path). */
+        // src[2] == +0.0 fast path (andps-only), src[1] == +0.0 fast path (andnps-only),
+        // non-zero FP immediates, and -0.0 immediate (must not trigger +0.0 fast path).
         em_fp_select_imm(f, EIR_T_F64, 12, 0, 0, 6, 1, d_pos0);
         em_fp_select_imm(f, EIR_T_F64, 13, 0, 1, d_pos0, 0, 7);
         em_fp_select_imm(f, EIR_T_F64, 14, 0, 1, d_neg0, 1, d_val);
@@ -3385,7 +3383,7 @@ static void test_vec_splat_shifts_icmp_and_fp_select(void) {
     FnB* f = mb_fn(&mb, sv, 1, 4, 16);
     uint32_t off = 0;
 
-    /* 1. v4i32 ICMP across all 10 predicates with signed/unsigned boundary lanes. */
+    // 1. v4i32 ICMP across all 10 predicates with signed/unsigned boundary lanes.
     uint32_t a4[4] = { 0x00000000u, 0x7fffffffu, 0x80000000u, 0xffffffffu };
     uint32_t b4[4] = { 0x00000000u, 0x80000000u, 0x7fffffffu, 0x00000000u };
     em_mov_imm_pool(f, EIR_T_V4I32, 0, mb_v128(&mb, a4));
@@ -3396,13 +3394,13 @@ static void test_vec_splat_shifts_icmp_and_fp_select(void) {
         off += 16;
     }
 
-    /* 2. Splatted-constant immediate shifts on v4i32 and v2i64 + non-splatted fallback. */
+    // 2. Splatted-constant immediate shifts on v4i32 and v2i64 + non-splatted fallback.
     emit_splat_shifts_v4i32(&mb, f, 3, 0, &off);
     uint64_t a2[2] = { UINT64_C(0x8000000000000001), UINT64_C(0x7fffffffffffffff) };
     em_mov_imm_pool(f, EIR_T_V2I64, 4, mb_v128(&mb, a2));
     emit_splat_shifts_v2i64(&mb, f, 5, 4, &off);
 
-    /* 3. Branchless scalar FP SELECT (register + immediate +0.0/-0.0/NaN across cond 0..3). */
+    // 3. Branchless scalar FP SELECT (register + immediate +0.0/-0.0/NaN across cond 0..3).
     double d_neg0 = -0.0;
     double d_nan = 0.0 / 0.0;
     float f_neg0 = -0.0f;
@@ -3453,20 +3451,20 @@ static void test_phase1_vex_math_and_scalar_paths(void) {
     FnB* f = mb_fn(&mb, sv, 1, 14, 15);
     int64_t off = 0;
 
-    /* 1. Direct scalar CALL_MATH with arg[1] in xmm0 (slot 0): reg, spilled, imm, and v0==v0. */
+    // 1. Direct scalar CALL_MATH with arg[1] in xmm0 (slot 0): reg, spilled, imm, and v0==v0.
     em_mov_imm_pool(f, EIR_T_F64, 0, mb_f64(&mb, 3.0));
     em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, 2.0));
     em_mov_imm_pool(f, EIR_T_F64, 13, mb_f64(&mb, 5.0));
-    em_call_math2_rr(f, EIR_MATH_POW, EIR_T_F64, 0, (1ull << 0) | (1ull << 13), 2, 1, 0); /* pow(2, 3) = 8 */
+    em_call_math2_rr(f, EIR_MATH_POW, EIR_T_F64, 0, (1ull << 0) | (1ull << 13), 2, 1, 0); // pow(2, 3) = 8
     em_store_abs(f, EIR_T_F64, 2, off);
     off += 8;
-    em_call_math2_rr(f, EIR_MATH_FMOD, EIR_T_F64, 0, (1ull << 0), 3, 13, 0); /* fmod(5, 3) = 2 */
+    em_call_math2_rr(f, EIR_MATH_FMOD, EIR_T_F64, 0, (1ull << 0), 3, 13, 0); // fmod(5, 3) = 2
     em_store_abs(f, EIR_T_F64, 3, off);
     off += 8;
-    em_call_math2_rr(f, EIR_MATH_POW, EIR_T_F64, 0, (1ull << 0), 4, 0, 0); /* pow(3, 3) = 27 */
+    em_call_math2_rr(f, EIR_MATH_POW, EIR_T_F64, 0, (1ull << 0), 4, 0, 0); // pow(3, 3) = 27
     em_store_abs(f, EIR_T_F64, 4, off);
     off += 8;
-    /* pow(imm 4.0, v0=3.0) = 64 */
+    // pow(imm 4.0, v0=3.0) = 64
     buf_u8(&f->ops, EIR_OP_CALL_MATH);
     buf_u8(&f->ops, EIR_MATH_POW);
     buf_u8(&f->ops, EIR_T_F64);
@@ -3478,7 +3476,7 @@ static void test_phase1_vex_math_and_scalar_paths(void) {
     em_store_abs(f, EIR_T_F64, 5, off);
     off += 8;
 
-    /* 2. x64_imul_rri imm32 (0x69) and 64-bit imm > INT32_MAX fallback. */
+    // 2. x64_imul_rri imm32 (0x69) and 64-bit imm > INT32_MAX fallback.
     em_mov_imm_i(f, EIR_T_I32, 0, 17);
     em_val2_ri(f, EIR_OP_MUL, EIR_T_I32, 1, 0, 100000);
     em_store_abs(f, EIR_T_I32, 1, off);
@@ -3488,23 +3486,23 @@ static void test_phase1_vex_math_and_scalar_paths(void) {
     em_store_abs(f, EIR_T_I64, 3, off);
     off += 8;
 
-    /* 3. Scalar FPEXT (f32->f64) and FPTRUNC (f64->f32) with dst!=src and dst==src. */
+    // 3. Scalar FPEXT (f32->f64) and FPTRUNC (f64->f32) with dst!=src and dst==src.
     em_mov_imm_pool(f, EIR_T_F32, 6, mb_f32(&mb, 1.375f));
     em_val1_r(f, EIR_OP_FPEXT, EIR_T_F64, EIR_T_F32, 7, 6);
     em_val1_r(f, EIR_OP_FPTRUNC, EIR_T_F32, EIR_T_F64, 7, 7);
     em_store_abs(f, EIR_T_F32, 7, off);
     off += 4;
 
-    /* 4. VEX 3-byte 0xC4 (slots 8..11), dst==rhs non-commutative FSUB/FDIV w/ spilled lhs, zero-vec pxor. */
+    // 4. VEX 3-byte 0xC4 (slots 8..11), dst==rhs non-commutative FSUB/FDIV w/ spilled lhs, zero-vec pxor.
     float z4[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     float a4[4] = { 10.0f, 20.0f, 30.0f, 40.0f };
     float b4[4] = { 2.0f, 4.0f, 5.0f, 8.0f };
     em_mov_imm_pool(f, EIR_T_V4F32, 8, mb_v128(&mb, z4));
     em_mov_imm_pool(f, EIR_T_V4F32, 9, mb_v128(&mb, a4));
     em_mov_imm_pool(f, EIR_T_V4F32, 10, mb_v128(&mb, b4));
-    em_mov_imm_pool(f, EIR_T_V4F32, 14, mb_v128(&mb, a4));              /* spilled slot 14 */
-    em_val2_rr(f, EIR_OP_FSUB, EIR_T_V4F32, EIR_T_V4F32, 11, 9, 10);  /* v11 = v9 - v10 */
-    em_val2_rr(f, EIR_OP_FDIV, EIR_T_V4F32, EIR_T_V4F32, 10, 14, 10); /* dst==rhs, spilled lhs */
+    em_mov_imm_pool(f, EIR_T_V4F32, 14, mb_v128(&mb, a4));              // spilled slot 14
+    em_val2_rr(f, EIR_OP_FSUB, EIR_T_V4F32, EIR_T_V4F32, 11, 9, 10);  // v11 = v9 - v10
+    em_val2_rr(f, EIR_OP_FDIV, EIR_T_V4F32, EIR_T_V4F32, 10, 14, 10); // dst==rhs, spilled lhs
     em_store_abs(f, EIR_T_V4F32, 8, off);
     off += 16;
     em_store_abs(f, EIR_T_V4F32, 11, off);
@@ -3529,22 +3527,22 @@ static void test_phase2a_liveness_unit(void) {
     EirType r1[] = { EIR_T_I32 };
     uint32_t sr1 = mb_sig(&mb, NULL, 0, r1, 1);
 
-    /* Func 0: 0-call function */
+    // Func 0: 0-call function
     FnB* f0 = mb_fn(&mb, sv, 1, 2, 0);
     em_mov_imm_i(f0, EIR_T_I32, 0, 1);
     em_ret_void(f0);
 
-    /* Func 1: callee returning i32 */
+    // Func 1: callee returning i32
     FnB* f1 = mb_fn(&mb, sr1, 1, 1, 0);
     em_mov_imm_i(f1, EIR_T_I32, 0, 7);
     buf_u8(&f1->ops, EIR_OP_RET);
     buf_u8(&f1->ops, 0);
     buf_slot(&f1->regs, 0);
 
-    /* Func 2: diamond + loop + PCOPY + indexed LOAD idx_slot + >64 slots + call dst clobber.
-     * bb0: define i0 (dead before call), i1 (live via indexed load idx_slot after call),
-     *      i2 (live via bb1->bb3 diamond), i3 (clobbered by call dst -> NOT live across call),
-     *      i70 (>64 slot), v0 (dead), v1 (live across call in loop). */
+    // Func 2: diamond + loop + PCOPY + indexed LOAD idx_slot + >64 slots + call dst clobber.
+    // bb0: define i0 (dead before call), i1 (live via indexed load idx_slot after call),
+    //      i2 (live via bb1->bb3 diamond), i3 (clobbered by call dst -> NOT live across call),
+    //      i70 (>64 slot), v0 (dead), v1 (live across call in loop).
     FnB* f2 = mb_fn(&mb, sv, 4, 72, 4);
     em_mov_imm_i(f2, EIR_T_I32, 0, 10);
     em_mov_imm_i(f2, EIR_T_I32, 1, 2);
@@ -3553,14 +3551,14 @@ static void test_phase2a_liveness_unit(void) {
     em_mov_imm_i(f2, EIR_T_I32, 70, 70);
     em_mov_imm_pool(f2, EIR_T_F64, 0, mb_f64(&mb, 1.0));
     em_mov_imm_pool(f2, EIR_T_F64, 1, mb_f64(&mb, 2.0));
-    em_store_abs(f2, EIR_T_I32, 0, 0); /* i0 dead after here */
-    em_store_abs(f2, EIR_T_F64, 0, 8); /* v0 dead after here */
-    /* Call 0: dst = i3 (clobbers i3!), live across: i1 (idx_slot), i2 (bb1), v1 (bb2 loop) */
+    em_store_abs(f2, EIR_T_I32, 0, 0); // i0 dead after here
+    em_store_abs(f2, EIR_T_F64, 0, 8); // v0 dead after here
+    // Call 0: dst = i3 (clobbers i3!), live across: i1 (idx_slot), i2 (bb1), v1 (bb2 loop)
     buf_u8(&f2->ops, EIR_OP_CALL_INTERNAL);
     buf_u8(&f2->ops, 0);
     buf_uleb(&f2->imms, 1);
     buf_slot(&f2->regs, 3);
-    /* Indexed LOAD using i1 as idx_slot, i3 as base */
+    // Indexed LOAD using i1 as idx_slot, i3 as base
     buf_u8(&f2->ops, EIR_OP_LOAD);
     buf_u8(&f2->ops, EIR_T_I32);
     buf_u8(&f2->ops, EIR_MEM_HAS_BASE | EIR_MEM_HAS_INDEX | (2u << EIR_MEM_SCALE_SHIFT));
@@ -3569,7 +3567,7 @@ static void test_phase2a_liveness_unit(void) {
     buf_slot(&f2->regs, 1);
     buf_sleb(&f2->imms, 0);
     em_brcmp_i(f2, EIR_T_I32, EIR_ICMP_EQ, 4, 0, 1, 2);
-    /* bb1: uses i2 via PCOPY into i4, branches to bb3 */
+    // bb1: uses i2 via PCOPY into i4, branches to bb3
     buf_u8(&f2->ops, EIR_OP_PCOPY);
     buf_uleb(&f2->imms, 1);
     buf_u8(&f2->ops, (uint8_t)EIR_T_I32);
@@ -3577,14 +3575,14 @@ static void test_phase2a_liveness_unit(void) {
     buf_slot(&f2->regs, 2);
     em_store_abs(f2, EIR_T_I32, 4, 16);
     em_br(f2, 3);
-    /* bb2: loop with Call 1 preserving v1 across backedge bb2->bb2 */
+    // bb2: loop with Call 1 preserving v1 across backedge bb2->bb2
     buf_u8(&f2->ops, EIR_OP_CALL_INTERNAL);
     buf_u8(&f2->ops, 0);
     buf_uleb(&f2->imms, 1);
     buf_slot(&f2->regs, 5);
     em_store_abs(f2, EIR_T_F64, 1, 24);
     em_brcmp_i(f2, EIR_T_I32, EIR_ICMP_NE, 5, 0, 2, 3);
-    /* bb3: uses i70 (>64), ret */
+    // bb3: uses i70 (>64), ret
     em_store_abs(f2, EIR_T_I32, 70, 32);
     em_ret_void(f2);
 
@@ -3623,7 +3621,7 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
     FnB* f = mb_fn(&mb, sv, 1, 20, 20);
     unsigned off = 0;
 
-    /* 1. All 8 unary FP math ops on scalar f32 & f64 (including halfway, nextafter(0.5,0), odd int in [2^23,2^24)) */
+    // 1. All 8 unary FP math ops on scalar f32 & f64 (including halfway, nextafter(0.5,0), odd int in [2^23,2^24))
     static const EirOp kUnary[8] = {
         EIR_OP_SQRT,   EIR_OP_FABS, EIR_OP_FLOOR,     EIR_OP_CEIL,
         EIR_OP_FTRUNC, EIR_OP_RINT, EIR_OP_NEARBYINT, EIR_OP_ROUND,
@@ -3661,7 +3659,7 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
         }
     }
 
-    /* 2. Vector unary FP math (v4f32 & v2f64) */
+    // 2. Vector unary FP math (v4f32 & v2f64)
     float v4a[4] = { 0.5f, nextafterf(0.5f, 0.0f), 8388609.0f, 4.0f };
     double v2a[2] = { nextafter(0.5, 0.0), 4503599627370497.0 };
     em_mov_imm_pool(f, EIR_T_V4F32, 2, mb_v128(&mb, v4a));
@@ -3684,7 +3682,7 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
         off += 16;
     }
 
-    /* 3. COPYSIGN scalar (-0.0, NaN sign) and vector (v4f32, v2f64) */
+    // 3. COPYSIGN scalar (-0.0, NaN sign) and vector (v4f32, v2f64)
     em_mov_imm_pool(f, EIR_T_F32, 0, mb_f32(&mb, 3.25f));
     em_mov_imm_pool(f, EIR_T_F32, 1, mb_f32(&mb, -0.0f));
     em_val2_rr(f, EIR_OP_COPYSIGN, EIR_T_F32, EIR_T_F32, 2, 0, 1);
@@ -3701,19 +3699,19 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
     em_store_abs(f, EIR_T_V2F64, 9, off);
     off += 16;
 
-    /* 4. FMA single-rounding precision + register aliasing (dst==a, dst==b, dst==c, distinct) */
+    // 4. FMA single-rounding precision + register aliasing (dst==a, dst==b, dst==c, distinct)
     double fma_a = 1.0 + ldexp(1.0, -26);
     double fma_b = 1.0 - ldexp(1.0, -26);
     double fma_c = -1.0;
     em_mov_imm_pool(f, EIR_T_F64, 0, mb_f64(&mb, fma_a));
     em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, fma_b));
     em_mov_imm_pool(f, EIR_T_F64, 2, mb_f64(&mb, fma_c));
-    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 3, 0, 1, 2); /* distinct */
-    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 0, 0, 1, 2); /* dst==a */
+    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 3, 0, 1, 2); // distinct
+    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 0, 0, 1, 2); // dst==a
     em_mov_imm_pool(f, EIR_T_F64, 4, mb_f64(&mb, fma_a));
-    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 1, 4, 1, 2); /* dst==b */
+    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 1, 4, 1, 2); // dst==b
     em_mov_imm_pool(f, EIR_T_F64, 5, mb_f64(&mb, fma_b));
-    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 2, 4, 5, 2); /* dst==c */
+    em_val3_rrr(f, EIR_OP_FMA, EIR_T_F64, EIR_T_F64, 2, 4, 5, 2); // dst==c
     for (unsigned s = 0; s < 4; s++) {
         em_store_abs(f, EIR_T_F64, s, off);
         off += 8;
@@ -3725,12 +3723,12 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
     em_store_abs(f, EIR_T_V2F64, 11, off);
     off += 16;
 
-    /* 5. Indexed LOAD / STORE (all 4 scales 0..3, has_base=0/1, STORE_VAL_IMM, frame-backed slots >=12) */
+    // 5. Indexed LOAD / STORE (all 4 scales 0..3, has_base=0/1, STORE_VAL_IMM, frame-backed slots >=12)
     unsigned idx_base = 2048;
-    em_mov_imm_i(f, EIR_T_PTR, 14, idx_base); /* frame-backed base slot 14 */
-    em_mov_imm_i(f, EIR_T_I32, 15, 3);        /* frame-backed idx slot 15 */
+    em_mov_imm_i(f, EIR_T_PTR, 14, idx_base); // frame-backed base slot 14
+    em_mov_imm_i(f, EIR_T_I32, 15, 3);        // frame-backed idx slot 15
     for (unsigned sc = 0; sc < 4; sc++) {
-        /* Indexed STORE_VAL_IMM [base + idx<<sc + 16] = 0x100 + sc */
+        // Indexed STORE_VAL_IMM [base + idx<<sc + 16] = 0x100 + sc
         buf_u8(&f->ops, EIR_OP_STORE);
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops,
@@ -3740,7 +3738,7 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
         buf_sleb(&f->imms, 16 + (int64_t)(sc * 64u));
         buf_sleb(&f->imms, 0x100 + (int64_t)sc);
 
-        /* Indexed LOAD [mem + idx<<sc + idx_base + 16 + sc*64] (has_base=0!) */
+        // Indexed LOAD [mem + idx<<sc + idx_base + 16 + sc*64] (has_base=0!)
         buf_u8(&f->ops, EIR_OP_LOAD);
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops, (uint8_t)(EIR_MEM_HAS_INDEX | EIR_MEM_INBOUNDS | (sc << EIR_MEM_SCALE_SHIFT)));
@@ -3751,7 +3749,7 @@ static void test_phase2a_x64_ops_indexed_and_flags(void) {
         off += 4;
     }
 
-    /* 6. NNAN FMIN/FMAX and IN_RANGE FPTOSI/FPTOUI (i8, i16, i32) */
+    // 6. NNAN FMIN/FMAX and IN_RANGE FPTOSI/FPTOUI (i8, i16, i32)
     em_mov_imm_pool(f, EIR_T_F64, 0, mb_f64(&mb, -12.75));
     em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, 42.25));
     buf_u8(&f->ops, EIR_OP_FMIN);
@@ -3831,7 +3829,7 @@ static uint32_t build_ipra_entry(ModB* mb, uint32_t s_v, uint32_t s_i1, uint32_t
     buf_slot(&f0->regs, 13);
     buf_slot(&f0->regs, 14);
     buf_slot(&f0->regs, 11);
-    /* Call mutual-recursion f5(4) -> slot 15, and void-param leaf f7(i8, i9, v8, v9). */
+    // Call mutual-recursion f5(4) -> slot 15, and void-param leaf f7(i8, i9, v8, v9).
     em_mov_imm_i(f0, EIR_T_I64, 14, 4);
     unsigned dst15[1] = { 15 }, arg14[1] = { 14 };
     em_call_int_simple(f0, 5, dst15, 1, arg14, 1);
@@ -3850,31 +3848,31 @@ static uint32_t build_ipra_entry(ModB* mb, uint32_t s_v, uint32_t s_i1, uint32_t
 }
 
 static void build_ipra_callees(ModB* mb, uint32_t s_v, uint32_t s_i1, uint32_t s_vp, uint32_t tidx) {
-    /* f1: leaf (i64)->i64 writing INT 2, VEC 3 */
+    // f1: leaf (i64)->i64 writing INT 2, VEC 3
     FnB* f1 = mb_fn(mb, s_i1, 1, 4, 4);
     em_mov_imm_pool(f1, EIR_T_F64, 3, mb_f64(mb, 99.5));
     em_val2_ri(f1, EIR_OP_ADD, EIR_T_I64, 2, 0, 7);
     unsigned r2[1] = { 2 };
     em_ret_regs(f1, r2, 1);
 
-    /* f2: calls f3 (alloca) */
+    // f2: calls f3 (alloca)
     FnB* f2 = mb_fn(mb, s_v, 1, 1, 0);
     em_call_int_simple(f2, 3, NULL, 0, NULL, 0);
     em_ret_void(f2);
 
-    /* f3: ALLOCA into INT 1 */
+    // f3: ALLOCA into INT 1
     FnB* f3 = mb_fn(mb, s_v, 1, 2, 0);
     em_alloca(f3, 1, 16, 8);
     em_ret_void(f3);
 
-    /* f4: leaf (i64)->i64 writing INT 5, VEC 7 */
+    // f4: leaf (i64)->i64 writing INT 5, VEC 7
     FnB* f4 = mb_fn(mb, s_i1, 1, 6, 8);
     em_mov_imm_pool(f4, EIR_T_F64, 7, mb_f64(mb, -42.25));
     em_val2_ri(f4, EIR_OP_ADD, EIR_T_I64, 5, 0, 13);
     unsigned r5[1] = { 5 };
     em_ret_regs(f4, r5, 1);
 
-    /* f5 <-> f6: mutual recursion (f5 defines INT 4 + VEC 6; f6 defines INT 8 + VEC 9) */
+    // f5 <-> f6: mutual recursion (f5 defines INT 4 + VEC 6; f6 defines INT 8 + VEC 9)
     FnB* f5 = mb_fn(mb, s_i1, 3, 5, 7);
     em_brcmp_i(f5, EIR_T_I64, EIR_ICMP_EQ, 0, 0, 1, 2);
     unsigned r0[1] = { 0 };
@@ -3896,13 +3894,13 @@ static void build_ipra_callees(ModB* mb, uint32_t s_v, uint32_t s_i1, uint32_t s
     em_val2_rr(f6, EIR_OP_ADD, EIR_T_I64, EIR_T_I64, 8, 8, 0);
     em_ret_regs(f6, d8, 1);
 
-    /* f7: void-returning parameterized leaf (i64,i64,f64,f64)->void; writes NO slots! */
+    // f7: void-returning parameterized leaf (i64,i64,f64,f64)->void; writes NO slots!
     FnB* f7 = mb_fn(mb, s_vp, 1, 2, 2);
     em_store_abs(f7, EIR_T_I64, 0, 3072);
     em_store_abs(f7, EIR_T_F64, 1, 3080);
     em_ret_void(f7);
 
-    /* f8: void->void wrapper calling f7 using spilled slots 12/13 (so f8 defines no hw slots) */
+    // f8: void->void wrapper calling f7 using spilled slots 12/13 (so f8 defines no hw slots)
     FnB* f8 = mb_fn(mb, s_v, 1, 14, 14);
     em_mov_imm_i(f8, EIR_T_I64, 12, 1);
     em_mov_imm_i(f8, EIR_T_I64, 13, 2);
@@ -3912,7 +3910,7 @@ static void build_ipra_callees(ModB* mb, uint32_t s_v, uint32_t s_i1, uint32_t s
     em_call_int_simple(f8, 7, NULL, 0, a12, 4);
     em_ret_void(f8);
 
-    /* f9: TAIL_CALL_INDIRECT over icall table {f1, f4} */
+    // f9: TAIL_CALL_INDIRECT over icall table {f1, f4}
     FnB* f9 = mb_fn(mb, s_i1, 1, 2, 0);
     buf_u8(&f9->ops, EIR_OP_TAIL_CALL_INDIRECT);
     buf_u8(&f9->ops, 0);
@@ -3953,7 +3951,7 @@ static void check_ipra_unit_masks(const Buf* pay, uint32_t tidx) {
     check_clobber_eq("ic", ici, icv, ic_i, ic_v);
     eir_jit_ipra_free(&ipra);
 
-    /* Verify extra_clobbers on leaf f7 propagates transitively to caller f8. */
+    // Verify extra_clobbers on leaf f7 propagates transitively to caller f8.
     EirJitFuncClobber extra[10] = { { 0 } };
     extra[7].int_clobber = UINT64_C(1) << 10;
     extra[7].vec_clobber = UINT64_C(1) << 11;
@@ -3974,7 +3972,7 @@ static void check_ipra_c_clobber_triggers(void) {
     for (unsigned i = 0; i < 13; i++)
         p13[i] = EIR_T_I64;
     uint32_t s_ovf = mb_sig(&mb, p13, 13, NULL, 0);
-    /* f0: CALL_MATH sin */
+    // f0: CALL_MATH sin
     FnB* f0 = mb_fn(&mb, s_v, 1, 1, 2);
     em_mov_imm_pool(f0, EIR_T_F64, 0, mb_f64(&mb, 0.5));
     buf_u8(&f0->ops, EIR_OP_CALL_MATH);
@@ -3984,7 +3982,7 @@ static void check_ipra_c_clobber_triggers(void) {
     buf_slot(&f0->regs, 1);
     buf_slot(&f0->regs, 0);
     em_ret_void(f0);
-    /* f1: CALL_RUNTIME host_commit */
+    // f1: CALL_RUNTIME host_commit
     FnB* f1 = mb_fn(&mb, s_v, 1, 2, 0);
     em_mov_imm_i(f1, EIR_T_I32, 0, 1);
     buf_u8(&f1->ops, EIR_OP_CALL_RUNTIME);
@@ -3993,10 +3991,10 @@ static void check_ipra_c_clobber_triggers(void) {
     buf_slot(&f1->regs, 1);
     buf_slot(&f1->regs, 0);
     em_ret_void(f1);
-    /* f2: own >12 INT params (triggers need_xfer prologue C call) */
+    // f2: own >12 INT params (triggers need_xfer prologue C call)
     FnB* f2 = mb_fn(&mb, s_ovf, 1, 13, 0);
     em_ret_void(f2);
-    /* f3: calls f2 (caller need_xfer triggers prologue C call) */
+    // f3: calls f2 (caller need_xfer triggers prologue C call)
     FnB* f3 = mb_fn(&mb, s_v, 1, 13, 0);
     em_mov_imm_i(f3, EIR_T_I64, 12, 0);
     unsigned a13[13] = { 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12 };
@@ -4096,22 +4094,22 @@ static void check_licm_unit_and_loops(void) {
     uint32_t s_p = mb_sig(&mb, ptys, 2, NULL, 0);
     FnB* entry = mb_fn(&mb, s_v, 1, 1, 0);
     em_ret_void(entry);
-    /* f1: 4 BBs: bb0(entry) -> bb1(loop header) -> bb2(body) -> bb1 / bb3(exit) */
+    // f1: 4 BBs: bb0(entry) -> bb1(loop header) -> bb2(body) -> bb1 / bb3(exit)
     FnB* f = mb_fn(&mb, s_p, 4, 4, 2);
-    /* bb0: slot2 = i32 0, slot3 = i64 0, br bb1 */
+    // bb0: slot2 = i32 0, slot3 = i64 0, br bb1
     em_mov_imm_i(f, EIR_T_I32, 2, 0);
     em_mov_imm_i(f, EIR_T_I64, 3, 0);
     em_br(f, 1);
-    /* bb1: if slot2 < 4 goto bb2 else bb3 */
+    // bb1: if slot2 < 4 goto bb2 else bb3
     em_brcmp_i(f, EIR_T_I32, EIR_ICMP_SLT, 2, 4, 2, 3);
-    /* bb2: 1 use of hot page 0x20000 (weight 8) + 1 use of hot FP const pi (weight 8) */
+    // bb2: 1 use of hot page 0x20000 (weight 8) + 1 use of hot FP const pi (weight 8)
     uint32_t c_pi = mb_f64(&mb, 3.141592653589793);
     uint32_t c_cold = mb_f64(&mb, 2.718281828459045);
     em_mov_imm_pool(f, EIR_T_F64, 0, c_pi);
     em_store_abs(f, EIR_T_F64, 0, 0x20000);
     em_val2_ri(f, EIR_OP_ADD, EIR_T_I32, 2, 2, 1);
     em_br(f, 1);
-    /* bb3: 4 cold uses of page 0x30000 (weight 4) + 4 cold uses of c_cold (weight 4), ret */
+    // bb3: 4 cold uses of page 0x30000 (weight 4) + 4 cold uses of c_cold (weight 4), ret
     for (unsigned k = 0; k < 4u; k++) {
         em_mov_imm_pool(f, EIR_T_F64, 1, c_cold);
         em_store_abs(f, EIR_T_F64, 1, 0x30000u + k * 8u);
@@ -4128,7 +4126,7 @@ static void check_licm_unit_and_loops(void) {
     uint64_t pi_bits = 0;
     double pi_val = 3.141592653589793;
     memcpy(&pi_bits, &pi_val, 8);
-    /* Loop-weighted hot page (8) and FP (8) must outrank 4x cold outside-loop candidates (4). */
+    // Loop-weighted hot page (8) and FP (8) must outrank 4x cold outside-loop candidates (4).
     int narrow_ok = ((fl.narrow32_int_mask & 0xFu) == ((1u << 0) | (1u << 2)));
     int hoist_ok = (fl.page_count == 2u && fl.pages[0].page_va == 0x20000u && fl.pages[0].slot == 4u
                     && fl.pages[1].page_va == 0x30000u && fl.fp_count == 2u && fl.fps[0].fbits == pi_bits
@@ -4189,7 +4187,7 @@ static size_t compile_x64_narrow32_witness(int use_i64_base) {
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
     FnB* f = mb_fn(&mb, s_v, 1, 4, 0);
-    /* Same 0x40 immediate in both modes (confound-free); only slot type differs (PTR vs I64). */
+    // Same 0x40 immediate in both modes (confound-free); only slot type differs (PTR vs I64).
     em_mov_imm_i(f, use_i64_base ? EIR_T_I64 : EIR_T_PTR, 0, 0x40);
     for (unsigned k = 0; k < 16u; k++) {
         em_mov_imm_i(f, EIR_T_I32, 1, (int64_t)(100 + k));
@@ -4218,16 +4216,16 @@ static void check_x64_narrow32_wrap_and_hostile(void) {
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
     FnB* f = mb_fn(&mb, s_v, 1, 4, 0);
-    /* 1. narrow32 PTR base 0xFFFFFF00 + non-inbounds disp 0x120 -> must wrap mod 2^32 to 0x20! */
+    // 1. narrow32 PTR base 0xFFFFFF00 + non-inbounds disp 0x120 -> must wrap mod 2^32 to 0x20!
     em_mov_imm_i(f, EIR_T_PTR, 0, (int64_t)0xFFFFFF00ll);
     em_mov_imm_i(f, EIR_T_I32, 1, 0x12345678);
     buf_u8(&f->ops, EIR_OP_STORE);
     buf_u8(&f->ops, EIR_T_I32);
-    buf_u8(&f->ops, EIR_MEM_HAS_BASE); /* NOT inbounds! */
+    buf_u8(&f->ops, EIR_MEM_HAS_BASE); // NOT inbounds!
     buf_slot(&f->regs, 1);
     buf_slot(&f->regs, 0);
     buf_sleb(&f->imms, 0x120);
-    /* 2. Hostile I64 base 0x3_0000_0040 -> must narrow & wrap to 0x40! */
+    // 2. Hostile I64 base 0x3_0000_0040 -> must narrow & wrap to 0x40!
     em_mov_imm_i(f, EIR_T_I64, 2, (int64_t)0x300000040ll);
     buf_u8(&f->ops, EIR_OP_STORE);
     buf_u8(&f->ops, EIR_T_I32);
@@ -4235,7 +4233,7 @@ static void check_x64_narrow32_wrap_and_hostile(void) {
     buf_slot(&f->regs, 1);
     buf_slot(&f->regs, 2);
     buf_sleb(&f->imms, 0);
-    /* 3. HAS_INDEX (!has_base, scale=0) with narrow32 hw slot 3: inbounds + non-inbounds wrap! */
+    // 3. HAS_INDEX (!has_base, scale=0) with narrow32 hw slot 3: inbounds + non-inbounds wrap!
     em_mov_imm_i(f, EIR_T_I32, 3, 0x50);
     buf_u8(&f->ops, EIR_OP_STORE);
     buf_u8(&f->ops, EIR_T_I32);
@@ -4274,7 +4272,7 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
     ModB mb;
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* 16 INT slots: 0..3 cold outside loop, 4..8 live across hot CALL_MATH, 9..15 hot loop accumulators */
+    // 16 INT slots: 0..3 cold outside loop, 4..8 live across hot CALL_MATH, 9..15 hot loop accumulators
     FnB* f = mb_fn(&mb, s_v, 4, 16, 2);
     for (unsigned s = 0; s < 16u; s++) {
         em_mov_imm_i(f, EIR_T_I64, s, (int64_t)(s + 10u));
@@ -4282,9 +4280,9 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
     em_mov_imm_pool(f, EIR_T_F64, 0, mb_f64(&mb, 0.25));
     em_mov_imm_pool(f, EIR_T_F64, 1, mb_f64(&mb, 0.0));
     em_br(f, 1);
-    /* bb1: loop header (slot 15 = trip counter < 4) */
+    // bb1: loop header (slot 15 = trip counter < 4)
     em_brcmp_i(f, EIR_T_I64, EIR_ICMP_SLT, 15, 29, 2, 3);
-    /* bb2: hot loop body with CALL_MATH sin; slots 4..8 live across sin; slots 12..15 hot */
+    // bb2: hot loop body with CALL_MATH sin; slots 4..8 live across sin; slots 12..15 hot
     buf_u8(&f->ops, EIR_OP_CALL_MATH);
     buf_u8(&f->ops, EIR_MATH_SIN);
     buf_u8(&f->ops, EIR_T_F64);
@@ -4298,7 +4296,7 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
         em_val2_ri(f, EIR_OP_ADD, EIR_T_I64, s, s, 1);
     }
     em_br(f, 1);
-    /* bb3: store all 16 INT slots + sin result */
+    // bb3: store all 16 INT slots + sin result
     uint32_t off = 0;
     for (unsigned s = 0; s < 16u; s++, off += 8u) {
         em_store_abs(f, EIR_T_I64, s, off);
@@ -4315,7 +4313,7 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
     EirJitModuleRegalloc ra = { 0 };
     CHECK(eir_jit_compute_regalloc(&mod, &x64_abi, &ra) == 0 && ra.func_count == 1u, "ra x64 compute failed");
     const EirJitFuncRegalloc* fra = &ra.funcs[0];
-    /* All 5 SysV callee-saved slots must be filled by hot C-call-crossing slots (4..15). */
+    // All 5 SysV callee-saved slots must be filled by hot C-call-crossing slots (4..15).
     unsigned cs_hits = 0;
     for (unsigned s = 4u; s <= 15u; s++) {
         unsigned p = fra->int_loc[s];
@@ -4325,7 +4323,7 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
         }
     }
     CHECK(cs_hits == 5u, "ra x64 expected all 5 SysV callee-saved slots used by hot loop, got %u", cs_hits);
-    /* Cold slots 0..3 must be evicted to spill homes (>= 12). */
+    // Cold slots 0..3 must be evicted to spill homes (>= 12).
     for (unsigned s = 0u; s < 4u; s++) {
         CHECK(fra->int_loc[s] >= 12u, "ra x64 cold slot %u kept in hw reg %u", s, fra->int_loc[s]);
     }
@@ -4339,7 +4337,7 @@ static void check_regalloc_x64_callee_saved_and_spills(void) {
 
 static uint32_t build_regalloc_a64_scalar_and_ipra_mod(ModB* mb) {
     uint32_t s_v = mb_sig(mb, NULL, 0, NULL, 0);
-    /* f0: 10 VEC slots (0..7 scalar f64 live across sin, 8 v4f32, 9 v2f32) + calls leaf f1 */
+    // f0: 10 VEC slots (0..7 scalar f64 live across sin, 8 v4f32, 9 v2f32) + calls leaf f1
     FnB* f0 = mb_fn(mb, s_v, 4, 6, 11);
     for (unsigned s = 0; s < 8u; s++) {
         em_mov_imm_pool(f0, EIR_T_F64, s, mb_f64(mb, 1.0 + (double)s));
@@ -4440,7 +4438,7 @@ static void check_regalloc_overflow_param_promotion(void) {
     em_store_abs(entry, EIR_T_I64, 14u, 0);
     em_ret_void(entry);
 
-    /* f1: 14 INT params; overflow params 12..13 are hot inside a loop while 0..11 are cold. */
+    // f1: 14 INT params; overflow params 12..13 are hot inside a loop while 0..11 are cold.
     FnB* f1 = mb_fn(&mb, s_p14, 4, 15, 0);
     em_mov_imm_i(f1, EIR_T_I64, 14, 0);
     em_br(f1, 1);
@@ -4598,7 +4596,7 @@ static void check_regalloc_downstream_passes(void) {
 }
 
 static void check_regalloc_adr0008_preserve(void) {
-    /* ADR-0008 8x preservation: slots 12..13 with 3x uses must NOT evict slots 0..11 with 1x use. */
+    // ADR-0008 8x preservation: slots 12..13 with 3x uses must NOT evict slots 0..11 with 1x use.
     ModB mb;
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -4633,7 +4631,7 @@ static void check_regalloc_adr0008_preserve(void) {
 }
 
 static void check_regalloc_icall_union(void) {
-    /* CALL_INDIRECT clobber union (merge_icall_clobbers): caller's live INT slots avoid union(f1, f2). */
+    // CALL_INDIRECT clobber union (merge_icall_clobbers): caller's live INT slots avoid union(f1, f2).
     ModB mb;
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -4712,8 +4710,8 @@ static void em_call_math_f64_fmod_imm(FnB* f, unsigned dst, unsigned src, uint32
 }
 
 static Buf build_inline_math_mod(void) {
-    /* f0: fmod(v0,-1.0) + sqrt(v1) + round(v0) in loop with hot FP const & 3 live INTs.
-     * f1: fmod(v0, 2.0) (must stay a C-ABI call even with all inline caps). */
+    // f0: fmod(v0,-1.0) + sqrt(v1) + round(v0) in loop with hot FP const & 3 live INTs.
+    // f1: fmod(v0, 2.0) (must stay a C-ABI call even with all inline caps).
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -4766,7 +4764,7 @@ static void check_inlined_call_math_zero_clobber(void) {
           (unsigned long long)ip_on.funcs[0].int_clobber, (unsigned long long)ip_on.funcs[0].vec_clobber,
           (unsigned long long)ip_on.funcs[1].int_clobber, (unsigned long long)ip_nr.funcs[0].int_clobber);
 
-    /* LICM: with all_caps, f0 has 0 C calls so caller-saved FP const hoisting succeeds; with caps=0 it does not. */
+    // LICM: with all_caps, f0 has 0 C calls so caller-saved FP const hoisting succeeds; with caps=0 it does not.
     EirJitLicmAbi l_on = { 12u, 12u, 0x1DDu, 0xFFFu, 0, 1, all_caps, 0, 0 };
     EirJitLicmAbi l_off = { 12u, 12u, 0x1DDu, 0xFFFu, 0, 1, 0, 0, 0 };
     EirJitFuncLicm fl_on = { 0 }, fl_off = { 0 };
@@ -4775,8 +4773,7 @@ static void check_inlined_call_math_zero_clobber(void) {
               && fl_off.fp_count == 0u,
           "licm inline math hoisting: on=%u off=%u", fl_on.fp_count, fl_off.fp_count);
 
-    /* Regalloc: with all_caps, f0 has no C call so slots stay in wire order 0,1; with caps=0 they move to callee-saved.
-     */
+    // Regalloc: with all_caps, f0 has no C call so slots stay in wire order 0,1; with caps=0 they move to callee-saved.
     EirJitRegallocAbi ra_on_abi = { 12u, 12u, 0x1DDu, 0xFFFu, 0xFFFu, all_caps };
     EirJitRegallocAbi ra_off_abi = { 12u, 12u, 0x1DDu, 0xFFFu, 0xFFFu, 0 };
     EirJitModuleRegalloc ra_on = { 0 }, ra_off = { 0 };

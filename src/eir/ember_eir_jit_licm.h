@@ -152,7 +152,7 @@ static inline unsigned page_access_gain(uint32_t va, EirType ty) {
     unsigned bits = eir_type_bits(ty);
     unsigned nb = (bits <= 8u) ? 1u : (bits / 8u);
     if ((va % nb) == 0u && (va / nb) <= 0xfffu) {
-        return 0u; /* already a single [HB, #uimm] instruction without hoisting */
+        return 0u; // already a single [HB, #uimm] instruction without hoisting
     }
     unsigned base_cost = ((va >> 16) == 0u || (va & 0xffffu) == 0u) ? 2u : 3u;
     uint32_t off = va & 0xfffu;
@@ -191,7 +191,7 @@ static inline void record_fp_use(LicmCtx* c, EirType ty, uint64_t pool_idx) {
     }
     uint64_t fbits = 0;
     if (read_fp_pool_bits(c, ty, pool_idx, &fbits) < 0 || fbits == 0u) {
-        return; /* +0.0 is already a 1-insn register zero (fmov/pxor) */
+        return; // +0.0 is already a 1-insn register zero (fmov/pxor)
     }
     if (licm_grow(c, (void**)&c->fp_uses, c->fp_len, &c->fp_cap, sizeof(FpUse)) == 0) {
         c->fp_uses[c->fp_len++] = (FpUse) { fbits, c->cur_bb, (uint8_t)(ty == EIR_T_F32) };
@@ -230,7 +230,7 @@ static inline int read_v128_pool_val(LicmCtx* c, EirType ty, uint64_t pool_idx, 
 
 static inline void record_v128_val(LicmCtx* c, EirJitV128 v) {
     if (!c->abi.hoist_v128 || c->failed || licm_v128_is_zero(v)) {
-        return; /* zero vector is already a 1-insn movi #0 */
+        return; // zero vector is already a 1-insn movi #0
     }
     if (licm_grow(c, (void**)&c->v128_uses, c->v128_len, &c->v128_cap, sizeof(V128Use)) == 0) {
         c->v128_uses[c->v128_len++] = (V128Use) { v, c->cur_bb };
@@ -266,7 +266,7 @@ static inline void record_pool_imm(LicmCtx* c, EirType ty, uint64_t idx, int tra
     }
 }
 
-/* track: 0 = skip tracking, 1 = operand-position use, 2 = move-to-reg (MOV_IMM). */
+// track: 0 = skip tracking, 1 = operand-position use, 2 = move-to-reg (MOV_IMM).
 static inline void consume_imm(LicmCtx* c, EirType ty, int track) {
     if (eir_type_class(ty) == EIR_RC_VEC) {
         record_pool_imm(c, ty, eir_jit_cur_uleb(&c->ci), track);
@@ -279,7 +279,7 @@ static inline void load_sig(const EirModule* m, uint32_t si, EirSigEntry* out) {
     memcpy(out, m->sig_table + (size_t)si * sizeof(EirSigEntry), sizeof(EirSigEntry));
 }
 
-/* ---- Weighted candidate aggregation & greedy slot assignment ------------- */
+// ---- Weighted candidate aggregation & greedy slot assignment -------------
 
 typedef struct {
     uint64_t k0;
@@ -331,7 +331,7 @@ static inline unsigned first_zero_bit(uint64_t blocked_mask, unsigned nreg) {
 }
 
 static inline unsigned pick_free_slot(uint64_t used_mask, unsigned nreg, uint64_t c_clob_mask) {
-    /* Prefer C-callee-saved free regs first so hoisted values survive C calls. */
+    // Prefer C-callee-saved free regs first so hoisted values survive C calls.
     unsigned cs = first_zero_bit(used_mask | c_clob_mask, nreg);
     return (cs < nreg) ? cs : first_zero_bit(used_mask, nreg);
 }

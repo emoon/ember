@@ -45,7 +45,7 @@ typedef struct {
 } EirValModCtx;
 
 typedef struct {
-    /* Module-wide read-only views */
+    // Module-wide read-only views
     const uint8_t* sig_table;
     const uint8_t* sig_types;
     uint32_t sig_count;
@@ -57,38 +57,38 @@ typedef struct {
     uint32_t f64_count;
     uint32_t f32_count;
 
-    /* Current function metadata */
+    // Current function metadata
     uint32_t fi;
     uint32_t cur_sig_idx;
     EirSigEntry cur_sig;
     uint32_t bb_count;
     uint16_t int_slots;
     uint16_t vec_slots;
-    unsigned iw; /* uint64_t words for INT slots */
-    unsigned vw; /* uint64_t words for VEC slots */
-    unsigned tw; /* iw + vw */
+    unsigned iw; // uint64_t words for INT slots
+    unsigned vw; // uint64_t words for VEC slots
+    unsigned tw; // iw + vw
 
-    /* Decode progress */
+    // Decode progress
     uint32_t cur_bb;
     int last_was_term;
     uint64_t instr_count;
 
-    /* Per-block def-before-use summaries: each array is [bb_count * tw]. */
+    // Per-block def-before-use summaries: each array is [bb_count * tw].
     uint64_t* must_in;
     uint64_t* known_def;
     uint64_t* killed;
-    uint64_t* pcopy_seen; /* scratch [tw] for duplicate dst detection */
+    uint64_t* pcopy_seen; // scratch [tw] for duplicate dst detection
     size_t cap_nwords;
     size_t cap_tw;
 
-    /* Reusable CFG dataflow solver buffers (persisted across functions). */
+    // Reusable CFG dataflow solver buffers (persisted across functions).
     uint64_t* cs_in_bits;
     uint64_t* cs_out_tmp;
     uint8_t* cs_visited;
     uint8_t* cs_in_queue;
     uint32_t* cs_queue;
 
-    /* CFG successor edge list built during decode */
+    // CFG successor edge list built during decode
     uint32_t* edge_off;
     uint32_t* edge_cnt;
     uint32_t cap_bb;
@@ -102,7 +102,7 @@ typedef struct {
     int failed;
 } EirValState;
 
-/* ---- Inline bitset & cursor helpers -------------------------------------- */
+// ---- Inline bitset & cursor helpers --------------------------------------
 
 static inline void cur2_init(EirCur* c, const uint8_t* base, uint32_t off, uint32_t len) {
     eir_cur_init(c, base, off, len);
@@ -132,7 +132,7 @@ static inline int mask_bit(const uint8_t mask[8], unsigned i) {
     return eir_mask_bit(mask, i);
 }
 
-/* ---- Error & primitive stream helpers (ember_eir_validate.c) ------------ */
+// ---- Error & primitive stream helpers (ember_eir_validate.c) ------------
 
 int eir_val_fail(char* err, size_t errlen, const char* msg);
 int eir_val_failf(char* err, size_t errlen, const char* fmt, ...);
@@ -148,7 +148,7 @@ void eir_val_count_sig_params(const EirSigEntry* se, const uint8_t* sig_types, u
 int eir_val_sig_equal(const uint8_t* sig_table, const uint8_t* sig_types, uint32_t si_a, uint32_t si_b);
 int eir_val_sig_returns_equal(const uint8_t* sig_table, const uint8_t* sig_types, uint32_t si_a, uint32_t si_b);
 
-/* ---- Slot, operand & CFG helpers (ember_eir_validate_cfg.c) ------------- */
+// ---- Slot, operand & CFG helpers (ember_eir_validate_cfg.c) -------------
 
 unsigned eir_val_read_slot(EirValState* v, EirCur* cr, EirRegClass cls);
 void eir_val_cfg_use(EirValState* v, EirRegClass cls, unsigned slot);
@@ -169,12 +169,12 @@ int eir_val_ensure_cfg_buffers(EirValState* v);
 int eir_val_verify_cfg(EirValState* v, unsigned n_int_params, unsigned n_vec_params);
 void eir_val_free_cfg(EirValState* v);
 
-/* ---- Value/compare decoders (ember_eir_validate_val.c) ------------------ */
+// ---- Value/compare decoders (ember_eir_validate_val.c) ------------------
 
 int eir_val_decode_fmt_val(EirValState* v, EirStreams* st, EirInstr* ins);
 int eir_val_decode_fmt_cmp(EirValState* v, EirStreams* st, EirInstr* ins);
 int eir_val_decode_fmt_brcmp(EirValState* v, EirStreams* st, EirInstr* ins);
 
-/* ---- Instruction decoder (ember_eir_validate_decode.c) ------------------ */
+// ---- Instruction decoder (ember_eir_validate_decode.c) ------------------
 
 void eir_val_decode_instr(EirValState* v, EirStreams* st);

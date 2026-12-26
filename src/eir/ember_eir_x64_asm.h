@@ -1,15 +1,13 @@
 #pragma once
 
-/*
- * ember_eir_x64_asm.h — dependency-free x86-64 (SSE2 + SSE4.1) machine-code
- * emitter used exclusively by tools/ember_eir_jit_x64.c.
- */
+// ember_eir_x64_asm.h — dependency-free x86-64 (SSE2 + SSE4.1) machine-code
+// emitter used exclusively by tools/ember_eir_jit_x64.c.
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 
-/* Cap generated code size well below the 2 GiB rel32 ceiling. */
+// Cap generated code size well below the 2 GiB rel32 ceiling.
 #define EIR_JIT_MAX_CODE_BYTES (256u * 1024u * 1024u)
 
 typedef struct {
@@ -135,8 +133,8 @@ static inline void x64_mov_ri(X64Asm* a, int w, int dst, uint64_t imm) {
     }
 }
 
-/* ALU reg, imm8/imm32 (0x83 /ext ib when sign-extended imm8 fits, else 0x81 /ext id):
- * ADD=0 OR=1 AND=4 SUB=5 XOR=6 CMP=7. */
+// ALU reg, imm8/imm32 (0x83 /ext ib when sign-extended imm8 fits, else 0x81 /ext id):
+// ADD=0 OR=1 AND=4 SUB=5 XOR=6 CMP=7.
 static inline void x64_alu_ri(X64Asm* a, int w, int ext, int rm, uint32_t imm) {
     int32_t simm = (int32_t)imm;
     x64_rex(a, w, 0, 0, rm, 0);
@@ -162,7 +160,7 @@ static inline void x64_imul_rr(X64Asm* a, int w, int dst, int src) {
     x64_modrm(a, 3, dst, src);
 }
 
-/* 3-operand imul dst, src, imm8/imm32 (0x6B ib or 0x69 id). */
+// 3-operand imul dst, src, imm8/imm32 (0x6B ib or 0x69 id).
 static inline void x64_imul_rri(X64Asm* a, int w, int dst, int src, int32_t imm) {
     x64_rex(a, w, dst, 0, src, 0);
     if (imm >= -128 && imm <= 127) {
@@ -176,7 +174,7 @@ static inline void x64_imul_rri(X64Asm* a, int w, int dst, int src, int32_t imm)
     }
 }
 
-/* shift rm by CL: 0xD3 /ext (SHL=4 SHR=5 SAR=7). */
+// shift rm by CL: 0xD3 /ext (SHL=4 SHR=5 SAR=7).
 static inline void x64_shift_cl(X64Asm* a, int w, int ext, int rm) {
     x64_rex(a, w, 0, 0, rm, 0);
     x64_e8(a, 0xD3);
@@ -243,7 +241,7 @@ static inline void x64_ud2(X64Asm* a) {
     x64_e8(a, 0x0B);
 }
 
-/* 32-bit lea dst, [base + disp] (truncates mod 2^32 and zero-extends). */
+// 32-bit lea dst, [base + disp] (truncates mod 2^32 and zero-extends).
 static inline void x64_lea32_bd(X64Asm* a, int dst, int base, int32_t disp) {
     x64_rex(a, 0, dst, 0, base, 0);
     x64_e8(a, 0x8D);
@@ -260,7 +258,7 @@ static inline void x64_lea32_bd(X64Asm* a, int dst, int base, int32_t disp) {
         x64_e32(a, (uint32_t)disp);
 }
 
-/* 32-bit lea dst, [base + idx + disp] (idx != rsp). */
+// 32-bit lea dst, [base + idx + disp] (idx != rsp).
 static inline void x64_lea32_bis(X64Asm* a, int dst, int base, int idx, int32_t disp) {
     x64_rex(a, 0, dst, idx, base, 0);
     x64_e8(a, 0x8D);
@@ -273,7 +271,7 @@ static inline void x64_lea32_bis(X64Asm* a, int dst, int base, int idx, int32_t 
         x64_e32(a, (uint32_t)disp);
 }
 
-/* ---- [r15 + idx + disp] and [r15 + disp32] flat-memory addressing -------- */
+// ---- [r15 + idx + disp] and [r15 + disp32] flat-memory addressing --------
 
 static inline void x64_mem_r15_idx(X64Asm* a, int w, int reg, int idx) {
     x64_rex(a, w, reg, idx, 15, 0);
@@ -316,7 +314,7 @@ static inline void x64_sse_mem(X64Asm* a, uint8_t pfx, int w, uint8_t opc, int r
     x64_modrm_r15_bd(a, reg, idx, disp);
 }
 
-/* ---- [base + disp] frame/pointer memory ops ------------------------------ */
+// ---- [base + disp] frame/pointer memory ops ------------------------------
 
 static inline void x64_modrm_base_disp(X64Asm* a, int reg, int base, int32_t disp) {
     int mod = (disp == 0 && (base & 7) != 5) ? 0 : (disp >= -128 && disp <= 127) ? 1 : 2;
@@ -332,7 +330,7 @@ static inline void x64_modrm_base_disp(X64Asm* a, int reg, int base, int32_t dis
         x64_e32(a, (uint32_t)disp);
 }
 
-/* 32-bit lea dst, [base + idx*(1<<scale) + disp] (wraps mod 2^32, zero-extends to 64). */
+// 32-bit lea dst, [base + idx*(1<<scale) + disp] (wraps mod 2^32, zero-extends to 64).
 static inline void x64_lea32_bisd(X64Asm* a, int dst, int base, int idx, uint8_t scale, int32_t disp) {
     int mod = (disp == 0 && (base & 7) != 5) ? 0 : (disp >= -128 && disp <= 127) ? 1 : 2;
     x64_rex(a, 0, dst, idx, base, 0);
@@ -345,7 +343,7 @@ static inline void x64_lea32_bisd(X64Asm* a, int dst, int base, int idx, uint8_t
         x64_e32(a, (uint32_t)disp);
 }
 
-/* 32-bit lea dst, [idx*(1<<scale) + disp] (mod=0, base=5 => disp32 always). */
+// 32-bit lea dst, [idx*(1<<scale) + disp] (mod=0, base=5 => disp32 always).
 static inline void x64_lea32_isd(X64Asm* a, int dst, int idx, uint8_t scale, int32_t disp) {
     x64_rex(a, 0, dst, idx, 0, 0);
     x64_e8(a, 0x8D);
@@ -373,7 +371,7 @@ static inline void x64_gpr_rsp(X64Asm* a, int w, uint8_t opc, int reg, int32_t d
     x64_gpr_base(a, w, opc, reg, 4, disp);
 }
 
-/* mov r64, qword ptr fs:[disp32] (Linux x86-64 static TLS load). */
+// mov r64, qword ptr fs:[disp32] (Linux x86-64 static TLS load).
 static inline void x64_mov_r64_fs_disp32(X64Asm* a, int dst, int32_t disp) {
     x64_e8(a, 0x64);
     x64_rex(a, 1, dst, 0, 0, 0);
@@ -383,7 +381,7 @@ static inline void x64_mov_r64_fs_disp32(X64Asm* a, int dst, int32_t disp) {
     x64_e32(a, (uint32_t)disp);
 }
 
-/* cmp dword ptr [base], imm8 (83 /7 ib). */
+// cmp dword ptr [base], imm8 (83 /7 ib).
 static inline void x64_cmp_m32_imm8(X64Asm* a, int base, uint8_t imm) {
     x64_rex(a, 0, 0, 0, base, 0);
     x64_e8(a, 0x83);
@@ -391,8 +389,8 @@ static inline void x64_cmp_m32_imm8(X64Asm* a, int base, uint8_t imm) {
     x64_e8(a, imm);
 }
 
-/* Allocate a stack frame, probing every 4 KiB page when frame_bytes > 4096 so
- * large frames cannot skip an OS stack guard page. Clobbers scratch_g + flags. */
+// Allocate a stack frame, probing every 4 KiB page when frame_bytes > 4096 so
+// large frames cannot skip an OS stack guard page. Clobbers scratch_g + flags.
 static inline void x64_alloc_frame_probed(X64Asm* a, uint32_t frame_bytes, int scratch_g) {
     if (frame_bytes <= 4096u) {
         x64_adjust_rsp(a, 1, frame_bytes);
@@ -418,7 +416,7 @@ static inline void x64_sse_rsp(X64Asm* a, uint8_t pfx, int w, uint8_t opc, int r
     x64_sse_base(a, pfx, w, opc, reg, 4, disp);
 }
 
-/* ---- SSE2 / SSE4.1 register-register & lane ops -------------------------- */
+// ---- SSE2 / SSE4.1 register-register & lane ops --------------------------
 
 static inline void x64_sse_rr(X64Asm* a, uint8_t pfx, int w, uint8_t opc, int reg, int rm) {
     if (pfx)
@@ -439,7 +437,7 @@ static inline void x64_sse_rr_imm(X64Asm* a, uint8_t pfx, uint8_t opc, int reg, 
     x64_e8(a, ib);
 }
 
-/* 3-byte 66 0F 38 opc /r (e.g., pmulld = 0x40). */
+// 3-byte 66 0F 38 opc /r (e.g., pmulld = 0x40).
 static inline void x64_sse38_rr(X64Asm* a, int w, uint8_t opc, int reg, int rm) {
     x64_e8(a, 0x66);
     x64_rex(a, w, reg, 0, rm, 0);
@@ -449,7 +447,7 @@ static inline void x64_sse38_rr(X64Asm* a, int w, uint8_t opc, int reg, int rm) 
     x64_modrm(a, 3, reg, rm);
 }
 
-/* 3-byte 66 0F 3A opc /r ib (round*, insertps, pinsrd/q, pextrd/q). */
+// 3-byte 66 0F 3A opc /r ib (round*, insertps, pinsrd/q, pextrd/q).
 static inline void x64_sse3a_rr_imm(X64Asm* a, int w, uint8_t opc, int reg, int rm, uint8_t ib) {
     x64_e8(a, 0x66);
     x64_rex(a, w, reg, 0, rm, 0);
@@ -492,8 +490,8 @@ static inline void x64_pcmpgtd_rr(X64Asm* a, int d, int s) {
     x64_sse_rr(a, 0x66, 0, 0x66, d, s);
 }
 
-/* Packed integer immediate shifts: 66 0F {72 (dword), 73 (qword)} /ext ib.
- * ext: 2=psrl, 4=psra (dword only), 6=psll. */
+// Packed integer immediate shifts: 66 0F {72 (dword), 73 (qword)} /ext ib.
+// ext: 2=psrl, 4=psra (dword only), 6=psll.
 static inline void x64_pshift_imm(X64Asm* a, uint8_t opc, int ext, int xmm, uint8_t cnt) {
     x64_e8(a, 0x66);
     x64_rex(a, 0, 0, 0, xmm, 0);
@@ -519,7 +517,7 @@ static inline void x64_movq_g_x(X64Asm* a, int gpr, int xmm) {
     x64_sse_rr(a, 0x66, 1, 0x7E, xmm, gpr);
 }
 
-/* psrldq xmm, imm8 (66 0F 73 /3 ib) — byte shift right, zeroes upper bytes. */
+// psrldq xmm, imm8 (66 0F 73 /3 ib) — byte shift right, zeroes upper bytes.
 static inline void x64_psrldq_imm(X64Asm* a, int xmm, uint8_t bytes) {
     x64_e8(a, 0x66);
     x64_rex(a, 0, 0, 0, xmm, 0);
@@ -529,27 +527,27 @@ static inline void x64_psrldq_imm(X64Asm* a, int xmm, uint8_t bytes) {
     x64_e8(a, bytes);
 }
 
-/* pshufd dst, src, imm8 (66 0F 70 /r ib). */
+// pshufd dst, src, imm8 (66 0F 70 /r ib).
 static inline void x64_pshufd(X64Asm* a, int dst, int src, uint8_t imm) {
     x64_sse_rr_imm(a, 0x66, 0x70, dst, src, imm);
 }
 
-/* shufps dst, src, imm8 (0F C6 /r ib). */
+// shufps dst, src, imm8 (0F C6 /r ib).
 static inline void x64_shufps(X64Asm* a, int dst, int src, uint8_t imm) {
     x64_sse_rr_imm(a, 0x00, 0xC6, dst, src, imm);
 }
 
-/* shufpd dst, src, imm8 (66 0F C6 /r ib). */
+// shufpd dst, src, imm8 (66 0F C6 /r ib).
 static inline void x64_shufpd(X64Asm* a, int dst, int src, uint8_t imm) {
     x64_sse_rr_imm(a, 0x66, 0xC6, dst, src, imm);
 }
 
-/* SSE4.1 insertps dst, src, imm8 (66 0F 3A 21 /r ib). */
+// SSE4.1 insertps dst, src, imm8 (66 0F 3A 21 /r ib).
 static inline void x64_insertps(X64Asm* a, int dst, int src, uint8_t imm) {
     x64_sse3a_rr_imm(a, 0, 0x21, dst, src, imm);
 }
 
-/* SSE4.1 pinsrd/pinsrq dst_xmm, src_gpr, lane (66 [REX.W] 0F 3A 22 /r ib). */
+// SSE4.1 pinsrd/pinsrq dst_xmm, src_gpr, lane (66 [REX.W] 0F 3A 22 /r ib).
 static inline void x64_pinsrd(X64Asm* a, int dst_xmm, int src_gpr, uint8_t lane) {
     x64_sse3a_rr_imm(a, 0, 0x22, dst_xmm, src_gpr, lane);
 }
@@ -558,7 +556,7 @@ static inline void x64_pinsrq(X64Asm* a, int dst_xmm, int src_gpr, uint8_t lane)
     x64_sse3a_rr_imm(a, 1, 0x22, dst_xmm, src_gpr, lane);
 }
 
-/* SSE4.1 pextrd/pextrq dst_gpr, src_xmm, lane (66 [REX.W] 0F 3A 16 /r ib). */
+// SSE4.1 pextrd/pextrq dst_gpr, src_xmm, lane (66 [REX.W] 0F 3A 16 /r ib).
 static inline void x64_pextrd(X64Asm* a, int dst_gpr, int src_xmm, uint8_t lane) {
     x64_sse3a_rr_imm(a, 0, 0x16, src_xmm, dst_gpr, lane);
 }
@@ -567,7 +565,7 @@ static inline void x64_pextrq(X64Asm* a, int dst_gpr, int src_xmm, uint8_t lane)
     x64_sse3a_rr_imm(a, 1, 0x16, src_xmm, dst_gpr, lane);
 }
 
-/* SSE4.1 roundps(08)/roundpd(09)/roundss(0A)/roundsd(0B). */
+// SSE4.1 roundps(08)/roundpd(09)/roundss(0A)/roundsd(0B).
 static inline void x64_round(X64Asm* a, uint8_t opc, int dst, int src, uint8_t mode) {
     x64_sse3a_rr_imm(a, 0, opc, dst, src, mode);
 }
@@ -580,7 +578,7 @@ static inline void x64_movups_store_rsp(X64Asm* a, int xmm, int32_t disp) {
     x64_sse_rsp(a, 0x00, 0, 0x11, xmm, disp);
 }
 
-/* ---- 128-bit VEX (AVX) emitters (L=0, zero vzeroupper penalty) ----------- */
+// ---- 128-bit VEX (AVX) emitters (L=0, zero vzeroupper penalty) -----------
 
 typedef struct {
     uint8_t pfx;
@@ -631,7 +629,7 @@ static inline void x64_vex_rsp(X64Asm* a, X64VexOp op, int reg, int nds, int32_t
     x64_modrm_base_disp(a, reg, 4, disp);
 }
 
-/* 128-bit VEX memory op with flat-memory base r15 (optional index + disp). */
+// 128-bit VEX memory op with flat-memory base r15 (optional index + disp).
 static inline void x64_vex_mem_r15(X64Asm* a, X64VexOp op, int reg, int nds, int idx, int32_t disp) {
     uint8_t r_inv = (reg < 8) ? 1u : 0u;
     uint8_t x_inv = (idx >= 8) ? 0u : 1u;
@@ -647,15 +645,15 @@ static inline void x64_vex_mem_r15(X64Asm* a, X64VexOp op, int reg, int nds, int
     }
 }
 
-/* AVX vblendvps(0x4A)/vblendvpd(0x4B): dst = mask ? src_t : src_f. */
+// AVX vblendvps(0x4A)/vblendvpd(0x4B): dst = mask ? src_t : src_f.
 static inline void x64_vex_blendv_rr(X64Asm* a, uint8_t opc, int dst, int src_f, int src_t, int mask) {
     X64VexOp op = { 0x66, 3, 0, opc };
     x64_vex_rr_imm(a, op, dst, src_f, src_t, (uint8_t)((mask & 0xFu) << 4));
 }
 
-/* 128-bit VEX FMA3 (map=2 0F 38, pp=66, L=0, W=w):
- * vfmadd231ps/pd (0xB8), vfmadd231ss/sd (0xB9): dst = nds * rm + dst.
- * vfmadd213ps/pd (0xA8), vfmadd213ss/sd (0xA9): dst = nds * dst + rm. */
+// 128-bit VEX FMA3 (map=2 0F 38, pp=66, L=0, W=w):
+// vfmadd231ps/pd (0xB8), vfmadd231ss/sd (0xB9): dst = nds * rm + dst.
+// vfmadd213ps/pd (0xA8), vfmadd213ss/sd (0xA9): dst = nds * dst + rm.
 static inline void x64_vex_fma(X64Asm* a, int w, uint8_t opc, int dst, int nds, int rm) {
     X64VexOp op = { 0x66, 2, (uint8_t)(w & 1), opc };
     x64_vex_rr(a, op, dst, nds, rm);

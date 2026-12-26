@@ -5,15 +5,11 @@
 #include <string.h>
 #include <zstd.h>
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 // Largest decompressed:on-disk ratio a section may claim (see sect_materialize).
 // 4096 accommodates zero-pruned 64k-intro PE32 PDAT sections with multi-MB
 // interior zeroed graphics gaps while still rejecting decompression bombs
 // (which are also bounded by EMBER_MAX_SECTION_UNCOMP / EMBER_MAX_TOTAL_UNCOMP).
 #define EMBER_MAX_DECOMP_RATIO 4096
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static const Ember_SectionEntry* sect_entry(const u8* data, u32 type) {
     const Ember_FileHeader* hdr = (const Ember_FileHeader*)data;
@@ -24,8 +20,6 @@ static const Ember_SectionEntry* sect_entry(const u8* data, u32 type) {
     }
     return NULL;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // In-place pointer to a section's on-disk payload (no decompression). Only use
 // for sections the writer never compresses (INFO/META); a compressed or
@@ -43,13 +37,9 @@ static const void* sect_find(const u8* data, u32 type, u32 min_size) {
     return &data[e->offset];
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static u8* alloc_nonzero(u64 size) {
     return (u8*)malloc(size ? size : 1u);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sect_budget_allows(u64 bytes, const u64* total_uncomp, u32 type) {
     if (bytes > EMBER_MAX_SECTION_UNCOMP_BYTES) {
@@ -65,8 +55,6 @@ static int sect_budget_allows(u64 bytes, const u64* total_uncomp, u32 type) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static u8* sect_copy_uncompressed(const u8* payload, u32 size, u32 type, u32* out_size, u64* total_uncomp) {
     if (!sect_budget_allows(size, total_uncomp, type))
         return NULL;
@@ -79,8 +67,6 @@ static u8* sect_copy_uncompressed(const u8* payload, u32 size, u32 type, u32* ou
     return buf;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int zstd_next_frame_size(const u8* buf, size_t rem, u64 cap, size_t* out_comp, u64* out_raw) {
     size_t fcomp = ZSTD_findFrameCompressedSize(buf, rem);
     unsigned long long fraw = ZSTD_getFrameContentSize(buf, rem);
@@ -92,8 +78,6 @@ static int zstd_next_frame_size(const u8* buf, size_t rem, u64 cap, size_t* out_
     *out_raw = (u64)fraw;
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sect_zstd_frames_match(const Ember_SectionEntry* e, const u8* payload) {
     static const unsigned k_max_zstd_frames = 16u;
@@ -110,8 +94,6 @@ static int sect_zstd_frames_match(const Ember_SectionEntry* e, const u8* payload
     }
     return total == (u64)e->uncompressed_size;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sect_zstd_header_valid(const Ember_SectionEntry* e, const u8* payload, u32 type, const u64* total_uncomp) {
     // uncompressed_size is attacker-controlled and drives the malloc below,
@@ -132,8 +114,6 @@ static int sect_zstd_header_valid(const Ember_SectionEntry* e, const u8* payload
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static u8* sect_decompress_zstd(const Ember_SectionEntry* e, const u8* payload, u32 type, u32* out_size,
                                 u64* total_uncomp) {
     if (!sect_zstd_header_valid(e, payload, type, total_uncomp))
@@ -151,8 +131,6 @@ static u8* sect_decompress_zstd(const Ember_SectionEntry* e, const u8* payload, 
     *out_size = e->uncompressed_size;
     return buf;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Materialize a section's logical bytes into a freshly malloc'd buffer the
 // caller owns, decompressing per the entry's compression field. Returns NULL if
@@ -173,15 +151,11 @@ static u8* sect_materialize(const u8* data, u32 type, u32* out_size, u64* total_
     return NULL;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static u64 meta_frame_bytes(const Ember_Meta* m) {
     u64 ch = m->num_channels ? m->num_channels : 1u;
     u64 ss = m->output_sample_size ? m->output_sample_size : 1u;
     return ch * ss;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Are the META output dimensions ones a player could act on? A file that lies
 // here hands every consumer a bogus buffer size — play_eir sizes its output as
@@ -203,8 +177,6 @@ static int meta_dims_sane(const Ember_Meta* m) {
     return (u64)m->total_samples * meta_frame_bytes(m) <= 0xffffffffu;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static i32 read_file_size(FILE* f, const char* path, long* out_size) {
     if (fseek(f, 0, SEEK_END) != 0) {
         ember_logf(EMBER_LOG_ERROR, "Cannot seek in %s", path);
@@ -219,8 +191,6 @@ static i32 read_file_size(FILE* f, const char* path, long* out_size) {
     *out_size = fsize;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static i32 read_file_bytes(Ember_Song* song, const char* path) {
     FILE* f = fopen(path, "rb");
@@ -249,8 +219,6 @@ static i32 read_file_bytes(Ember_Song* song, const char* path) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static i32 validate_section_extents(const u8* d, i32 file_size, i32 section_count) {
     const Ember_SectionEntry* sects = (const Ember_SectionEntry*)(d + sizeof(Ember_FileHeader));
     for (i32 i = 0; i < section_count; i++) {
@@ -262,8 +230,6 @@ static i32 validate_section_extents(const u8* d, i32 file_size, i32 section_coun
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static i32 validate_file_version(const Ember_FileHeader* hdr) {
     // Forward-compatible in one direction only (ADR 0006 §7): older files load
@@ -279,8 +245,6 @@ static i32 validate_file_version(const Ember_FileHeader* hdr) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Validate the header and section table before dereferencing anything. Every
 // section's payload extent is checked against the file here, once — the
@@ -304,8 +268,6 @@ static i32 validate_header_and_sections(const u8* d, i32 file_size) {
     return validate_section_extents(d, file_size, hdr->section_count);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 // INFO (optional). The on-disk fields are fixed-size and need not be
 // NUL-terminated, so a fully-populated title[64] would leave song->title
 // unterminated for the first thing that printed it.
@@ -321,8 +283,6 @@ static void load_info_section(Ember_Song* song, const u8* d) {
     song->comment[sizeof(song->comment) - 1] = 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 // META (optional) — copy via memcpy since section offset need not be aligned.
 static void load_meta_section(Ember_Song* song, const u8* d) {
     const void* meta_raw = sect_find(d, EMBER_SECT_META, sizeof(Ember_Meta));
@@ -337,8 +297,6 @@ static void load_meta_section(Ember_Song* song, const u8* d) {
     ember_logf(EMBER_LOG_ERROR, "Ember: META dimensions implausible (%u Hz, %u samples, %u ch, %u bytes/sample), ignoring",
             meta_val.sample_rate, meta_val.total_samples, meta_val.num_channels, meta_val.output_sample_size);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // PDAT — player data blob (allocate writable copy — programs may use data region as scratch).
 // Absence is allowed (minimal synthetic files), but a present PDAT that fails
@@ -368,13 +326,9 @@ static i32 load_pdat_section(Ember_Song* song, const u8* d, u64* total_uncomp) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int prog_mem_fits(u32 va, u64 bytes) {
     return va != 0 && bytes <= EMBER_PROG_TOP && (u64)va <= (u64)EMBER_PROG_TOP - bytes;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_eir_gmdls(const Ember_EirHeader* eh, u32* out_va, u32* out_size) {
     if (eh->header_size < EMBER_EIR_HEADER_SIZE_V4)
@@ -391,15 +345,11 @@ static int validate_eir_gmdls(const Ember_EirHeader* eh, u32* out_va, u32* out_s
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static u64 eir_master_frame_bytes(const Ember_Meta* m) {
     if (m->num_channels && m->output_sample_size)
         return (u64)m->num_channels * m->output_sample_size;
     return 8u;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_eir_master_ring(const Ember_Song* song, const Ember_EirHeader* eh) {
     u32 master_ring = eh->master_ring_frames;
@@ -417,8 +367,6 @@ static int validate_eir_master_ring(const Ember_Song* song, const Ember_EirHeade
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_eir_scope_ring(const Ember_EirHeader* eh) {
     u32 scope_ring = eh->scope_ring_frames;
@@ -438,8 +386,6 @@ static int validate_eir_scope_ring(const Ember_EirHeader* eh) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_eir_v5_rings(const Ember_Song* song, const Ember_EirHeader* eh, u32* out_master, u32* out_scope) {
     if (eh->header_size < EMBER_EIR_HEADER_SIZE_V5)
         return 1;
@@ -453,8 +399,6 @@ static int validate_eir_v5_rings(const Ember_Song* song, const Ember_EirHeader* 
     *out_scope = eh->scope_ring_frames;
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void apply_eir_section(Ember_Song* song, u8* esec, u32 eir_secsz, u32 gmdls_va, u32 gmdls_size) {
     const Ember_EirHeader* eh = (const Ember_EirHeader*)esec;
@@ -474,8 +418,6 @@ static void apply_eir_section(Ember_Song* song, u8* esec, u32 eir_secsz, u32 gmd
     song->eir_scope_base_va = eh->scope_base_va;
     song->eir_scope_channel_stride = eh->scope_channel_stride;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int eir_has_master_ring(const Ember_EirHeader* eh) {
     return eh->header_size >= EMBER_EIR_HEADER_SIZE_V5 && eh->master_ring_frames != 0;
@@ -505,8 +447,6 @@ static int eir_header_size_known(u32 hs) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int eir_header_size_valid(const Ember_EirHeader* eh, u32 eir_secsz) {
     if (eir_secsz < EMBER_EIR_HEADER_SIZE_V1 || eh->header_size > eir_secsz) {
         ember_logf(EMBER_LOG_ERROR, "Ember: EIR section too small/inconsistent (size %u), marking unrunnable", eir_secsz);
@@ -518,8 +458,6 @@ static int eir_header_size_valid(const Ember_EirHeader* eh, u32 eir_secsz) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int eir_wire_prefix_valid(const u8* pay, u32 pay_size) {
     static const u8 k_eir_magic[4]
@@ -540,8 +478,6 @@ static int eir_wire_prefix_valid(const u8* pay, u32 pay_size) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_eir_linear_output(const Ember_Song* song, const Ember_EirHeader* eh) {
     if (eir_has_master_ring(eh) || eh->output_va == 0 || song->meta.total_samples == 0)
         return 1;
@@ -553,8 +489,6 @@ static int validate_eir_linear_output(const Ember_Song* song, const Ember_EirHea
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_eir_linear_scope(const Ember_Song* song, const Ember_EirHeader* eh) {
     if (eir_has_scope_ring(eh) || eh->scope_channel_count == 0 || song->meta.total_samples == 0)
@@ -568,8 +502,6 @@ static int validate_eir_linear_scope(const Ember_Song* song, const Ember_EirHead
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_eir_scope_layout(const Ember_EirHeader* eh) {
     if (eh->scope_channel_count == 0)
         return 1;
@@ -582,8 +514,6 @@ static int validate_eir_scope_layout(const Ember_EirHeader* eh) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_eir_layout(const Ember_Song* song, const Ember_EirHeader* eh) {
     if (eh->flat_region_size != 0 && !prog_mem_fits(eh->flat_base_va, eh->flat_region_size)) {
@@ -602,8 +532,6 @@ static int validate_eir_layout(const Ember_Song* song, const Ember_EirHeader* eh
     return validate_eir_linear_scope(song, eh);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_eir_payload_and_layout(const Ember_Song* song, const u8* esec, u32 eir_secsz) {
     const Ember_EirHeader* eh = (const Ember_EirHeader*)esec;
     if (!eir_header_size_valid(eh, eir_secsz))
@@ -612,8 +540,6 @@ static int validate_eir_payload_and_layout(const Ember_Song* song, const u8* ese
         return 0;
     return validate_eir_layout(song, eh);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // EIR — custom register-IR code payload (ADR 0005), the sole code section.
 // Decompressed into an owned buffer, since the payload must outlive the file
@@ -642,8 +568,6 @@ static int load_eir_section(Ember_Song* song, const u8* d, u64* total_uncomp) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int trak_order_list_valid(const u8* ol, u64 ol_bytes, u32 pattern_count) {
     if (ol_bytes == 0)
         return 1;
@@ -655,8 +579,6 @@ static int trak_order_list_valid(const u8* ol, u64 ol_bytes, u32 pattern_count) 
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void apply_trak_section(Ember_Song* song, u8* tsec, const Ember_TrakHeader* th, u64 ol_bytes) {
     const u8* ol = tsec + sizeof(Ember_TrakHeader);
@@ -671,8 +593,6 @@ static void apply_trak_section(Ember_Song* song, u8* tsec, const Ember_TrakHeade
     song->tracker.rows = (const Ember_TrakRow*)(ol + ol_bytes);
     song->has_tracker = 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // TRAK — decoded tracker model (optional). Validated against the section's own
 // header so a truncated/garbage section is rejected rather than yielding
@@ -704,8 +624,6 @@ static void load_trak_section(Ember_Song* song, const u8* d, u64* total_uncomp) 
     apply_trak_section(song, tsec, th, ol_bytes);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 typedef struct {
     u64 off;
     u64 avail;
@@ -724,8 +642,6 @@ static u64 trkx_take_items(TrkxBudget* b, u64 count, u64 elem_size) {
     return start;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int trkx_header_valid(const Ember_TrkxHeader* xh, u32 trkx_size, u32 track_count) {
     if (xh->header_size < EMBER_TRKX_HEADER_SIZE_V1 || xh->header_size > trkx_size)
         return 0;
@@ -734,16 +650,12 @@ static int trkx_header_valid(const Ember_TrkxHeader* xh, u32 trkx_size, u32 trac
     return xh->track_count == track_count && xh->flags == 0u;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static const u8* trkx_take_plane(TrkxBudget* b, const u8* base, u32 planes, u32 flag, u64 count, u64 elem_size) {
     if (!(planes & flag))
         return NULL;
     u64 off = trkx_take_items(b, count, elem_size);
     return b->ok ? (base + off) : NULL;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 typedef struct {
     const u32* track_flags;
@@ -760,8 +672,6 @@ static void apply_trkx_section(Ember_Song* song, u8* xsec, u32 present_planes, c
     song->tracker.inst = p->inst;
     song->tracker.fx = p->fx;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // TRKX — optional extended tracker metadata & planar streams (only valid when
 // TRAK loaded). Validated with overflow-safe budget subtraction per ADR 0006;
@@ -808,8 +718,6 @@ static void load_trkx_section(Ember_Song* song, const u8* d, u64* total_uncomp) 
     apply_trkx_section(song, xsec, xh.present_planes, &planes);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static Ember_LoadResult parse_ember_buffer(Ember_Song* song, const u8* d, i32 size) {
     if (validate_header_and_sections(d, size) != 0)
         return EMBER_LOAD_ERROR;
@@ -825,8 +733,6 @@ static Ember_LoadResult parse_ember_buffer(Ember_Song* song, const u8* d, i32 si
     load_trkx_section(song, d, &total_uncomp);
     return eir_ok ? EMBER_LOAD_OK : EMBER_LOAD_UNRUNNABLE;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 Ember_LoadResult ember_load(Ember_Song* song, const char* path) {
     if (!song || !path)
@@ -849,8 +755,6 @@ fail:
     return EMBER_LOAD_ERROR;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 Ember_LoadResult ember_load_memory(Ember_Song* song, const void* data, u64 size) {
     if (!song)
         return EMBER_LOAD_ERROR;
@@ -872,8 +776,6 @@ Ember_LoadResult ember_load_memory(Ember_Song* song, const void* data, u64 size)
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void ember_free(Ember_Song* song) {
     free(song->pdat_section);
     free(song->eir_section);
@@ -882,8 +784,6 @@ void ember_free(Ember_Song* song) {
     free(song->file_data);
     memset(song, 0, sizeof(*song));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 Ember_TrackerPos ember_tracker_position(const Ember_Song* song, u32 sample) {
     Ember_TrackerPos pos = { 0, 0 };

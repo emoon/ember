@@ -23,8 +23,6 @@ typedef struct {
     } arg[2];
 } MathCall;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int round_mode_for_callee(uint8_t callee) {
     static const int8_t k_rmode[EIR_MATH_COUNT] = {
         [EIR_MATH_FLOOR] = 0x9,     [EIR_MATH_CEIL] = 0xA, [EIR_MATH_TRUNC] = 0xB,
@@ -35,8 +33,6 @@ static int round_mode_for_callee(uint8_t callee) {
     }
     return k_rmode[callee];
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_math_arg(X64Ctx* c, X64LowerCur* lc, MathCall* mc, unsigned k, int is_imm) {
     if (is_imm) {
@@ -53,8 +49,6 @@ static void decode_math_arg(X64Ctx* c, X64LowerCur* lc, MathCall* mc, unsigned k
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int math_is_fmod_one(const MathCall* mc) {
     if (mc->vec_call || mc->callee != EIR_MATH_FMOD || mc->rty != EIR_T_F64) {
         return 0;
@@ -64,8 +58,6 @@ static int math_is_fmod_one(const MathCall* mc) {
     }
     return eir_jit_is_f64_pm_one(mc->arg[1].vbits.lo) && x64_jit_host_has_sse41();
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint32_t select_math_stub_target(const MathCall* mc) {
     if (mc->vec_call || mc->rty != EIR_T_F64) {
@@ -81,8 +73,6 @@ static uint32_t select_math_stub_target(const MathCall* mc) {
     };
     return k_targets[mc->callee];
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_call_math(X64Ctx* c, X64LowerCur* lc, MathCall* mc) {
     memset(mc, 0, sizeof(*mc));
@@ -115,8 +105,6 @@ static int decode_call_math(X64Ctx* c, X64LowerCur* lc, MathCall* mc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int math_is_inlined(const MathCall* mc) {
     if (mc->is_fmod_one) {
         return 1;
@@ -130,8 +118,6 @@ static int math_is_inlined(const MathCall* mc) {
     return mc->rmode >= 0 && x64_jit_host_has_sse41();
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void load_math_vec_arg0(X64Ctx* c, const MathCall* mc, int reg) {
     if (mc->arg[0].is_imm) {
         x64_jit_set_xmm_v128(c, reg, mc->arg[0].vbits);
@@ -140,16 +126,12 @@ static void load_math_vec_arg0(X64Ctx* c, const MathCall* mc, int reg) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_math_vec_fabs(X64Ctx* c, int dx, int f64lane, int half) {
     EirJitV128 mask;
     mask.lo = f64lane ? UINT64_C(0x7fffffffffffffff) : UINT64_C(0x7fffffff7fffffff);
     mask.hi = half ? 0 : mask.lo;
     x64_jit_sse_pool(c, 0x00, 0x54, dx, mask);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_vec_op(X64Ctx* c, const MathCall* mc, int dx, int f64lane, int half) {
     if (mc->callee == EIR_MATH_SQRT) {
@@ -160,8 +142,6 @@ static void emit_math_vec_op(X64Ctx* c, const MathCall* mc, int dx, int f64lane,
         x64_round(&c->a, f64lane ? 0x09 : 0x08, dx, X64_S0X, (uint8_t)mc->rmode);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_inline_vec(X64Ctx* c, const MathCall* mc) {
     int f64lane = (mc->rty == EIR_T_V2F64);
@@ -174,8 +154,6 @@ static void emit_math_inline_vec(X64Ctx* c, const MathCall* mc) {
     }
     x64_jit_vec_result_store(c, mc->dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_fmod_one(X64Ctx* c, int dx, int sx) {
     EirJitV128 smask = { UINT64_C(0x8000000000000000), 0 };
@@ -191,15 +169,13 @@ static void emit_math_fmod_one(X64Ctx* c, int dx, int sx) {
     }
     x64_movaps_rr(&c->a, X64_S1X, dx);
     x64_jit_sse_pool(c, 0x66, 0x54, X64_S1X, smask);
-    /* Use S2X (never S0X!) because dx == S0X whenever dst is frame-backed.
-     * Zero S2X first to break partial-register false dependencies on roundsd. */
+    // Use S2X (never S0X!) because dx == S0X whenever dst is frame-backed.
+    // Zero S2X first to break partial-register false dependencies on roundsd.
     x64_pxor_rr(&c->a, X64_S2X, X64_S2X);
     x64_round(&c->a, 0x0B, X64_S2X, dx, 0xB);
     x64_sse_rr(&c->a, 0xF2, 0, 0x5C, dx, X64_S2X);
     x64_sse_rr(&c->a, 0x66, 0, 0x56, dx, X64_S1X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_fabs_scalar(X64Ctx* c, int dx, int sx, int is32) {
     EirJitV128 mask = { is32 ? UINT64_C(0x000000007fffffff) : UINT64_C(0x7fffffffffffffff), 0 };
@@ -213,8 +189,6 @@ static void emit_math_fabs_scalar(X64Ctx* c, int dx, int sx, int is32) {
     x64_jit_sse_pool(c, 0x00, 0x54, dx, mask);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_math_scalar_arg0(X64Ctx* c, const MathCall* mc, int is32) {
     if (mc->arg[0].is_imm) {
         x64_jit_set_xmm_const(c, X64_S0X, mc->arg[0].vbits.lo, is32);
@@ -223,15 +197,11 @@ static int load_math_scalar_arg0(X64Ctx* c, const MathCall* mc, int is32) {
     return x64_jit_vec_operand(c, mc->arg[0].slot, X64_S0X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void break_scalar_false_dep(X64Ctx* c, int dx, int sx) {
     if (dx != sx) {
         x64_pxor_rr(&c->a, dx, dx);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_sqrt_scalar(X64Ctx* c, int dx, int sx, int is32) {
     uint8_t pfx = is32 ? 0xF3 : 0xF2;
@@ -244,8 +214,6 @@ static void emit_math_sqrt_scalar(X64Ctx* c, int dx, int sx, int is32) {
     x64_sse_rr(&c->a, pfx, 0, 0x51, dx, sx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_math_round_scalar(X64Ctx* c, int dx, int sx, int is32, uint8_t rmode) {
     uint8_t opc = is32 ? 0x0A : 0x0B;
     if (x64_jit_host_has_avx()) {
@@ -256,8 +224,6 @@ static void emit_math_round_scalar(X64Ctx* c, int dx, int sx, int is32, uint8_t 
     break_scalar_false_dep(c, dx, sx);
     x64_round(&c->a, opc, dx, sx, rmode);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_inline_scalar(X64Ctx* c, const MathCall* mc) {
     int is32 = (mc->rty == EIR_T_F32);
@@ -275,8 +241,6 @@ static void emit_math_inline_scalar(X64Ctx* c, const MathCall* mc) {
     x64_jit_vec_result_store(c, mc->dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_math_stage_arg(X64Ctx* c, const MathCall* mc, unsigned k) {
     if (!mc->arg[k].is_imm) {
         return x64_jit_vec_operand(c, mc->arg[k].slot, X64_S0X);
@@ -285,16 +249,12 @@ static int load_math_stage_arg(X64Ctx* c, const MathCall* mc, unsigned k) {
     return X64_S0X;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void stage_math_args_to_vtmp(X64Ctx* c, const MathCall* mc) {
     for (unsigned k = 0; k < mc->nsrc && k < 2u; k++) {
         int sx = load_math_stage_arg(c, mc, k);
         x64_movups_store_rsp(&c->a, sx, c->vtmp_off + (int32_t)(k * 16u));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_vec_lane_call(X64Ctx* c, const MathCall* mc, uint8_t pfx, void* fn, unsigned esz, unsigned lane) {
     for (unsigned k = 0; k < 2u; k++) {
@@ -309,8 +269,6 @@ static void emit_math_vec_lane_call(X64Ctx* c, const MathCall* mc, uint8_t pfx, 
     x64_jit_emit_call_abs(c, fn);
     x64_sse_rsp(&c->a, pfx, 0, 0x11, 0, c->vtmp_off + 32 + (int32_t)(lane * esz));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_callout_vec(X64Ctx* c, const MathCall* mc) {
     unsigned lanes = eir_vec_lanes(mc->rty);
@@ -331,8 +289,6 @@ static void emit_math_callout_vec(X64Ctx* c, const MathCall* mc) {
     x64_jit_store_vec_slot(c, mc->dst, X64_S0X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void load_scalar_math_arg_direct(X64Ctx* c, const MathCall* mc, unsigned k, int into, int is32) {
     if (mc->arg[k].is_imm) {
         x64_jit_set_xmm_const(c, into, mc->arg[k].vbits.lo, is32);
@@ -340,8 +296,6 @@ static void load_scalar_math_arg_direct(X64Ctx* c, const MathCall* mc, unsigned 
         x64_jit_load_vec_slot(c, into, mc->arg[k].slot);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void load_scalar_math_callout_args(X64Ctx* c, const MathCall* mc, int is32, unsigned nargs_m) {
     int arg1_in_xmm0
@@ -365,8 +319,6 @@ static void load_scalar_math_callout_args(X64Ctx* c, const MathCall* mc, int is3
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_math_callout_scalar(X64Ctx* c, const MathCall* mc) {
     int is32 = (mc->rty == EIR_T_F32);
     int is_sincos = (mc->callee == EIR_MATH_SIN || mc->callee == EIR_MATH_COS);
@@ -386,8 +338,6 @@ static void emit_math_callout_scalar(X64Ctx* c, const MathCall* mc) {
     x64_jit_store_vec_slot(c, mc->dst, X64_S0X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_call_math_frame(X64Ctx* c, const MathCall* mc, int inlined) {
     if (inlined) {
         return;
@@ -400,8 +350,6 @@ static void scan_call_math_frame(X64Ctx* c, const MathCall* mc, int inlined) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_math_callout_dispatch(X64Ctx* c, const MathCall* mc) {
     x64_jit_save_live_mask(c, mc->int_live_mask, mc->vec_live_mask, 1);
     if (mc->vec_call) {
@@ -412,8 +360,6 @@ static void emit_math_callout_dispatch(X64Ctx* c, const MathCall* mc) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_math_inline_dispatch(X64Ctx* c, const MathCall* mc) {
     if (mc->vec_call) {
         emit_math_inline_vec(c, mc);
@@ -421,8 +367,6 @@ static void emit_math_inline_dispatch(X64Ctx* c, const MathCall* mc) {
         emit_math_inline_scalar(c, mc);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_math_stub_call(X64Ctx* c, const MathCall* mc) {
     load_scalar_math_arg_direct(c, mc, 0u, X64_S0X, 0);
@@ -432,8 +376,6 @@ static void emit_math_stub_call(X64Ctx* c, const MathCall* mc) {
     x64_e32(&c->a, 0);
     x64_jit_store_vec_slot(c, mc->dst, X64_S0X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_call_math(X64Ctx* c, X64LowerCur* lc) {
     MathCall mc;
@@ -459,9 +401,7 @@ int x64_jit_lower_call_math(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-/* ---- FMT_VAL unary FP math, COPYSIGN, and FMA ---------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- FMT_VAL unary FP math, COPYSIGN, and FMA ----------------------------
 
 static uint8_t unary_op_to_math_callee(EirOp op) {
     static const uint8_t k_map[8] = {
@@ -470,8 +410,6 @@ static uint8_t unary_op_to_math_callee(EirOp op) {
     };
     return k_map[op - EIR_OP_SQRT];
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static EirJitV128 fp_sign_mask(EirType ty) {
     int f64 = (ty == EIR_T_F64 || ty == EIR_T_V2F64);
@@ -486,10 +424,8 @@ static EirJitV128 fp_sign_mask(EirType ty) {
     return (EirJitV128) { lo, half ? 0 : lo };
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static EirJitV128 fp_half_const(EirType ty) {
-    /* Exact 0.5 to match eir_round_llvm_x86_f32/f64 (trunc(x + copysign(0.5, x))) bit-for-bit. */
+    // Exact 0.5 to match eir_round_llvm_x86_f32/f64 (trunc(x + copysign(0.5, x))) bit-for-bit.
     int f64 = (ty == EIR_T_F64 || ty == EIR_T_V2F64);
     int half = (ty == EIR_T_V2F32);
     if (ty == EIR_T_F32) {
@@ -501,8 +437,6 @@ static EirJitV128 fp_half_const(EirType ty) {
     uint64_t lo = f64 ? UINT64_C(0x3fe0000000000000) : UINT64_C(0x3f0000003f000000);
     return (EirJitV128) { lo, half ? 0 : lo };
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_round_inline_scalar(X64Ctx* c, int dx, int sx, int is32) {
     EirType ty = is32 ? EIR_T_F32 : EIR_T_F64;
@@ -525,8 +459,6 @@ static void emit_round_inline_scalar(X64Ctx* c, int dx, int sx, int is32) {
     emit_math_round_scalar(c, dx, X64_S2X, is32, 0xB);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_round_inline_vec(X64Ctx* c, int dx, int sx, EirType rty) {
     int f64lane = (rty == EIR_T_V2F64);
     EirJitV128 smask = fp_sign_mask(rty);
@@ -548,8 +480,6 @@ static void emit_round_inline_vec(X64Ctx* c, int dx, int sx, EirType rty) {
     x64_sse_rr(&c->a, add_pfx, 0, 0x58, X64_S2X, X64_S1X);
     x64_round(&c->a, f64lane ? 0x09 : 0x08, dx, X64_S2X, 0xB);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_unary_fp_scalar(X64Ctx* c, EirOp op, EirType rty, unsigned dst, const X64ScalarSrc* src) {
     uint8_t callee = unary_op_to_math_callee(op);
@@ -588,8 +518,6 @@ void x64_jit_emit_unary_fp_scalar(X64Ctx* c, EirOp op, EirType rty, unsigned dst
     }
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_unary_fp_vec(X64Ctx* c, EirOp op, EirType rty, unsigned dst, const X64VecSrc* src) {
     uint8_t callee = unary_op_to_math_callee(op);
@@ -637,12 +565,10 @@ void x64_jit_emit_unary_fp_vec(X64Ctx* c, EirOp op, EirType rty, unsigned dst, c
     x64_jit_vec_result_store(c, dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_copysign_regs(X64Ctx* c, int dx, int mx, int sx, EirType ty) {
     EirJitV128 smask = fp_sign_mask(ty);
     if (x64_jit_host_has_avx()) {
-        /* S2X = ~smask & mx (vandnps: dst = (~nds) & rm); S3X = smask & sx; dx = S2X | S3X */
+        // S2X = ~smask & mx (vandnps: dst = (~nds) & rm); S3X = smask & sx; dx = S2X | S3X
         x64_jit_set_xmm_v128(c, X64_S2X, smask);
         X64VexOp andn_op = { 0x00, 1, 0, 0x55 };
         x64_vex_rr(&c->a, andn_op, X64_S3X, X64_S2X, mx);
@@ -654,13 +580,11 @@ static void emit_copysign_regs(X64Ctx* c, int dx, int mx, int sx, EirType ty) {
     }
     x64_jit_set_xmm_v128(c, X64_S2X, smask);
     x64_movaps_rr(&c->a, X64_S3X, X64_S2X);
-    x64_sse_rr(&c->a, 0x00, 0, 0x55, X64_S3X, mx); /* andnps S3X, mx */
-    x64_sse_rr(&c->a, 0x00, 0, 0x54, X64_S2X, sx); /* andps  S2X, sx */
+    x64_sse_rr(&c->a, 0x00, 0, 0x55, X64_S3X, mx); // andnps S3X, mx
+    x64_sse_rr(&c->a, 0x00, 0, 0x54, X64_S2X, sx); // andps  S2X, sx
     x64_movaps_rr(&c->a, dx, X64_S3X);
-    x64_sse_rr(&c->a, 0x00, 0, 0x56, dx, X64_S2X); /* orps dx, S2X */
+    x64_sse_rr(&c->a, 0x00, 0, 0x56, dx, X64_S2X); // orps dx, S2X
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_copysign_scalar(X64Ctx* c, EirType rty, unsigned dst, const X64ScalarSrc* src) {
     int is32 = (rty == EIR_T_F32);
@@ -672,8 +596,6 @@ void x64_jit_emit_copysign_scalar(X64Ctx* c, EirType rty, unsigned dst, const X6
     emit_copysign_regs(c, dx, mx, sx, rty);
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_copysign_vec(X64Ctx* c, EirType rty, unsigned dst, const X64VecSrc* src) {
     int mx = src[0].is_imm ? (x64_jit_set_xmm_v128(c, X64_S0X, src[0].vimm), X64_S0X)
@@ -687,8 +609,6 @@ void x64_jit_emit_copysign_vec(X64Ctx* c, EirType rty, unsigned dst, const X64Ve
     }
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 typedef struct {
     int w;
@@ -713,8 +633,6 @@ static void emit_fma_vex_regs(X64Ctx* c, FmaVexArgs a) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_scalar_fp_src(X64Ctx* c, const X64ScalarSrc* s, int scratch, int is32) {
     if (s->is_imm) {
         x64_jit_set_xmm_const(c, scratch, s->fbits, is32);
@@ -730,8 +648,6 @@ static int load_vec_fp_src(X64Ctx* c, const X64VecSrc* s, int scratch) {
     }
     return x64_jit_vec_operand(c, s->slot, scratch);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_fma_scalar(X64Ctx* c, EirType rty, unsigned dst, const X64ScalarSrc* src) {
     int is32 = (rty == EIR_T_F32);
@@ -759,8 +675,6 @@ void x64_jit_emit_fma_scalar(X64Ctx* c, EirType rty, unsigned dst, const X64Scal
     x64_jit_restore_live_mask(c, ~UINT64_C(0), ~UINT64_C(0), 0, skip_v, 1);
     x64_jit_store_vec_slot(c, dst, X64_S0X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_fma_vec_fallback(X64Ctx* c, EirType rty, unsigned dst, const X64VecSrc* src) {
     int f64lane = (rty == EIR_T_V2F64);

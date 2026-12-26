@@ -45,8 +45,6 @@ typedef enum {
     BLOCK_STEP_ERROR = -1
 } BlockStepStatus;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_ifail(char* err, size_t errlen, const char* msg) {
     if (err && errlen) {
         strncpy(err, msg, errlen - 1);
@@ -54,8 +52,6 @@ int eir_ifail(char* err, size_t errlen, const char* msg) {
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_ifailf(char* err, size_t errlen, const char* fmt, ...) {
     if (err && errlen) {
@@ -66,8 +62,6 @@ int eir_ifailf(char* err, size_t errlen, const char* fmt, ...) {
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void ftz_enter(FtzScope* sc, uint8_t flags) {
     const int want_ftz = (flags & EIR_FLAG_FTZ) != 0;
@@ -80,11 +74,11 @@ static void ftz_enter(FtzScope* sc, uint8_t flags) {
 #if EIR_HOST_X64
 #if defined(_MSC_VER)
     sc->saved_mxcsr = _mm_getcsr();
-    uint32_t mask = (want_ftz ? 0x8040u : 0u) | (want_rz ? 0x6000u : 0u); /* FTZ|DAZ, RC=RZ */
+    uint32_t mask = (want_ftz ? 0x8040u : 0u) | (want_rz ? 0x6000u : 0u); // FTZ|DAZ, RC=RZ
     _mm_setcsr(sc->saved_mxcsr | mask);
 #else
     __asm__ __volatile__("stmxcsr %0" : "=m"(sc->saved_mxcsr) : : "memory");
-    uint32_t mask = (want_ftz ? 0x8040u : 0u) | (want_rz ? 0x6000u : 0u); /* FTZ|DAZ, RC=RZ */
+    uint32_t mask = (want_ftz ? 0x8040u : 0u) | (want_rz ? 0x6000u : 0u); // FTZ|DAZ, RC=RZ
     uint32_t ctrl = sc->saved_mxcsr | mask;
     __asm__ __volatile__("ldmxcsr %0" : : "m"(ctrl) : "memory");
 #endif
@@ -102,8 +96,6 @@ static void ftz_enter(FtzScope* sc, uint8_t flags) {
     }
 #endif
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void ftz_leave(const FtzScope* sc) {
     if (!sc->active) {
@@ -124,8 +116,6 @@ static void ftz_leave(const FtzScope* sc) {
 #endif
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int frame_grow_int(EirFrame* F, uint16_t int_slots, char* err, size_t errlen) {
     uint64_t* ni;
     if (int_slots <= F->int_cap) {
@@ -140,8 +130,6 @@ static int frame_grow_int(EirFrame* F, uint16_t int_slots, char* err, size_t err
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int frame_grow_vec(EirFrame* F, uint16_t vec_slots, char* err, size_t errlen) {
     V128* nv;
     if (vec_slots <= F->vec_cap) {
@@ -155,8 +143,6 @@ static int frame_grow_vec(EirFrame* F, uint16_t vec_slots, char* err, size_t err
     F->vec_cap = vec_slots;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int frame_prepare(EirFrame* F, uint16_t int_slots, uint16_t vec_slots, char* err, size_t errlen) {
     if (frame_grow_int(F, int_slots, err, errlen) != 0 || frame_grow_vec(F, vec_slots, err, errlen) != 0) {
@@ -174,15 +160,11 @@ static int frame_prepare(EirFrame* F, uint16_t int_slots, uint16_t vec_slots, ch
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void frame_free(EirFrame* F) {
     free(F->i);
     free(F->v);
     memset(F, 0, sizeof(*F));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int record_next_block(const EirModule* m, const EirFuncEntry* fe, const EirStepCtx* scan,
                              uint32_t (*bstart)[3], uint32_t* blk) {
@@ -195,8 +177,6 @@ static int record_next_block(const EirModule* m, const EirFuncEntry* fe, const E
     bstart[*blk][2] = (uint32_t)(scan->ci.p - m->imms);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int scan_func_blocks(const EirModule* m, const EirFuncEntry* fe, EirStepCtx* scan, uint32_t (*bstart)[3]) {
     uint32_t blk = 0;
@@ -222,8 +202,6 @@ static int scan_func_blocks(const EirModule* m, const EirFuncEntry* fe, EirStepC
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void init_scan_step_ctx(EirStepCtx* scan, const EirModule* m, const EirFuncEntry* fe, const EirSigEntry* se,
                                EirExecCtx* ctx, EirFrame* dummy) {
     memset(dummy, 0, sizeof(*dummy));
@@ -236,8 +214,6 @@ static void init_scan_step_ctx(EirStepCtx* scan, const EirModule* m, const EirFu
     cur_init(&scan->cr, m->regs, fe->regs_off, fe->regs_len);
     cur_init(&scan->ci, m->imms, fe->imms_off, fe->imms_len);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int build_blocks(const EirModule* m, uint32_t fi, EirExecCtx* ctx, EirRunEnv* env) {
     EirFuncEntry fe;
@@ -273,8 +249,6 @@ static int build_blocks(const EirModule* m, uint32_t fi, EirExecCtx* ctx, EirRun
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void set_active_func_bounds(ActiveFunc* af, uint32_t fi, const EirFnBlocks* fbi) {
     af->fi = fi;
     af->ops_end = af->fe.ops_off + af->fe.ops_len;
@@ -284,8 +258,6 @@ static void set_active_func_bounds(ActiveFunc* af, uint32_t fi, const EirFnBlock
     af->nblk = fbi->nblk;
     af->blk = 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int enter_frame(EirStepCtx* step, uint32_t fi, const EirCallArgs* args, ActiveFunc* af, EirRunEnv* env) {
     load_func(step->m, fi, &af->fe);
@@ -309,8 +281,6 @@ static int enter_frame(EirStepCtx* step, uint32_t fi, const EirCallArgs* args, A
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int should_trace_instr(const EirExecCtx* ctx) {
     if (!ctx->trace) {
         return 0;
@@ -320,8 +290,6 @@ static int should_trace_instr(const EirExecCtx* ctx) {
     }
     return !ctx->trace_cap || ctx->instr_count <= ctx->trace_cap;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int interp_cancel_requested(const EirExecCtx* ctx) {
     if (!ctx->cancel_flag) {
@@ -344,8 +312,6 @@ static int check_exec_limits(EirExecCtx* ctx, uint64_t instr_limit, EirRunEnv* e
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void maybe_trace_instr(const EirExecCtx* ctx, const ActiveFunc* af, const EirCur* co) {
     uint8_t opb;
     if (!should_trace_instr(ctx)) {
@@ -356,8 +322,6 @@ static void maybe_trace_instr(const EirExecCtx* ctx, const ActiveFunc* af, const
             opb < EIR_OP_COUNT ? eir_op_name((EirOp)opb) : "?");
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static BlockStepStatus handle_tail_transfer(EirStepCtx* step, ActiveFunc* af, uint32_t saved_sp, EirRunEnv* env) {
     EirCallArgs targs
         = { step->tail_out->arg_i, step->tail_out->n_int_p, step->tail_out->arg_v, step->tail_out->n_vec_p };
@@ -367,8 +331,6 @@ static BlockStepStatus handle_tail_transfer(EirStepCtx* step, ActiveFunc* af, ui
     }
     return BLOCK_STEP_NEXT_BLK;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static BlockStepStatus handle_terminator(EirStepCtx* step, ActiveFunc* af, uint32_t saved_sp, int next,
                                          EirRunEnv* env) {
@@ -393,8 +355,6 @@ static BlockStepStatus handle_terminator(EirStepCtx* step, ActiveFunc* af, uint3
     af->blk = (uint32_t)next;
     return BLOCK_STEP_NEXT_BLK;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static BlockStepStatus run_active_block(EirStepCtx* step, ActiveFunc* af, uint32_t saved_sp, uint64_t instr_limit,
                                         EirRunEnv* env) {
@@ -424,8 +384,6 @@ static BlockStepStatus run_active_block(EirStepCtx* step, ActiveFunc* af, uint32
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void init_exec_step_ctx(EirStepCtx* step, const EirModule* m, EirExecCtx* ctx, EirFrame* F,
                                RetVals* out_rets, EirRunEnv* env) {
     memset(step, 0, sizeof(*step));
@@ -440,8 +398,6 @@ static void init_exec_step_ctx(EirStepCtx* step, const EirModule* m, EirExecCtx*
     step->errlen = env->errlen;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int run_blocks_until_return(EirStepCtx* step, ActiveFunc* af, uint32_t saved_sp, uint64_t instr_limit,
                                    EirRunEnv* env) {
     for (;;) {
@@ -454,8 +410,6 @@ static int run_blocks_until_return(EirStepCtx* step, ActiveFunc* af, uint32_t sa
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_run_function(const EirModule* m, uint32_t fi, EirExecCtx* ctx, const EirCallArgs* args,
                              RetVals* out_rets, EirRunEnv* env) {
@@ -489,8 +443,6 @@ int eir_interp_run_function(const EirModule* m, uint32_t fi, EirExecCtx* ctx, co
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_entry_func_signature(const EirModule* m, uint32_t fi, char* err, size_t errlen) {
     EirFuncEntry fe;
     EirSigEntry se;
@@ -505,8 +457,6 @@ static int check_entry_func_signature(const EirModule* m, uint32_t fi, char* err
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_exec_entry(const EirModule* m, uint32_t fi, const EirExecCtx* ctx, char* err, size_t errlen) {
     if (!m || !ctx) {
         return eir_ifail(err, errlen, "NULL module or execution context");
@@ -520,16 +470,12 @@ static int validate_exec_entry(const EirModule* m, uint32_t fi, const EirExecCtx
     return check_entry_func_signature(m, fi, err, errlen);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void free_block_cache(EirFnBlocks* fb, uint32_t func_count) {
     for (uint32_t i = 0; i < func_count; i++) {
         free(fb[i].bstart);
     }
     free(fb);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_exec(const EirModule* m, uint32_t fi, EirExecCtx* ctx, char* err, size_t errlen) {
     EirFnBlocks* fb;
@@ -552,8 +498,6 @@ int eir_exec(const EirModule* m, uint32_t fi, EirExecCtx* ctx, char* err, size_t
     free_block_cache(fb, m->func_count);
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_exec_payload(const uint8_t* pay, size_t pay_size, EirExecCtx* ctx, char* err, size_t errlen) {
     EirModule m;

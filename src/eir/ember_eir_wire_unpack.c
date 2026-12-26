@@ -36,8 +36,6 @@ typedef struct {
     size_t errlen;
 } UnpackCtx;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void unpack_fail(UnpackCtx* u, const char* msg) {
     if (!u->failed) {
         u->failed = 1;
@@ -135,8 +133,6 @@ static void unpack_mem_addr(UnpackCtx* u, uint8_t fl) {
     }
     unpack_disp(u, (fl & EIR_MEM_HAS_BASE) != 0, base);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int unpack_val_header(UnpackCtx* u, EirOp op, EirType* out_rty, EirType* out_aux, unsigned* out_nsrc) {
     unsigned compact_arity = eir_wire_compact_val_arity(op);
@@ -581,8 +577,6 @@ static void unpack_fmt_extractelt(UnpackCtx* u, EirOp op) {
     wbuf_uleb(&u->o_imms, eir_cur_uleb(&u->cur[WS_OTHER]));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 typedef void (*UnpackFmtFn)(UnpackCtx*, EirOp);
 
 static const UnpackFmtFn s_unpack_fmt[] = {
@@ -721,8 +715,6 @@ static int assemble_v6_output(const UnpackCtx* u, const EirFuncEntry* ftab, uint
     *out_size = out.len;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int run_unpack_all(UnpackCtx* u, EirFuncEntry* ftab, uint8_t** out_buf, size_t* out_size) {
     for (uint32_t fi = 0; fi < u->wh->func_count && !u->failed; fi++) {

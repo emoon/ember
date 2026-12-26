@@ -17,35 +17,25 @@
 
 #if !EIR_HOST_X64 && !EIR_HOST_A64
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline float sw_ftz_f32(float x, int ftz) {
     return (ftz && fpclassify(x) == FP_SUBNORMAL) ? copysignf(0.0f, x) : x;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline double sw_ftz_f64(double x, int ftz) {
     return (ftz && fpclassify(x) == FP_SUBNORMAL) ? copysign(0.0, x) : x;
 }
 #else
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline float sw_ftz_f32(float x, int ftz) {
     (void)ftz;
     return x;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline double sw_ftz_f64(double x, int ftz) {
     (void)ftz;
     return x;
 }
 #endif
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int64_t sext_of(uint64_t v, unsigned bits) {
     uint64_t m;
@@ -60,8 +50,6 @@ static int64_t sext_of(uint64_t v, unsigned bits) {
     return (int64_t)v;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t ashr_u64(int64_t sa, unsigned s) {
     uint64_t shifted;
     if (s == 0) {
@@ -74,7 +62,6 @@ static uint64_t ashr_u64(int64_t sa, unsigned s) {
     return shifted;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // x86 cvttsd2si / cvttss2si saturation semantics (matches legacy interp #73).
 
 static uint64_t fptosi_x86(double x, unsigned wbits) {
@@ -90,8 +77,6 @@ static uint64_t fptosi_x86(double x, unsigned wbits) {
     return (uint64_t)(int64_t)(int32_t)x & width_mask(wbits);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t fptoui_safe(double x, unsigned wbits) {
     if (wbits > 32u) {
         if (!(x >= 0.0 && x < 18446744073709551616.0)) {
@@ -104,8 +89,6 @@ static uint64_t fptoui_safe(double x, unsigned wbits) {
     }
     return (uint64_t)(uint32_t)x & width_mask(wbits);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static float eval_fp_binop_f32(EirOp op, float a, float b, int ftz) {
     float r = 0.0f;
@@ -127,8 +110,6 @@ static float eval_fp_binop_f32(EirOp op, float a, float b, int ftz) {
     return sw_ftz_f32(r, ftz);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double eval_fp_binop_f64(EirOp op, double a, double b, int ftz) {
     double r = 0.0;
     a = sw_ftz_f64(a, ftz);
@@ -149,14 +130,10 @@ static double eval_fp_binop_f64(EirOp op, double a, double b, int ftz) {
     return sw_ftz_f64(r, ftz);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline uint64_t eval_fp_neg_bits(uint64_t bits, unsigned ebits) {
     uint64_t sign = (ebits == 32u) ? UINT64_C(0x80000000) : UINT64_C(0x8000000000000000);
     return (bits & width_mask(ebits)) ^ sign;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double decode_fp_elem_to_f64(uint64_t src_bits, unsigned src_bits_w, int ftz) {
     if (src_bits_w == 32u) {
@@ -164,8 +141,6 @@ static double decode_fp_elem_to_f64(uint64_t src_bits, unsigned src_bits_w, int 
     }
     return sw_ftz_f64(bits_to_f64(src_bits), ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint64_t eval_itofp_elem(int is_signed, uint64_t src_bits, unsigned src_w, unsigned dst_bits, int ftz) {
     if (is_signed) {
@@ -177,8 +152,6 @@ static uint64_t eval_itofp_elem(int is_signed, uint64_t src_bits, unsigned src_w
     return (dst_bits == 32u) ? (uint64_t)f32_to_bits(sw_ftz_f32((float)uv, ftz))
                              : f64_to_bits(sw_ftz_f64((double)uv, ftz));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint64_t eval_fp_cast_elem(EirOp op, EirType dst_elem, EirType src_elem, uint64_t src_bits, int ftz) {
     unsigned dst_bits = eir_type_bits(dst_elem);
@@ -201,104 +174,74 @@ static uint64_t eval_fp_cast_elem(EirOp op, EirType dst_elem, EirType src_elem, 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double inline_sin(double x) {
     double inv_2pi = 1.0 / (2.0 * 3.14159265358979323846);
     double n = eir_round_llvm_x86_f64(x * inv_2pi);
     return eir_inline_sin_body(x, n);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_floor(double a, double b) {
     (void)b;
     return floor(a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_ceil(double a, double b) {
     (void)b;
     return ceil(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_trunc(double a, double b) {
     (void)b;
     return trunc(a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_round(double a, double b) {
     (void)b;
     return eir_round_llvm_x86_f64(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_nearbyint(double a, double b) {
     (void)b;
     return nearbyint(a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_rint(double a, double b) {
     (void)b;
     return rint(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_sqrt(double a, double b) {
     (void)b;
     return sqrt(a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_sin(double a, double b) {
     (void)b;
     return inline_sin(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_cos(double a, double b) {
     (void)b;
     return inline_sin(a + 1.5707963267948966);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_exp2(double a, double b) {
     (void)b;
     return eir_inline_exp2(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_log2(double a, double b) {
     (void)b;
     return eir_inline_log2(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_pow(double a, double b) {
     return pow(a, b);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double math_f64_fmod(double a, double b) {
     return fmod(a, b);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double math_f64_atan2(double a, double b) {
     return atan2(a, b);
@@ -323,8 +266,6 @@ static const MathF64Fn s_math_f64[EIR_MATH_COUNT] = {
     [EIR_MATH_ATAN2] = math_f64_atan2,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double flush_subnormal_f64(double x, int ftz) {
     uint64_t bits = f64_to_bits(x);
     if (ftz && (bits & UINT64_C(0x7ff0000000000000)) == 0) {
@@ -332,8 +273,6 @@ static double flush_subnormal_f64(double x, int ftz) {
     }
     return x;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 double eir_interp_math_f64(uint8_t callee, double a, double b, int ftz) {
     MathF64Fn fn;
@@ -343,17 +282,15 @@ double eir_interp_math_f64(uint8_t callee, double a, double b, int ftz) {
     if (callee >= EIR_MATH_COUNT || !s_math_f64[callee]) {
         return 0.0;
     }
-    /* glibc fmod() takes an integer bit-manipulation fast path for |a| < |b|
-     * that bypasses hardware MXCSR DAZ/FTZ; flush explicitly to match hardware
-     * FP lowering on x86-64/AArch64 and the software-FTZ path above. */
+    // glibc fmod() takes an integer bit-manipulation fast path for |a| < |b|
+    // that bypasses hardware MXCSR DAZ/FTZ; flush explicitly to match hardware
+    // FP lowering on x86-64/AArch64 and the software-FTZ path above.
     if (callee == EIR_MATH_FMOD && ftz) {
         return flush_subnormal_f64(fmod(flush_subnormal_f64(a, 1), flush_subnormal_f64(b, 1)), 1);
     }
     fn = s_math_f64[callee];
     return sw_ftz_f64(fn(sw_ftz_f64(a, ftz), sw_ftz_f64(b, ftz)), ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 float eir_interp_math_f32(uint8_t callee, float a, float b, int ftz) {
     float r;
@@ -382,8 +319,6 @@ float eir_interp_math_f32(uint8_t callee, float a, float b, int ftz) {
     return sw_ftz_f32(r, ftz);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int eval_icmp_unsigned(uint8_t pred, uint64_t ua, uint64_t ub) {
     if (pred == EIR_ICMP_EQ) {
         return ua == ub;
@@ -403,8 +338,6 @@ static int eval_icmp_unsigned(uint8_t pred, uint64_t ua, uint64_t ub) {
     return pred == EIR_ICMP_ULE && ua <= ub;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int eval_icmp_signed(uint8_t pred, int64_t sa, int64_t sb) {
     if (pred == EIR_ICMP_SGT) {
         return sa > sb;
@@ -417,8 +350,6 @@ static int eval_icmp_signed(uint8_t pred, int64_t sa, int64_t sb) {
     }
     return pred == EIR_ICMP_SLE && sa <= sb;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_eval_icmp(uint8_t pred, uint64_t a, uint64_t b, EirType oty) {
     unsigned bits = eir_type_bits(oty);
@@ -449,16 +380,12 @@ static const uint8_t s_fcmp_mask[16] = {
     [EIR_FCMP_TRUE - EIR_FCMP_FALSE] = FCMP_UNO | FCMP_LT | FCMP_GT | FCMP_EQ,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int eval_fcmp_mask(uint8_t pred, unsigned rel) {
     if (pred < EIR_FCMP_FALSE || pred > EIR_FCMP_TRUE) {
         return 0;
     }
     return (s_fcmp_mask[pred - EIR_FCMP_FALSE] & rel) != 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_eval_fcmp_f64(uint8_t pred, double a, double b, int ftz) {
     unsigned rel;
@@ -468,8 +395,6 @@ int eir_interp_eval_fcmp_f64(uint8_t pred, double a, double b, int ftz) {
     return eval_fcmp_mask(pred, rel);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_interp_eval_fcmp_f32(uint8_t pred, float a, float b, int ftz) {
     unsigned rel;
     a = sw_ftz_f32(a, ftz);
@@ -477,8 +402,6 @@ int eir_interp_eval_fcmp_f32(uint8_t pred, float a, float b, int ftz) {
     rel = (a < b) ? FCMP_LT : (a > b) ? FCMP_GT : (a == b) ? FCMP_EQ : FCMP_UNO;
     return eval_fcmp_mask(pred, rel);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_eval_scalar_cmp(int is_fcmp, EirType oty, uint8_t pred, EirVal lhs, EirVal rhs, int ftz) {
     if (!is_fcmp) {
@@ -489,8 +412,6 @@ int eir_interp_eval_scalar_cmp(int is_fcmp, EirType oty, uint8_t pred, EirVal lh
     }
     return eir_interp_eval_fcmp_f64(pred, bits_to_f64(lhs.v.lo), bits_to_f64(rhs.v.lo), ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_fmt_val_bitcast(EirFrame* F, const EirValEvalReq* req) {
     unsigned abits = eir_type_bits(req->aux);
@@ -514,8 +435,6 @@ static int exec_fmt_val_bitcast(EirFrame* F, const EirValEvalReq* req) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t eval_vec_int_lane(EirOp op, uint64_t a, uint64_t b, unsigned ebits) {
     if (op == EIR_OP_ADD) {
         return a + b;
@@ -536,8 +455,6 @@ static uint64_t eval_vec_int_lane(EirOp op, uint64_t a, uint64_t b, unsigned ebi
     return (b >= ebits) ? (sa < 0 ? ~UINT64_C(0) : 0) : ashr_u64(sa, (unsigned)b);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 exec_vec_int_binop(EirOp op, EirType rty, V128 v0, V128 v1) {
     unsigned lanes = eir_vec_lanes(rty);
     unsigned ebits = eir_type_bits(eir_vec_elem(rty));
@@ -548,8 +465,6 @@ static V128 exec_vec_int_binop(EirOp op, EirType rty, V128 v0, V128 v1) {
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 exec_vec_fp_binop(EirOp op, EirType rty, V128 v0, V128 v1, int ftz) {
     unsigned lanes = eir_vec_lanes(rty);
@@ -564,8 +479,6 @@ static V128 exec_vec_fp_binop(EirOp op, EirType rty, V128 v0, V128 v1, int ftz) 
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 exec_vec_bitwise(EirOp op, EirType rty, V128 v0, V128 v1) {
     V128 res = { 0, 0 };
@@ -582,12 +495,10 @@ static V128 exec_vec_bitwise(EirOp op, EirType rty, V128 v0, V128 v1) {
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 exec_vec_select(EirType rty, V128 v0, V128 v1, V128 v2) {
     V128 res = { 0, 0 };
     if (rty == EIR_T_V2F32) {
-        /* 2-lane compare mask is V2I64 (lane 0 in lo, lane 1 in hi). */
+        // 2-lane compare mask is V2I64 (lane 0 in lo, lane 1 in hi).
         uint64_t m64 = (v0.lo & UINT64_C(0xffffffff)) | ((v0.hi & UINT64_C(0xffffffff)) << 32);
         res.lo = (m64 & v1.lo) | (~m64 & v2.lo);
         return res;
@@ -596,8 +507,6 @@ static V128 exec_vec_select(EirType rty, V128 v0, V128 v1, V128 v2) {
     res.hi = (v0.hi & v1.hi) | (~v0.hi & v2.hi);
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 exec_vec_fp_cast(const EirValEvalReq* req, int ftz) {
     unsigned lanes = eir_vec_lanes(req->rty);
@@ -613,8 +522,6 @@ static V128 exec_vec_fp_cast(const EirValEvalReq* req, int ftz) {
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 exec_vec_fneg(EirType rty, V128 v0) {
     unsigned lanes = eir_vec_lanes(rty);
     unsigned ebits = eir_type_bits(eir_vec_elem(rty));
@@ -625,28 +532,20 @@ static V128 exec_vec_fneg(EirType rty, V128 v0) {
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_vec_int_op(EirOp op) {
     return op == EIR_OP_ADD || op == EIR_OP_SUB || op == EIR_OP_MUL || op == EIR_OP_SHL || op == EIR_OP_LSHR
            || op == EIR_OP_ASHR;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int is_fp_binop(EirOp op) {
     return op == EIR_OP_FADD || op == EIR_OP_FSUB || op == EIR_OP_FMUL || op == EIR_OP_FDIV || op == EIR_OP_FMIN
            || op == EIR_OP_FMAX;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_fp_cast_op(EirOp op) {
     return op == EIR_OP_FPEXT || op == EIR_OP_FPTRUNC || op == EIR_OP_SITOFP || op == EIR_OP_UITOFP
            || op == EIR_OP_FPTOSI || op == EIR_OP_FPTOUI;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t unary_math_op_to_callee(EirOp op) {
     switch (op) {
@@ -671,15 +570,11 @@ static uint8_t unary_math_op_to_callee(EirOp op) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t eval_copysign_bits(uint64_t mag, uint64_t sgn, unsigned bits) {
     uint64_t sbit = (bits == 32u) ? UINT64_C(0x80000000) : UINT64_C(0x8000000000000000);
     uint64_t mask = (bits == 32u) ? UINT64_C(0x7fffffff) : UINT64_C(0x7fffffffffffffff);
     return (mag & mask) | (sgn & sbit);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 exec_vec_unary_math(EirOp op, EirType rty, V128 v0, int ftz) {
     uint8_t callee = unary_math_op_to_callee(op);
@@ -696,8 +591,6 @@ static V128 exec_vec_unary_math(EirOp op, EirType rty, V128 v0, int ftz) {
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 exec_vec_copysign(EirType rty, V128 v0, V128 v1) {
     unsigned lanes = eir_vec_lanes(rty);
     unsigned ebits = eir_type_bits(eir_vec_elem(rty));
@@ -708,8 +601,6 @@ static V128 exec_vec_copysign(EirType rty, V128 v0, V128 v1) {
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 exec_vec_fma(EirType rty, V128 v0, V128 v1, V128 v2, int ftz) {
     unsigned lanes = eir_vec_lanes(rty);
@@ -730,8 +621,6 @@ static V128 exec_vec_fma(EirType rty, V128 v0, V128 v1, V128 v2, int ftz) {
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_fmt_val_vec(EirStepCtx* s, const EirValEvalReq* req) {
     EirOp op = req->op;
@@ -765,8 +654,6 @@ static int exec_fmt_val_vec(EirStepCtx* s, const EirValEvalReq* req) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t eval_scalar_sdiv_srem(EirOp op, uint64_t raw_a, uint64_t raw_b, unsigned wbits) {
     int64_t a = sext_of(raw_a, wbits);
     int64_t b = sext_of(raw_b, wbits);
@@ -779,8 +666,6 @@ static uint64_t eval_scalar_sdiv_srem(EirOp op, uint64_t raw_a, uint64_t raw_b, 
     return op == EIR_OP_SDIV ? (uint64_t)(a / b) : (uint64_t)(a % b);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t eval_scalar_funnel(EirOp op, const EirValEvalReq* req, unsigned wbits) {
     unsigned w = wbits ? wbits : 1u;
     uint64_t a = zext_to(req->ops[0].i, req->rty);
@@ -791,8 +676,6 @@ static uint64_t eval_scalar_funnel(EirOp op, const EirValEvalReq* req, unsigned 
     }
     return (sh == 0) ? b : ((a << (w - sh)) | (b >> sh));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_exec_scalar_alu(EirFrame* F, const EirValEvalReq* req, uint64_t wmask) {
     uint64_t a = req->ops[0].i;
@@ -816,8 +699,6 @@ static int try_exec_scalar_alu(EirFrame* F, const EirValEvalReq* req, uint64_t w
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int try_exec_scalar_div(EirFrame* F, const EirValEvalReq* req, unsigned wbits, uint64_t wmask) {
     EirOp op = req->op;
     uint64_t ua = zext_to(req->ops[0].i, req->rty);
@@ -833,8 +714,6 @@ static int try_exec_scalar_div(EirFrame* F, const EirValEvalReq* req, unsigned w
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_exec_scalar_shift(EirFrame* F, const EirValEvalReq* req, unsigned wbits, uint64_t wmask) {
     EirOp op = req->op;
@@ -854,8 +733,6 @@ static int try_exec_scalar_shift(EirFrame* F, const EirValEvalReq* req, unsigned
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void exec_scalar_select(EirFrame* F, const EirValEvalReq* req, uint64_t wmask) {
     if (eir_type_class(req->rty) == EIR_RC_VEC) {
         V128 chosen = (req->ops[0].i & 1u) ? req->ops[1].v : req->ops[2].v;
@@ -865,8 +742,6 @@ static void exec_scalar_select(EirFrame* F, const EirValEvalReq* req, uint64_t w
         F->i[req->dst] = ((req->ops[0].i & 1u) ? req->ops[1].i : req->ops[2].i) & wmask;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void exec_scalar_fp_op(EirFrame* F, const EirValEvalReq* req, unsigned wbits, int ftz) {
     if (req->op == EIR_OP_FNEG) {
@@ -912,8 +787,6 @@ static void exec_scalar_fp_op(EirFrame* F, const EirValEvalReq* req, unsigned wb
         = v128_from_f64(eval_fp_binop_f64(req->op, bits_to_f64(req->ops[0].v.lo), bits_to_f64(req->ops[1].v.lo), ftz));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void exec_scalar_fp_cast(EirFrame* F, const EirValEvalReq* req, int ftz) {
     if (req->op == EIR_OP_FPTOSI || req->op == EIR_OP_FPTOUI) {
         F->i[req->dst] = eval_fp_cast_elem(req->op, req->rty, req->aux, req->ops[0].v.lo, ftz);
@@ -924,8 +797,6 @@ static void exec_scalar_fp_cast(EirFrame* F, const EirValEvalReq* req, int ftz) 
     F->v[req->dst].hi = 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void exec_scalar_gep(EirFrame* F, const EirValEvalReq* req, uint64_t wmask) {
     uint64_t a = req->ops[0].i;
     for (unsigned k = 1; k < req->nsrc; k++) {
@@ -933,8 +804,6 @@ static void exec_scalar_gep(EirFrame* F, const EirValEvalReq* req, uint64_t wmas
     }
     F->i[req->dst] = a & wmask;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_exec_scalar_int_cast(EirFrame* F, const EirValEvalReq* req, uint64_t wmask) {
     EirOp op = req->op;
@@ -951,8 +820,6 @@ static int try_exec_scalar_int_cast(EirFrame* F, const EirValEvalReq* req, uint6
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_fmt_val_scalar(EirStepCtx* s, const EirValEvalReq* req) {
     unsigned wbits = eir_type_bits(req->rty);
@@ -980,8 +847,6 @@ static int exec_fmt_val_scalar(EirStepCtx* s, const EirValEvalReq* req) {
     }
     return eir_ifailf(s->err, s->errlen, "unhandled EIR scalar op '%s'", eir_op_name(op));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_exec_val(EirStepCtx* s, const EirValEvalReq* req) {
     if (req->op == EIR_OP_BITCAST) {

@@ -1,6 +1,4 @@
-/*
- * ember_log.c — Process-wide optional logging dispatch for Ember.
- */
+// ember_log.c — Process-wide optional logging dispatch for Ember.
 
 #include "ember_log.h"
 #include "ember_platform.h"

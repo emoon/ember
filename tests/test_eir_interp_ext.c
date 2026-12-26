@@ -1,8 +1,6 @@
-/*
- * test_eir_interp_ext.c — extended EIR interpreter tests: built-in MS-GSM
- * decode, HOST_PARALLEL_FOR, single-rounding i64->f32, zero-len memset, and
- * large PCOPY scanning.
- */
+// test_eir_interp_ext.c — extended EIR interpreter tests: built-in MS-GSM
+// decode, HOST_PARALLEL_FOR, single-rounding i64->f32, zero-len memset, and
+// large PCOPY scanning.
 
 #include "test_eir_interp_internal.h"
 

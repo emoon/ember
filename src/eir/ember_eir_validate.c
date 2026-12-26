@@ -15,8 +15,6 @@
 
 #include <zstd.h>
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int compute_layout(const EirSectionHeader* h, size_t pay_size, EirLayout* L) {
     uint64_t off = sizeof(EirSectionHeader);
     L->v128_off = (size_t)off;
@@ -44,8 +42,6 @@ static int compute_layout(const EirSectionHeader* h, size_t pay_size, EirLayout*
     return off == (uint64_t)pay_size ? 0 : -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_ember_header_fields(const Ember_FileHeader* hdr, char* err, size_t errlen) {
     if (hdr->magic != EMBER_MAGIC) {
         return eir_val_fail(err, errlen, "not an Ember file (bad magic)");
@@ -58,8 +54,6 @@ static int check_ember_header_fields(const Ember_FileHeader* hdr, char* err, siz
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int parse_ember_file_header(const uint8_t* file, size_t n, Ember_FileHeader* hdr, char* err, size_t errlen) {
     if (!file || n < sizeof(Ember_FileHeader)) {
@@ -75,8 +69,6 @@ static int parse_ember_file_header(const uint8_t* file, size_t n, Ember_FileHead
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint8_t* alloc_section_buf(size_t size, char* err, size_t errlen) {
     uint8_t* buf = (uint8_t*)malloc(size ? size : 1u);
     if (!buf) {
@@ -84,8 +76,6 @@ static uint8_t* alloc_section_buf(size_t size, char* err, size_t errlen) {
     }
     return buf;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t* decode_raw_eir_section(const uint8_t* src, const Ember_SectionEntry* e, size_t* out_size, char* err,
                                        size_t errlen) {
@@ -105,8 +95,6 @@ static uint8_t* decode_raw_eir_section(const uint8_t* src, const Ember_SectionEn
     return buf;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_zstd_limits(const Ember_SectionEntry* e, char* err, size_t errlen) {
     if ((uint64_t)e->uncompressed_size > EIR_MAX_PAYLOAD_SIZE) {
         return eir_val_fail(err, errlen, "EIR section uncompressed size exceeds maximum payload size");
@@ -116,8 +104,6 @@ static int check_zstd_limits(const Ember_SectionEntry* e, char* err, size_t errl
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t* decode_zstd_eir_section(const uint8_t* src, const Ember_SectionEntry* e, size_t* out_size, char* err,
                                         size_t errlen) {
@@ -140,15 +126,11 @@ static uint8_t* decode_zstd_eir_section(const uint8_t* src, const Ember_SectionE
     return buf;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int master_ring_in_program_mem(const Ember_EirHeader* eh) {
     uint64_t ring_bytes = (uint64_t)eh->master_ring_frames * 2u;
     return eh->output_va != 0 && ring_bytes <= EMBER_PROG_TOP
            && (uint64_t)eh->output_va <= (uint64_t)EMBER_PROG_TOP - ring_bytes;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_master_ring(const Ember_EirHeader* eh, char* err, size_t errlen) {
     if (eh->master_ring_frames == 0) {
@@ -163,8 +145,6 @@ static int validate_master_ring(const Ember_EirHeader* eh, char* err, size_t err
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_valid_scope_ring_params(const Ember_EirHeader* eh) {
     if (!ember_is_valid_ring_frames(eh->scope_ring_frames)) {
         return 0;
@@ -175,8 +155,6 @@ static int is_valid_scope_ring_params(const Ember_EirHeader* eh) {
     return eh->scope_channel_width == 1u || eh->scope_channel_width == 2u;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_valid_scope_ring_window(const Ember_EirHeader* eh) {
     uint64_t need_stride = (uint64_t)eh->scope_ring_frames * eh->scope_channel_width * 2u;
     uint64_t total_bytes = (uint64_t)eh->scope_channel_count * eh->scope_channel_stride;
@@ -185,8 +163,6 @@ static int is_valid_scope_ring_window(const Ember_EirHeader* eh) {
     }
     return total_bytes <= EMBER_PROG_TOP && (uint64_t)eh->scope_base_va <= (uint64_t)EMBER_PROG_TOP - total_bytes;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_scope_ring(const Ember_EirHeader* eh, char* err, size_t errlen) {
     if (eh->scope_ring_frames == 0) {
@@ -201,8 +177,6 @@ static int validate_scope_ring(const Ember_EirHeader* eh, char* err, size_t errl
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_eir_header_buf(const uint8_t* buf, size_t size, Ember_EirHeader* eh, char* err, size_t errlen) {
     if (size < sizeof(*eh)) {
         return eir_val_fail(err, errlen, "EIR section too small for Ember_EirHeader");
@@ -216,8 +190,6 @@ static int validate_eir_header_buf(const uint8_t* buf, size_t size, Ember_EirHea
     }
     return validate_scope_ring(eh, err, errlen);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t* unwrap_eir_section_buf(uint8_t* buf, size_t size, size_t* payload_size, char* err, size_t errlen) {
     Ember_EirHeader eh = { 0 };
@@ -235,8 +207,6 @@ static uint8_t* unwrap_eir_section_buf(uint8_t* buf, size_t size, size_t* payloa
     return buf;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int find_eir_section_entry(const uint8_t* file, uint16_t section_count, Ember_SectionEntry* out) {
     size_t table_off = sizeof(Ember_FileHeader);
     uint16_t i;
@@ -248,8 +218,6 @@ static int find_eir_section_entry(const uint8_t* file, uint16_t section_count, E
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t* extract_eir_section(const uint8_t* file, size_t n, const Ember_SectionEntry* e, size_t* payload_size,
                                     char* err, size_t errlen) {
@@ -272,8 +240,6 @@ static uint8_t* extract_eir_section(const uint8_t* file, size_t n, const Ember_S
     }
     return buf ? unwrap_eir_section_buf(buf, size, payload_size, err, errlen) : NULL;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 uint8_t* eir_extract_payload(const uint8_t* file, size_t n, size_t* payload_size, uint32_t* eir_on_disk, char* err,
                               size_t errlen) {
@@ -299,14 +265,10 @@ uint8_t* eir_extract_payload(const uint8_t* file, size_t n, size_t* payload_size
     return extract_eir_section(file, n, &e, payload_size, err, errlen);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int has_valid_eir_magic(const EirSectionHeader* h) {
     return h->magic[0] == EIR_MAGIC0 && h->magic[1] == EIR_MAGIC1 && h->magic[2] == EIR_MAGIC2
            && h->magic[3] == EIR_MAGIC3;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_icall_counts(const EirSectionHeader* h, char* err, size_t errlen) {
     if (h->icall_table_count > EIR_MAX_ICALL_TABLES) {
@@ -320,8 +282,6 @@ static int validate_icall_counts(const EirSectionHeader* h, char* err, size_t er
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_func_and_sig_counts(const EirSectionHeader* h, char* err, size_t errlen) {
     if (h->func_count == 0 || h->func_count > EIR_MAX_FUNCS) {
         return eir_val_failf(err, errlen, "func_count %u out of range (1..%u)", h->func_count, EIR_MAX_FUNCS);
@@ -331,8 +291,6 @@ static int validate_func_and_sig_counts(const EirSectionHeader* h, char* err, si
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_header_counts(const EirSectionHeader* h, char* err, size_t errlen) {
     if (validate_func_and_sig_counts(h, err, errlen) != 0) {
@@ -347,8 +305,6 @@ static int validate_header_counts(const EirSectionHeader* h, char* err, size_t e
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_payload_size(const uint8_t* pay, size_t pay_size, char* err, size_t errlen) {
     if (!pay || pay_size < sizeof(EirSectionHeader)) {
         return eir_val_fail(err, errlen, "EIR payload smaller than header");
@@ -358,8 +314,6 @@ static int check_payload_size(const uint8_t* pay, size_t pay_size, char* err, si
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_header_identity(const EirSectionHeader* h, char* err, size_t errlen) {
     if (!has_valid_eir_magic(h)) {
@@ -377,8 +331,6 @@ static int validate_header_identity(const EirSectionHeader* h, char* err, size_t
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_header(const uint8_t* pay, size_t pay_size, EirSectionHeader* h, EirLayout* L, char* err,
                            size_t errlen) {
     if (check_payload_size(pay, pay_size, err, errlen) != 0) {
@@ -393,8 +345,6 @@ static int validate_header(const uint8_t* pay, size_t pay_size, EirSectionHeader
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_sig_counts(const EirValModCtx* ctx, uint32_t si, const EirSigEntry* se, uint32_t* out_total) {
     uint32_t total;
@@ -414,8 +364,6 @@ static int check_sig_counts(const EirValModCtx* ctx, uint32_t si, const EirSigEn
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_sig_type_slice(const EirValModCtx* ctx, uint32_t si, const EirSigEntry* se, uint32_t total) {
     const uint8_t* sig_types = ctx->pay + ctx->L->sig_types_off;
     uint32_t k;
@@ -427,8 +375,6 @@ static int validate_sig_type_slice(const EirValModCtx* ctx, uint32_t si, const E
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_one_sig(const EirValModCtx* ctx, uint32_t si) {
     const uint8_t* sig_table = ctx->pay + ctx->L->sig_tab_off;
@@ -449,8 +395,6 @@ static int validate_one_sig(const EirValModCtx* ctx, uint32_t si) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_sigs(const EirValModCtx* ctx) {
     uint32_t si;
     for (si = 0; si < ctx->h->sig_count; si++) {
@@ -461,15 +405,11 @@ static int validate_sigs(const EirValModCtx* ctx) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int func_streams_in_bounds(const EirSectionHeader* h, const EirFuncEntry* fe) {
     return (uint64_t)fe->ops_off + (uint64_t)fe->ops_len <= (uint64_t)h->ops_size
            && (uint64_t)fe->regs_off + (uint64_t)fe->regs_len <= (uint64_t)h->regs_size
            && (uint64_t)fe->imms_off + (uint64_t)fe->imms_len <= (uint64_t)h->imms_size;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_entry_func_sig(const EirValModCtx* ctx, uint32_t fi, const EirSigEntry* se) {
     if (fi == ctx->h->entry_func && (se->param_count != 0 || se->ret_count != 0)) {
@@ -477,8 +417,6 @@ static int check_entry_func_sig(const EirValModCtx* ctx, uint32_t fi, const EirS
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_func_slots_and_entry(const EirValModCtx* ctx, uint32_t fi, const EirFuncEntry* fe) {
     const uint8_t* sig_table = ctx->pay + ctx->L->sig_tab_off;
@@ -501,8 +439,6 @@ static int validate_func_slots_and_entry(const EirValModCtx* ctx, uint32_t fi, c
     return check_entry_func_sig(ctx, fi, &se);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_func_bb_bounds(const EirValModCtx* ctx, uint32_t fi, const EirFuncEntry* fe) {
     if (fe->bb_count == 0 || fe->bb_count > EIR_MAX_BBS) {
         return eir_val_failf(ctx->err, ctx->errlen, "func %u bb_count %u out of range (1..%u)", fi, fe->bb_count,
@@ -514,8 +450,6 @@ static int validate_func_bb_bounds(const EirValModCtx* ctx, uint32_t fi, const E
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_one_func_header(const EirValModCtx* ctx, uint32_t fi) {
     const EirSectionHeader* h = ctx->h;
@@ -537,8 +471,6 @@ static int validate_one_func_header(const EirValModCtx* ctx, uint32_t fi) {
     return validate_func_slots_and_entry(ctx, fi, &fe);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_func_headers(const EirValModCtx* ctx) {
     uint32_t fi;
     for (fi = 0; fi < ctx->h->func_count; fi++) {
@@ -548,8 +480,6 @@ static int validate_func_headers(const EirValModCtx* ctx) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_icall_entry(const EirValModCtx* ctx, uint32_t ti, const EirIcallTableEntry* te, uint32_t e) {
     const uint8_t* sig_table = ctx->pay + ctx->L->sig_tab_off;
@@ -572,8 +502,6 @@ static int validate_icall_entry(const EirValModCtx* ctx, uint32_t ti, const EirI
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_icall_table_bounds(const EirValModCtx* ctx, uint32_t ti, const EirIcallTableEntry* te) {
     if (te->sig_idx >= ctx->h->sig_count) {
         return eir_val_failf(ctx->err, ctx->errlen, "icall table %u sig_idx %u out of range", ti, te->sig_idx);
@@ -586,8 +514,6 @@ static int check_icall_table_bounds(const EirValModCtx* ctx, uint32_t ti, const 
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_one_icall_table(const EirValModCtx* ctx, uint32_t ti) {
     const uint8_t* icall_entries = ctx->pay + ctx->L->icall_ent_off;
@@ -609,8 +535,6 @@ static int validate_one_icall_table(const EirValModCtx* ctx, uint32_t ti) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_icall_tables(const EirValModCtx* ctx) {
     uint32_t ti;
     for (ti = 0; ti < ctx->h->icall_table_count; ti++) {
@@ -620,8 +544,6 @@ static int validate_icall_tables(const EirValModCtx* ctx) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void init_v2_module_state(EirValState* v, const EirValModCtx* ctx) {
     memset(v, 0, sizeof(*v));
@@ -640,8 +562,6 @@ static void init_v2_module_state(EirValState* v, const EirValModCtx* ctx) {
     v->errlen = ctx->errlen;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void reset_v2_func_state(EirValState* v, uint32_t fi, const EirFuncEntry* fe, const EirSigEntry* se) {
     v->fi = fi;
     v->cur_sig_idx = fe->sig_idx;
@@ -658,8 +578,6 @@ static void reset_v2_func_state(EirValState* v, uint32_t fi, const EirFuncEntry*
     v->edge_len = 0;
     v->failed = 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int check_func_decode_complete(const EirValState* v, const EirStreams* st, const EirFuncEntry* fe) {
     if (v->failed) {
@@ -678,8 +596,6 @@ static int check_func_decode_complete(const EirValState* v, const EirStreams* st
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_disasm_func_header(const EirValModCtx* ctx, uint32_t fi, const EirFuncEntry* fe,
                                     const EirSigEntry* se) {
     const uint8_t* sig_types = ctx->pay + ctx->L->sig_types_off;
@@ -694,15 +610,11 @@ static void emit_disasm_func_header(const EirValModCtx* ctx, uint32_t fi, const 
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void init_func_streams(EirStreams* st, const EirValModCtx* ctx, const EirFuncEntry* fe) {
     cur2_init(&st->co, ctx->pay + ctx->L->ops_off, fe->ops_off, fe->ops_len);
     cur2_init(&st->cr, ctx->pay + ctx->L->regs_off, fe->regs_off, fe->regs_len);
     cur2_init(&st->ci, ctx->pay + ctx->L->imms_off, fe->imms_off, fe->imms_len);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_func_body(EirValState* v, const EirValModCtx* ctx, uint32_t fi, uint64_t* out_instrs,
                               uint64_t* out_blocks) {
@@ -734,8 +646,6 @@ static int validate_func_body(EirValState* v, const EirValModCtx* ctx, uint32_t 
     return -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_all_func_bodies(const EirValModCtx* ctx, uint64_t* total_instrs, uint64_t* total_blocks) {
     EirValState v;
     init_v2_module_state(&v, ctx);
@@ -750,8 +660,6 @@ static int validate_all_func_bodies(const EirValModCtx* ctx, uint64_t* total_ins
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void fill_validate_summary(EirValidateSummary* out, const EirSectionHeader* h, uint64_t total_instrs,
                                   uint64_t total_blocks) {
     if (!out) {
@@ -764,8 +672,6 @@ static void fill_validate_summary(EirValidateSummary* out, const EirSectionHeade
     out->icall_table_count = h->icall_table_count;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_module_tables(const EirValModCtx* ctx) {
     if (validate_sigs(ctx) != 0) {
         return -1;
@@ -775,8 +681,6 @@ static int validate_module_tables(const EirValModCtx* ctx) {
     }
     return validate_icall_tables(ctx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_validate_payload(const uint8_t* pay, size_t pay_size, const EirDisasmSink* dis, char* err, size_t errlen,
                           EirValidateSummary* out) {
@@ -818,8 +722,6 @@ int eir_validate_payload(const uint8_t* pay, size_t pay_size, const EirDisasmSin
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_validate_file(const uint8_t* file, size_t n, const EirDisasmSink* dis, char* err, size_t errlen,
                        EirValidateSummary* out) {
     uint32_t eir_on_disk = 0;
@@ -840,8 +742,6 @@ int eir_validate_file(const uint8_t* file, size_t n, const EirDisasmSink* dis, c
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int copy_optional_array(void** out_ptr, const uint8_t* src, size_t nbytes, const char* what, char* err,
                                size_t errlen) {
     void* dst;
@@ -856,8 +756,6 @@ static int copy_optional_array(void** out_ptr, const uint8_t* src, size_t nbytes
     *out_ptr = dst;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void populate_module_views(EirModule* m, const uint8_t* pay, size_t pay_size, const EirSectionHeader* h,
                                   const EirLayout* L) {
@@ -886,8 +784,6 @@ static void populate_module_views(EirModule* m, const uint8_t* pay, size_t pay_s
     m->imms_size = h->imms_size;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int copy_module_owned_arrays(EirModule* m, const uint8_t* pay, const EirSectionHeader* h, const EirLayout* L,
                                     char* err, size_t errlen) {
     if (copy_optional_array((void**)&m->f64_pool, pay + L->f64_off, (size_t)h->f64_count * sizeof(double), "f64 pool",
@@ -903,8 +799,6 @@ static int copy_module_owned_arrays(EirModule* m, const uint8_t* pay, const EirS
     return copy_optional_array((void**)&m->icall_entries, pay + L->icall_ent_off,
                                (size_t)h->icall_entry_count * sizeof(uint32_t), "icall entries", err, errlen);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_module_parse(const uint8_t* pay, size_t pay_size, EirModule* m, char* err, size_t errlen) {
     EirSectionHeader h;
@@ -925,7 +819,7 @@ int eir_module_parse(const uint8_t* pay, size_t pay_size, EirModule* m, char* er
         canon_pay = m->owned_pay;
     }
 
-    /* Single authoritative load-time gate (ADR 0006 + ADR 0008). */
+    // Single authoritative load-time gate (ADR 0006 + ADR 0008).
     if (eir_validate_payload(canon_pay, canon_size, NULL, err, errlen, NULL) != 0) {
         eir_module_free(m);
         return -1;
@@ -944,8 +838,6 @@ int eir_module_parse(const uint8_t* pay, size_t pay_size, EirModule* m, char* er
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_module_free(EirModule* m) {
     if (!m) {

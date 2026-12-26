@@ -26,7 +26,6 @@
 #pragma STDC FP_CONTRACT OFF
 #endif
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Degree-19 Estrin Taylor sin(x) body given precomputed period index n.
 // Matches x86_lift_math.cpp eval_sin_poly and ember_eir_jit_rt.c.
 
@@ -55,7 +54,6 @@ static inline double eir_inline_sin_body(double x, double n) {
     return xr * r;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Degree-13 even/odd Horner exp2(x) matching x86_lift_math.cpp build_inline_exp2.
 // Guards NaN, underflow (<= -1023.0 -> 0.0), and overflow (>= 1024.0 -> +Inf)
 // before float-to-int conversion and shifts the biased exponent in uint64_t.
@@ -94,7 +92,6 @@ static inline double eir_inline_exp2(double x) {
     return r * pow2i;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Inline log2(x) via IEEE-754 exponent extraction + odd-series mantissa expansion.
 // Special-input contract (matches IEEE-754 log2):
 //   NaN -> NaN, x < 0 -> NaN, +-0.0 -> -Inf, +Inf -> +Inf;
@@ -118,7 +115,7 @@ static inline double eir_inline_log2(double x) {
     int64_t exp_bias = 1023;
     int64_t e_raw = (int64_t)((bits >> 52) & 0x7ffu);
     if (e_raw == 0) {
-        x *= 4503599627370496.0; /* 2^52: normalize subnormal */
+        x *= 4503599627370496.0; // 2^52: normalize subnormal
         memcpy(&bits, &x, 8);
         e_raw = (int64_t)((bits >> 52) & 0x7ffu);
         exp_bias = 1023 + 52;
@@ -141,14 +138,11 @@ static inline double eir_inline_log2(double x) {
     return e_f64 + ln_m * 1.4426950408889634;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // LLVM x86 round() lowering: round half away from zero via trunc(x + copysign(0.5, x)).
 
 static inline double eir_round_llvm_x86_f64(double x) {
     return trunc(x + copysign(0.5, x));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline float eir_round_llvm_x86_f32(float x) {
     return truncf(x + copysignf(0.5f, x));

@@ -1,9 +1,7 @@
 #pragma once
 
-/*
- * eir_sincos_test_common.h — shared edge-case inputs and bit-exact output
- * verifier for x86-64 and AArch64 sin.f64 / cos.f64 zero-clobber JIT stubs.
- */
+// eir_sincos_test_common.h — shared edge-case inputs and bit-exact output
+// verifier for x86-64 and AArch64 sin.f64 / cos.f64 zero-clobber JIT stubs.
 
 static uint64_t sincos_test_d2u(double v) {
     uint64_t b = 0;
@@ -76,8 +74,8 @@ static unsigned build_sincos_edge_inputs(uint64_t* out) {
     for (unsigned i = 0; i < (unsigned)(sizeof(k_sincos_edge_vals) / sizeof(k_sincos_edge_vals[0])); i++) {
         out[n++] = sincos_test_d2u(k_sincos_edge_vals[i]);
     }
-    /* Quadrant boundaries and half-way tie boundaries (e.g. nextafter(pi, 0) tests
-     * trunc(t + copysign(0.5, t)) != FRINTA(t) on AArch64). */
+    // Quadrant boundaries and half-way tie boundaries (e.g. nextafter(pi, 0) tests
+    // trunc(t + copysign(0.5, t)) != FRINTA(t) on AArch64).
     out[n++] = sincos_test_d2u(nextafter(k_half_pi, 0.0));
     out[n++] = sincos_test_d2u(nextafter(k_half_pi, INFINITY));
     out[n++] = sincos_test_d2u(nextafter(-k_half_pi, 0.0));
@@ -90,7 +88,7 @@ static unsigned build_sincos_edge_inputs(uint64_t* out) {
     out[n++] = sincos_test_d2u(nextafter(-k_two_pi, 0.0));
     out[n++] = sincos_test_d2u(nextafter(3.0 * k_pi, 0.0));
     out[n++] = sincos_test_d2u(nextafter(-3.0 * k_pi, 0.0));
-    /* Distinct NaN payloads (qNaN & sNaN, positive & negative). */
+    // Distinct NaN payloads (qNaN & sNaN, positive & negative).
     out[n++] = UINT64_C(0x7ff8000000001234);
     out[n++] = UINT64_C(0xfff800000000abcd);
     out[n++] = UINT64_C(0x7ff0000000000001);

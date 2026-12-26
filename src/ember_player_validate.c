@@ -2,19 +2,13 @@
 #include "ember_format.h"
 #include "ember_platform.h"
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool prog_range_valid(uint64_t base, uint64_t size) {
     return size <= EMBER_PROG_TOP && base <= EMBER_PROG_TOP - size;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool song_has_eir(const Ember_Song* song) {
     return song != NULL && song->eir_section != NULL && song->eir_size != 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_song_header(const Ember_Song* song) {
     if (!song_has_eir(song)) {
@@ -28,8 +22,6 @@ static bool validate_song_header(const Ember_Song* song) {
     }
     return true;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_ring_capacity(const Ember_Song* song, uint32_t frames, const char* kind) {
     if (frames == 0)
@@ -45,13 +37,9 @@ static bool validate_ring_capacity(const Ember_Song* song, uint32_t frames, cons
     return true;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool validate_master_ring(const Ember_Song* song) {
     return validate_ring_capacity(song, song->eir_master_ring_frames, "master");
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_scope_ring(const Ember_Song* song) {
     if (!validate_ring_capacity(song, song->eir_scope_ring_frames, "scope"))
@@ -63,15 +51,11 @@ static bool validate_scope_ring(const Ember_Song* song) {
     return true;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool output_format_supported(const Ember_Meta* meta) {
     if (meta->num_channels == 0 || meta->num_channels > 8)
         return false;
     return meta->output_sample_size == 2 || meta->output_sample_size == 4;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint64_t song_output_bytes(const Ember_Song* song) {
     uint64_t frame_bytes = (uint64_t)song->meta.num_channels * song->meta.output_sample_size;
@@ -79,8 +63,6 @@ static uint64_t song_output_bytes(const Ember_Song* song) {
         = song->eir_master_ring_frames ? (uint64_t)song->eir_master_ring_frames : (uint64_t)song->meta.total_samples;
     return out_frames * frame_bytes;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_song_output_window(const Ember_Song* song) {
     if (!output_format_supported(&song->meta)) {
@@ -97,15 +79,11 @@ static bool validate_song_output_window(const Ember_Song* song) {
     return true;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t song_scope_need_stride(const Ember_Song* song) {
     uint64_t sc_frames
         = song->eir_scope_ring_frames ? (uint64_t)song->eir_scope_ring_frames : (uint64_t)song->meta.total_samples;
     return sc_frames * song->eir_scope_channel_width * sizeof(int16_t);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool scope_geometry_valid(const Ember_Song* song) {
     if (song->eir_scope_channel_count > 256 || song->eir_scope_base_va == 0)
@@ -114,8 +92,6 @@ static bool scope_geometry_valid(const Ember_Song* song) {
         return false;
     return song_scope_need_stride(song) <= song->eir_scope_channel_stride;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_song_scope_window(const Ember_Song* song) {
     if (song->eir_scope_channel_count == 0)
@@ -135,8 +111,6 @@ static bool validate_song_scope_window(const Ember_Song* song) {
     return true;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool validate_song_pdat_window(const Ember_Song* song) {
     if (!song->player_data || song->player_data_size == 0)
         return true;
@@ -147,8 +121,6 @@ static bool validate_song_pdat_window(const Ember_Song* song) {
     return true;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static bool gmdls_window_valid(const Ember_Song* song) {
     if (song->eir_gmdls_va == 0 || song->eir_gmdls_size == 0)
         return false;
@@ -156,8 +128,6 @@ static bool gmdls_window_valid(const Ember_Song* song) {
         return false;
     return prog_range_valid(song->eir_gmdls_va, song->eir_gmdls_size);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static bool validate_song_gmdls_window(const Ember_Song* song) {
     if (song->eir_gmdls_va == 0 && song->eir_gmdls_size == 0)
@@ -168,8 +138,6 @@ static bool validate_song_gmdls_window(const Ember_Song* song) {
     }
     return true;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 bool eir_player_validate_song(const Ember_Song* song) {
     static bool (*const k_checks[])(const Ember_Song*) = {

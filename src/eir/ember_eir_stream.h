@@ -29,10 +29,8 @@ typedef enum {
 typedef struct {
     const uint8_t* p;
     const uint8_t* end;
-    int overrun; /* 0 (EIR_STREAM_OK) or non-zero EirStreamErr */
+    int overrun; // 0 (EIR_STREAM_OK) or non-zero EirStreamErr
 } EirCur;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline void eir_cur_init(EirCur* c, const uint8_t* base, uint32_t off, uint32_t len) {
     c->p = base + off;
@@ -40,13 +38,9 @@ static inline void eir_cur_init(EirCur* c, const uint8_t* base, uint32_t off, ui
     c->overrun = EIR_STREAM_OK;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline int eir_cur_at_end(const EirCur* c) {
     return c->p >= c->end;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline uint8_t eir_cur_u8(EirCur* c) {
     if (c->p >= c->end) {
@@ -57,8 +51,6 @@ static inline uint8_t eir_cur_u8(EirCur* c) {
     }
     return *c->p++;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline uint64_t eir_cur_uleb(EirCur* c) {
     uint64_t r = 0;
@@ -84,8 +76,6 @@ static inline uint64_t eir_cur_uleb(EirCur* c) {
     }
     return r;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline int64_t eir_sleb_finish_byte10(EirCur* c, uint64_t r, uint8_t b) {
     if (b != 0x00u && b != 0x7fu) {
@@ -119,8 +109,6 @@ static inline int64_t eir_cur_sleb(EirCur* c) {
     return (int64_t)r;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline unsigned eir_cur_slot_ex(EirCur* cr, uint64_t* out_esc) {
     uint8_t b = eir_cur_u8(cr);
     if (cr->overrun != EIR_STREAM_OK) {
@@ -147,13 +135,9 @@ static inline unsigned eir_cur_slot_ex(EirCur* cr, uint64_t* out_esc) {
     return (unsigned)esc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline unsigned eir_cur_slot(EirCur* cr) {
     return eir_cur_slot_ex(cr, NULL);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline void eir_cur_read_immmask(EirCur* co, unsigned count, int has_imm, uint8_t mask[8]) {
     memset(mask, 0, 8);
@@ -165,8 +149,6 @@ static inline void eir_cur_read_immmask(EirCur* co, unsigned count, int has_imm,
         mask[i] = eir_cur_u8(co);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static inline int eir_mask_bit(const uint8_t mask[8], unsigned i) {
     return (mask[i >> 3] & (uint8_t)(1u << (i & 7u))) != 0;

@@ -1,7 +1,5 @@
-/*
- * test_eir_decode_ext.c — extended EIR validation tests: hostile .emr
- * containers, HOST_PARALLEL_FOR, SELECT operand typing, and CFG edge caps.
- */
+// test_eir_decode_ext.c — extended EIR validation tests: hostile .emr
+// containers, HOST_PARALLEL_FOR, SELECT operand typing, and CFG edge caps.
 
 #include "test_eir_decode_internal.h"
 
@@ -330,7 +328,7 @@ static void test_cfg_edge_cap(void) {
 }
 
 static void test_phase2a_validation(void) {
-    /* 1. Accept all 10 new native FP math ops, indexed LOAD/STORE, and NNAN/IN_RANGE flags. */
+    // 1. Accept all 10 new native FP math ops, indexed LOAD/STORE, and NNAN/IN_RANGE flags.
     {
         ModBuild mb;
         mod_init(&mb);
@@ -341,7 +339,7 @@ static void test_phase2a_validation(void) {
         emit_mov_imm(f, EIR_T_I32, 1, 2);
         emit_mov_imm(f, EIR_T_F64, 0, 0);
 
-        /* Indexed LOAD [i0+i1<<2+8] inbounds */
+        // Indexed LOAD [i0+i1<<2+8] inbounds
         buf_u8(&f->ops, EIR_OP_LOAD);
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops, EIR_MEM_HAS_BASE | EIR_MEM_HAS_INDEX | (2u << EIR_MEM_SCALE_SHIFT) | EIR_MEM_INBOUNDS);
@@ -350,7 +348,7 @@ static void test_phase2a_validation(void) {
         buf_slot(&f->regs, 1);
         buf_sleb(&f->imms, 8);
 
-        /* Indexed STORE [i0+i1<<3+0] = i2 */
+        // Indexed STORE [i0+i1<<3+0] = i2
         buf_u8(&f->ops, EIR_OP_STORE);
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops, EIR_MEM_HAS_BASE | EIR_MEM_HAS_INDEX | (3u << EIR_MEM_SCALE_SHIFT));
@@ -359,7 +357,7 @@ static void test_phase2a_validation(void) {
         buf_slot(&f->regs, 1);
         buf_sleb(&f->imms, 0);
 
-        /* All 8 unary FP math ops */
+        // All 8 unary FP math ops
         static const EirOp kUnaryOps[8] = {
             EIR_OP_SQRT,   EIR_OP_FABS, EIR_OP_FLOOR,     EIR_OP_CEIL,
             EIR_OP_FTRUNC, EIR_OP_RINT, EIR_OP_NEARBYINT, EIR_OP_ROUND,
@@ -371,7 +369,7 @@ static void test_phase2a_validation(void) {
             buf_slot(&f->regs, 1);
             buf_slot(&f->regs, 0);
         }
-        /* COPYSIGN & FMA */
+        // COPYSIGN & FMA
         buf_u8(&f->ops, EIR_OP_COPYSIGN);
         buf_u8(&f->ops, (uint8_t)(EIR_T_F64 | (EIR_T_F64 << 4)));
         buf_u8(&f->ops, 2u);
@@ -387,7 +385,7 @@ static void test_phase2a_validation(void) {
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 2);
 
-        /* FMIN.nnan, FMAX.nnan, FPTOSI.inrange, FPTOUI.inrange */
+        // FMIN.nnan, FMAX.nnan, FPTOSI.inrange, FPTOUI.inrange
         buf_u8(&f->ops, EIR_OP_FMIN);
         buf_u8(&f->ops, (uint8_t)(EIR_T_F64 | (EIR_T_F64 << 4)));
         buf_u8(&f->ops, 2u | EIR_VAL_FLAG_NNAN);
@@ -421,7 +419,7 @@ static void test_phase2a_validation(void) {
         mod_free(&mb);
     }
 
-    /* 2. Reject non-zero memory scale without EIR_MEM_HAS_INDEX */
+    // 2. Reject non-zero memory scale without EIR_MEM_HAS_INDEX
     {
         ModBuild mb;
         mod_init(&mb);
@@ -439,7 +437,7 @@ static void test_phase2a_validation(void) {
         mod_free(&mb);
     }
 
-    /* 3. Reject def-before-use on idx_slot in indexed LOAD */
+    // 3. Reject def-before-use on idx_slot in indexed LOAD
     {
         ModBuild mb;
         mod_init(&mb);
@@ -449,7 +447,7 @@ static void test_phase2a_validation(void) {
         buf_u8(&f->ops, EIR_T_I32);
         buf_u8(&f->ops, EIR_MEM_HAS_INDEX);
         buf_slot(&f->regs, 0);
-        buf_slot(&f->regs, 1); /* i1 undefined! */
+        buf_slot(&f->regs, 1); // i1 undefined!
         buf_sleb(&f->imms, 0);
         emit_ret_void(f);
         Buf pay = mod_finish(&mb);
@@ -458,7 +456,7 @@ static void test_phase2a_validation(void) {
         mod_free(&mb);
     }
 
-    /* 4. Reject NNAN on FADD and IN_RANGE on SITOFP */
+    // 4. Reject NNAN on FADD and IN_RANGE on SITOFP
     {
         ModBuild mb;
         mod_init(&mb);
@@ -496,7 +494,7 @@ static void test_phase2a_validation(void) {
         mod_free(&mb);
     }
 
-    /* 5. Reject non-zero flag bits in CALL_MATH nsrc byte */
+    // 5. Reject non-zero flag bits in CALL_MATH nsrc byte
     {
         ModBuild mb;
         mod_init(&mb);
@@ -517,7 +515,7 @@ static void test_phase2a_validation(void) {
         mod_free(&mb);
     }
 
-    /* 6. Reject wrong arity and integer type on new FP math ops */
+    // 6. Reject wrong arity and integer type on new FP math ops
     {
         ModBuild mb;
         mod_init(&mb);
@@ -527,7 +525,7 @@ static void test_phase2a_validation(void) {
         emit_mov_imm(f, EIR_T_F64, 0, 0);
         buf_u8(&f->ops, EIR_OP_FMA);
         buf_u8(&f->ops, (uint8_t)(EIR_T_F64 | (EIR_T_F64 << 4)));
-        buf_u8(&f->ops, 2u); /* FMA takes 3 */
+        buf_u8(&f->ops, 2u); // FMA takes 3
         buf_slot(&f->regs, 1);
         buf_slot(&f->regs, 0);
         buf_slot(&f->regs, 0);

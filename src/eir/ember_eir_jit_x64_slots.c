@@ -7,9 +7,7 @@
 
 #include <stdlib.h>
 
-/* ---- INT slot access & extension helpers --------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- INT slot access & extension helpers ---------------------------------
 
 static void xfer_int_loc(X64Ctx* c, unsigned loc, int reg, int is_store, int width32) {
     int p = x64_phys_int_reg(loc);
@@ -33,25 +31,17 @@ static void xfer_int_slot(X64Ctx* c, unsigned slot, int reg, int is_store, int w
     xfer_int_loc(c, x64_int_loc(c, slot), reg, is_store, width32);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_load_int_slot(X64Ctx* c, int into, unsigned slot) {
     xfer_int_slot(c, slot, into, 0, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_load_int_slot32(X64Ctx* c, int into, unsigned slot) {
     xfer_int_slot(c, slot, into, 0, 1);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_store_int_slot(X64Ctx* c, unsigned slot, int from) {
     xfer_int_slot(c, slot, from, 1, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_int_operand(X64Ctx* c, unsigned slot, int scratch) {
     int p = x64_int_slot_phys(c, slot);
@@ -62,22 +52,16 @@ int x64_jit_int_operand(X64Ctx* c, unsigned slot, int scratch) {
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_int_result_reg(const X64Ctx* c, unsigned dst) {
     int p = x64_int_slot_phys(c, dst);
     return (p >= 0) ? p : X64_S0G;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_int_result_store(X64Ctx* c, unsigned dst, int r) {
     if (r == X64_S0G) {
         x64_jit_store_int_slot(c, dst, X64_S0G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_zext_reg(X64Ctx* c, int r, unsigned bits) {
     if (bits >= 64u) {
@@ -89,8 +73,6 @@ void x64_jit_zext_reg(X64Ctx* c, int r, unsigned bits) {
         x64_alu_ri(&c->a, 1, 4, r, (uint32_t)eir_jit_width_mask(bits));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_sext_reg(X64Ctx* c, int r, unsigned bits) {
     if (bits >= 64u) {
@@ -104,15 +86,11 @@ void x64_jit_sext_reg(X64Ctx* c, int r, unsigned bits) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_mask_reg(X64Ctx* c, int r, unsigned bits) {
     x64_jit_zext_reg(c, r, bits);
 }
 
-/* ---- VEC / FP operand access --------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- VEC / FP operand access ---------------------------------------------
 
 void x64_jit_set_xmm_const(X64Ctx* c, int x, uint64_t bits, int is32) {
     uint64_t lo = is32 ? (bits & 0xffffffffull) : bits;
@@ -124,8 +102,6 @@ void x64_jit_set_xmm_const(X64Ctx* c, int x, uint64_t bits, int is32) {
     x64_jit_sse_pool(c, is32 ? 0xF3 : 0xF2, 0x10, x, v);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_set_xmm_v128(X64Ctx* c, int x, EirJitV128 v) {
     if (v.lo == 0 && v.hi == 0) {
         x64_pxor_rr(&c->a, x, x);
@@ -133,8 +109,6 @@ void x64_jit_set_xmm_v128(X64Ctx* c, int x, EirJitV128 v) {
     }
     x64_jit_sse_pool(c, 0x00, 0x10, x, v);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void xfer_vec_loc(X64Ctx* c, unsigned loc, int reg, int is_store) {
     int p = x64_phys_vec_reg(loc);
@@ -160,19 +134,13 @@ static void xfer_vec_slot(X64Ctx* c, unsigned slot, int reg, int is_store) {
     xfer_vec_loc(c, x64_vec_loc(c, slot), reg, is_store);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_load_vec_slot(X64Ctx* c, int into, unsigned slot) {
     xfer_vec_slot(c, slot, into, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_store_vec_slot(X64Ctx* c, unsigned slot, int from) {
     xfer_vec_slot(c, slot, from, 1);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_vec_operand(X64Ctx* c, unsigned slot, int scratch) {
     int p = x64_vec_slot_phys(c, slot);
@@ -183,14 +151,10 @@ int x64_jit_vec_operand(X64Ctx* c, unsigned slot, int scratch) {
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_vec_result_reg(const X64Ctx* c, unsigned dst, int fallback) {
     int p = x64_vec_slot_phys(c, dst);
     return (p >= 0) ? p : fallback;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_vec_result_store(X64Ctx* c, unsigned dst, int r) {
     int p = x64_vec_slot_phys(c, dst);
@@ -200,8 +164,6 @@ void x64_jit_vec_result_store(X64Ctx* c, unsigned dst, int r) {
         x64_movaps_rr(&c->a, p, r);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 EirJitV128 x64_jit_read_imm_v128(X64Ctx* c, EirJitCur* ci, EirType ty) {
     uint64_t idx = eir_jit_cur_uleb(ci);
@@ -216,8 +178,6 @@ EirJitV128 x64_jit_read_imm_v128(X64Ctx* c, EirJitCur* ci, EirType ty) {
     }
     return r;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 EirJitV128 x64_jit_read_imm_vec_or_fp(X64Ctx* c, EirJitCur* ci, EirType ty) {
     EirJitV128 r = { 0, 0 };
@@ -243,9 +203,7 @@ EirJitV128 x64_jit_read_imm_vec_or_fp(X64Ctx* c, EirJitCur* ci, EirType ty) {
     return r;
 }
 
-/* ---- Live-mask-driven caller save/restore -------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Live-mask-driven caller save/restore --------------------------------
 
 static void transfer_vec_live_mask(X64Ctx* c, uint16_t vm, int is_restore) {
     for (unsigned s = 0; s < X64_NVEC_REG; s++) {
@@ -260,8 +218,6 @@ static void transfer_vec_live_mask(X64Ctx* c, uint16_t vm, int is_restore) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void transfer_live_mask(X64Ctx* c, uint16_t im, uint16_t vm, int is_restore) {
     uint8_t gpr_opc = is_restore ? 0x8B : 0x89;
     for (unsigned s = 0; s < X64_NINT_REG; s++) {
@@ -272,8 +228,6 @@ static void transfer_live_mask(X64Ctx* c, uint16_t im, uint16_t vm, int is_resto
     transfer_vec_live_mask(c, vm, is_restore);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_save_live_mask(X64Ctx* c, uint64_t int_mask, uint64_t vec_mask, int c_abi) {
     uint16_t im = (uint16_t)(int_mask & 0xFFFu);
     if (c_abi) {
@@ -281,8 +235,6 @@ void x64_jit_save_live_mask(X64Ctx* c, uint64_t int_mask, uint64_t vec_mask, int
     }
     transfer_live_mask(c, im, (uint16_t)(vec_mask & 0xFFFu), 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_restore_live_mask(X64Ctx* c, uint64_t int_mask, uint64_t vec_mask, uint16_t skip_int, uint16_t skip_vec,
                                int c_abi) {
@@ -294,9 +246,7 @@ void x64_jit_restore_live_mask(X64Ctx* c, uint64_t int_mask, uint64_t vec_mask, 
     transfer_live_mask(c, im, vm, 1);
 }
 
-/* ---- Stack-free O(n) parallel-copy engine (PCOPY + call/ret marshaling) -- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Stack-free O(n) parallel-copy engine (PCOPY + call/ret marshaling) --
 
 static void emit_vec_imm_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tmp_x) {
     int tx = (dp >= 0) ? dp : tmp_x;
@@ -311,8 +261,6 @@ static void emit_vec_imm_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tmp_x
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_load_home(X64Ctx* c, int dst_x, unsigned src_loc, int is_half) {
     if (is_half) {
         x64_sse_rsp(&c->a, 0xF2, 0, 0x10, dst_x, x64_phys_vec_home_off(c, src_loc));
@@ -320,8 +268,6 @@ static void emit_vec_load_home(X64Ctx* c, int dst_x, unsigned src_loc, int is_ha
         x64_movups_load_rsp(&c->a, dst_x, x64_phys_vec_home_off(c, src_loc));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_self_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tmp_x) {
     if (mv->ty != EIR_T_V2F32) {
@@ -337,8 +283,6 @@ static void emit_vec_self_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tmp_
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_store_from_reg(X64Ctx* c, unsigned dst_loc, int sp, int is_half, int tmp_x) {
     int sr = sp;
     if (is_half) {
@@ -347,8 +291,6 @@ static void emit_vec_store_from_reg(X64Ctx* c, unsigned dst_loc, int sp, int is_
     }
     x64_movups_store_rsp(&c->a, sr, x64_phys_vec_home_off(c, dst_loc));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_x) {
     int dp = x64_phys_vec_reg(mv->dst);
@@ -382,8 +324,6 @@ static void emit_vec_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_x) {
     emit_vec_store_from_reg(c, mv->dst, tmp_x, 0, tmp_x);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_int_self_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tr, unsigned bits) {
     if (bits >= 64u) {
         return;
@@ -396,8 +336,6 @@ static void emit_int_self_move(X64Ctx* c, const X64PcopyOp* mv, int dp, int tr, 
         xfer_int_loc(c, mv->dst, tr, 1, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_int_copy_reg(X64Ctx* c, const X64PcopyOp* mv, int dp, int tr, unsigned bits) {
     if (bits == 32u) {
@@ -412,8 +350,6 @@ static void emit_int_copy_reg(X64Ctx* c, const X64PcopyOp* mv, int dp, int tr, u
         xfer_int_loc(c, mv->dst, tr, 1, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_int_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_g) {
     unsigned bits = eir_type_bits(mv->ty);
@@ -433,8 +369,6 @@ static void emit_int_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_g) {
     emit_int_copy_reg(c, mv, dp, tr, bits);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_emit_single_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_g, int tmp_x) {
     if (mv->is_vec) {
         emit_vec_move(c, mv, tmp_x);
@@ -452,8 +386,6 @@ static void x64_pcopy_emit_move_cb(void* ud, const EirJitPcopyOp* mv, int scratc
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void x64_pcopy_save_head_cb(void* ud, int is_vec, unsigned loc) {
     X64Ctx* c = (X64Ctx*)ud;
     if (is_vec) {
@@ -462,8 +394,6 @@ static void x64_pcopy_save_head_cb(void* ud, int is_vec, unsigned loc) {
         xfer_int_loc(c, loc, X64_S0G, 0, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void x64_pcopy_store_head_cb(void* ud, const EirJitPcopyOp* mv) {
     X64Ctx* c = (X64Ctx*)ud;
@@ -481,8 +411,6 @@ static void x64_pcopy_store_head_cb(void* ud, const EirJitPcopyOp* mv) {
     xfer_int_loc(c, mv->dst, X64_S0G, 1, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_emit_pcopy_moves(X64Ctx* c, const X64PcopyOp* mv, unsigned n) {
     static const EirJitPcopyOps k_ops = {
         x64_pcopy_emit_move_cb,
@@ -498,8 +426,6 @@ int x64_jit_emit_pcopy_moves(X64Ctx* c, const X64PcopyOp* mv, unsigned n) {
     }
     return c->failed ? -1 : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_pcopy_entry(X64Ctx* c, X64LowerCur* lc, X64PcopyOp* out) {
     uint8_t desc = eir_jit_cur_u8(&lc->co);
@@ -524,8 +450,6 @@ static void decode_pcopy_entry(X64Ctx* c, X64LowerCur* lc, X64PcopyOp* out) {
         *out = (X64PcopyOp) { is_vec, mt, dloc, is_imm, sloc, ilo, ihi };
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_pcopy(X64Ctx* c, X64LowerCur* lc) {
     uint64_t count = eir_jit_cur_uleb(&lc->ci);

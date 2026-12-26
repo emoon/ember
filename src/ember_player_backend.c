@@ -1,7 +1,5 @@
-/*
- * ember_player_backend.c — EIR execution backend (JIT + C reference
- * interpreter) for ember_player_eir.c.
- */
+// ember_player_backend.c — EIR execution backend (JIT + C reference
+// interpreter) for ember_player_eir.c.
 
 #include "ember_player_backend.h"
 #include "ember_platform.h"
@@ -88,10 +86,10 @@ int eir_backend_exec(EirBackendState* b, const EirBackendExecArgs* args) {
     ctx.mem_size = args->mem_size;
     ctx.alloca_limit = args->prog_top;
     ctx.alloca_sp = (uint32_t)args->mem_size;
-    /* Always wire cancel_flag even when HOST_COMMIT is set: cooperative songs
-     * still unwind via host_commit_cb, while a hostile .emr that sets
-     * EMBER_EIR_FLAG_HOST_COMMIT without issuing HOST_COMMIT opcodes cannot
-     * disable cancellation and hang eir_player_destroy(). */
+    // Always wire cancel_flag even when HOST_COMMIT is set: cooperative songs
+    // still unwind via host_commit_cb, while a hostile .emr that sets
+    // EMBER_EIR_FLAG_HOST_COMMIT without issuing HOST_COMMIT opcodes cannot
+    // disable cancellation and hang eir_player_destroy().
     ctx.cancel_flag = args->cancel_flag;
     ctx.runtime_ud = args->runtime_ud;
     ctx.host_commit_cb = args->uses_host_commit ? args->host_commit_cb : NULL;

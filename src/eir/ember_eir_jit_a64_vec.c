@@ -4,8 +4,6 @@
 
 #include "ember_eir_jit_a64_internal.h"
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int a64_jit_vec_src_reg(A64Ctx* c, const A64VecSrc* s, int scratch) {
     if (s->is_imm) {
         return a64_jit_vec_const_reg(c, s->vimm, scratch);
@@ -29,21 +27,17 @@ typedef struct {
 
 typedef int (*VecFn)(A64Ctx* c, const VecArgs* a, const A64VecSrc* src);
 
-/* ---- FP binop, FNEG, int add/sub/mul/shift, bitwise, select -------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- FP binop, FNEG, int add/sub/mul/shift, bitwise, select --------------
 
 static void emit_vec_fp_minmax(A64Ctx* c, const VecArgs* a, int ar, int br) {
     int m = (a->dx != ar && a->dx != br) ? a->dx : A64_S3X;
     if (a->op == EIR_OP_FMIN) {
-        a64_vfcmgt(&c->a, a->Q, a->dbl, m, br, ar); /* a < b */
+        a64_vfcmgt(&c->a, a->Q, a->dbl, m, br, ar); // a < b
     } else {
-        a64_vfcmgt(&c->a, a->Q, a->dbl, m, ar, br); /* a > b */
+        a64_vfcmgt(&c->a, a->Q, a->dbl, m, ar, br); // a > b
     }
     a64_jit_emit_blend(c, a->Q, a->dx, m, ar, br);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_fp_arith(A64Ctx* c, const VecArgs* a, int ar, int br) {
     if (a->op == EIR_OP_FADD) {
@@ -57,8 +51,6 @@ static void emit_vec_fp_arith(A64Ctx* c, const VecArgs* a, int ar, int br) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_int_addsub_op(A64Ctx* c, const VecArgs* a, int ar, int br) {
     int size = a->dbl ? 3 : 2;
     if (a->op == EIR_OP_ADD) {
@@ -67,8 +59,6 @@ static void emit_vec_int_addsub_op(A64Ctx* c, const VecArgs* a, int ar, int br) 
         a64_vsub(&c->a, 1, size, a->dx, ar, br);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_bitwise_op(A64Ctx* c, const VecArgs* a, int ar, int br) {
     if (a->op == EIR_OP_AND) {
@@ -79,8 +69,6 @@ static void emit_vec_bitwise_op(A64Ctx* c, const VecArgs* a, int ar, int br) {
         a64_veor(&c->a, a->Q, a->dx, ar, br);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int vv_binop(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int ar = a64_jit_vec_src_reg(c, &src[0], A64_S0X);
@@ -98,16 +86,12 @@ static int vv_binop(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int vv_fneg(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int ar = a64_jit_vec_src_reg(c, &src[0], A64_S0X);
     a64_vfneg(&c->a, a->Q, a->dbl, a->dx, ar);
     a64_jit_vec_result_store(c, a->dst, a->dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_mul64_lanes(A64Ctx* c, int outx, int ar, int br) {
     for (unsigned l = 0; l < 2u; l++) {
@@ -117,8 +101,6 @@ static void emit_vec_mul64_lanes(A64Ctx* c, int outx, int ar, int br) {
         a64_ins_gpr(&c->a, 64u, outx, l, A64_S0G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int vv_int_mul(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int ar = a64_jit_vec_src_reg(c, &src[0], A64_S0X);
@@ -133,8 +115,6 @@ static int vv_int_mul(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     a64_jit_vec_result_store(c, a->dst, outx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_shift_lane(A64Ctx* c, const VecArgs* a, int ar, int br, int outx, unsigned l) {
     int sf = a->dbl ? 1 : 0;
@@ -154,8 +134,6 @@ static void emit_vec_shift_lane(A64Ctx* c, const VecArgs* a, int ar, int br, int
     a64_csel(&c->a, sf, A64_S0G, A64_S2G, A64_S0G, A64_CC_LO, 0);
     a64_ins_gpr(&c->a, a->ebits, outx, l, A64_S0G);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_vv_int_splat_shift(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     uint64_t k = 0;
@@ -182,8 +160,6 @@ static int try_vv_int_splat_shift(A64Ctx* c, const VecArgs* a, const A64VecSrc* 
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int vv_int_shift(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     if (try_vv_int_splat_shift(c, a, src)) {
         return 0;
@@ -198,8 +174,6 @@ static int vv_int_shift(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int vv_select(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int ar = a64_jit_vec_src_reg(c, &src[1], A64_S0X);
     int br = a64_jit_vec_src_reg(c, &src[2], A64_S1X);
@@ -213,9 +187,7 @@ static int vv_select(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     return 0;
 }
 
-/* ---- Vector conversions -------------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Vector conversions --------------------------------------------------
 
 static int vv_fpext(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     if (a->aux != EIR_T_V2F32 || a->rty != EIR_T_V2F64) {
@@ -227,8 +199,6 @@ static int vv_fpext(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int vv_fptrunc(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     if (a->aux != EIR_T_V2F64 || a->rty != EIR_T_V2F32) {
         return a64_jit_fail(c, "EIR packed fptrunc unexpected types");
@@ -238,8 +208,6 @@ static int vv_fptrunc(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     a64_jit_vec_result_store(c, a->dst, a->dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_itofp_cross(A64Ctx* c, const VecArgs* a, unsigned src_ebits, int is_u, int ar) {
     int outx = (a->dx != ar) ? a->dx : A64_S2X;
@@ -257,8 +225,6 @@ static void emit_vec_itofp_cross(A64Ctx* c, const VecArgs* a, unsigned src_ebits
     a64_jit_vec_result_store(c, a->dst, outx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int vv_itofp(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int is_u = (a->op == EIR_OP_UITOFP);
     unsigned src_ebits = eir_type_bits(eir_vec_elem(a->aux));
@@ -275,8 +241,6 @@ static int vv_itofp(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     emit_vec_itofp_cross(c, a, src_ebits, is_u, ar);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void compute_vec_fptoi_bounds(int dbl, int is_unsigned, EirJitV128* vlo, EirJitV128* vhi) {
     if (dbl) {
@@ -297,8 +261,6 @@ static void compute_vec_fptoi_bounds(int dbl, int is_unsigned, EirJitV128* vlo, 
     vhi->lo = vhi->hi = ((uint64_t)u32 << 32) | u32;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_fptoi_select_result(A64Ctx* c, int dbl, int ar, int is_unsigned) {
     if (is_unsigned) {
         a64_vfcvtzu(&c->a, 1, dbl, A64_S1X, ar);
@@ -311,8 +273,6 @@ static void emit_vec_fptoi_select_result(A64Ctx* c, int dbl, int ar, int is_unsi
     a64_jit_set_vec_const(c, A64_S3X, vind);
     a64_vbsl(&c->a, 1, A64_S2X, A64_S1X, A64_S3X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_fptoi_same_width(A64Ctx* c, const VecArgs* a, int ar, int is_unsigned) {
     if (a->val_flags & EIR_VAL_FLAG_IN_RANGE) {
@@ -339,8 +299,6 @@ static void emit_vec_fptoi_same_width(A64Ctx* c, const VecArgs* a, int ar, int i
     a64_jit_store_vec_slot(c, a->dst, A64_S2X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_fptoi_cross(A64Ctx* c, const VecArgs* a, unsigned src_ebits, int ar, int is_unsigned) {
     int outx = (a->dx != ar) ? a->dx : A64_S2X;
     for (unsigned l = 0; l < a->lanes; l++) {
@@ -350,8 +308,6 @@ static void emit_vec_fptoi_cross(A64Ctx* c, const VecArgs* a, unsigned src_ebits
     }
     a64_jit_vec_result_store(c, a->dst, outx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int vv_fptoi(A64Ctx* c, const VecArgs* a, const A64VecSrc* src) {
     int is_unsigned = (a->op == EIR_OP_FPTOUI);
@@ -398,8 +354,6 @@ static const VecFn s_vec_fn[EIR_OP_COUNT] = {
     [EIR_OP_FPEXT] = vv_fpext,    [EIR_OP_FPTRUNC] = vv_fptrunc,    [EIR_OP_SITOFP] = vv_itofp,
     [EIR_OP_UITOFP] = vv_itofp,   [EIR_OP_FPTOSI] = vv_fptoi,       [EIR_OP_FPTOUI] = vv_fptoi,
 };
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_vec_val(A64Ctx* c, EirOp op, EirType rty, EirType aux, unsigned dst, uint8_t val_flags,
                           const A64VecSrc* src) {

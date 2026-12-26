@@ -35,14 +35,12 @@
 #define EIR_RT_HOST_A64 0
 #endif
 
-/* ---- Per-thread execution state ------------------------------------------ */
+// ---- Per-thread execution state ------------------------------------------
 
 static _Thread_local uint64_t s_tls_alloca[2] = { 0, 0 };
 static _Thread_local EirJitXfer s_tls_xfer;
 static _Thread_local EirJitTlsRt s_tls_rt;
 static _Atomic uint32_t s_cancel_armed = 0;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int rt_fail_msg(char* err, size_t errlen, const char* msg) {
     if (err && errlen) {
@@ -51,32 +49,22 @@ static int rt_fail_msg(char* err, size_t errlen, const char* msg) {
     return -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 uint64_t* eir_jit_alloca_state(void) {
     return s_tls_alloca;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_set_alloca(uint64_t sp, uint64_t limit) {
     s_tls_alloca[0] = sp;
     s_tls_alloca[1] = limit;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 EirJitXfer* eir_jit_xfer_buf(void) {
     return &s_tls_xfer;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 EirJitTlsRt* eir_jit_rt_tls(void) {
     return &s_tls_rt;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_rt_abort(const char* msg) {
     if (s_tls_rt.err && s_tls_rt.errlen) {
@@ -87,8 +75,6 @@ void eir_jit_rt_abort(const char* msg) {
     }
     __builtin_trap();
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_rt_trap(uint32_t kind) {
     static const char* const k_msgs[4] = {
@@ -101,8 +87,6 @@ void eir_jit_rt_trap(uint32_t kind) {
     eir_jit_rt_abort(msg);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline void jit_check_cancel(void) {
     if (__builtin_expect(s_tls_rt.cancel_flag != NULL && __atomic_load_n(s_tls_rt.cancel_flag, __ATOMIC_RELAXED) != 0,
                          0)) {
@@ -110,25 +94,17 @@ static inline void jit_check_cancel(void) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_rt_cancel_abort(void) {
     eir_jit_rt_abort("cancelled");
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_rt_check_cancel(void) {
     jit_check_cancel();
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 const uint32_t* eir_jit_rt_cancel_armed_ptr(void) {
     return (const uint32_t*)&s_cancel_armed;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #if defined(__linux__) && (!defined(__PIC__) || defined(__PIE__))
 #define EIR_RT_LINUX_STATIC_TLS 1
@@ -180,9 +156,7 @@ int eir_jit_rt_tls_cancel_offset(int64_t* out_off) {
     return 0;
 }
 
-/* ---- Math callouts (bit-exact with ember_eir_interp.c) ------------------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Math callouts (bit-exact with ember_eir_interp.c) ------------------
 
 static double rt_fabs_f64(double a) {
     uint64_t bits;
@@ -191,8 +165,6 @@ static double rt_fabs_f64(double a) {
     memcpy(&a, &bits, 8);
     return a;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static float rt_fabs_f32(float a) {
     uint32_t bits;
@@ -203,7 +175,6 @@ static float rt_fabs_f32(float a) {
 }
 
 #if EIR_X64_SSE41_RT
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 __attribute__((target("sse4.1"))) static double rt_inline_sin_sse41(double x) {
     double inv_2pi = 1.0 / (2.0 * 3.14159265358979323846);
@@ -213,8 +184,6 @@ __attribute__((target("sse4.1"))) static double rt_inline_sin_sse41(double x) {
     double n = _mm_cvtsd_f64(_mm_round_sd(vs, vs, _MM_FROUND_TO_ZERO | _MM_FROUND_NO_EXC));
     return eir_inline_sin_body(x, n);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int rt_has_sse41(void) {
     static atomic_int s_cached = -1;
@@ -227,8 +196,6 @@ static int rt_has_sse41(void) {
 }
 #endif
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double rt_inline_sin(double x) {
 #if EIR_X64_SSE41_RT
     if (__builtin_expect(rt_has_sse41(), 1)) {
@@ -240,14 +207,10 @@ static double rt_inline_sin(double x) {
     return eir_inline_sin_body(x, n);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 double eir_jit_call_sin_f64(double a) {
     jit_check_cancel();
     return rt_inline_sin(a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 double eir_jit_call_cos_f64(double a) {
     jit_check_cancel();
@@ -255,22 +218,17 @@ double eir_jit_call_cos_f64(double a) {
 }
 
 #if EIR_X64_SSE41_RT
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 __attribute__((target("sse4.1"))) double eir_jit_call_sin_f64_sse41(double a) {
     jit_check_cancel();
     return rt_inline_sin_sse41(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 __attribute__((target("sse4.1"))) double eir_jit_call_cos_f64_sse41(double a) {
     jit_check_cancel();
     return rt_inline_sin_sse41(a + 1.5707963267948966);
 }
 #endif
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double rt_math_f64_rounding(int callee, double a) {
     switch (callee) {
@@ -293,8 +251,6 @@ static double rt_math_f64_rounding(int callee, double a) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double rt_flush_subnormal_f64(double x) {
     uint64_t bits = 0;
     memcpy(&bits, &x, sizeof(bits));
@@ -305,8 +261,6 @@ static double rt_flush_subnormal_f64(double x) {
     return x;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static double rt_math_f64_fmod(double a, double b) {
     const EirJitTlsRt* rt = eir_jit_rt_tls();
     if (rt->mod && (rt->mod->flags & EIR_FLAG_FTZ)) {
@@ -316,8 +270,6 @@ static double rt_math_f64_fmod(double a, double b) {
     }
     return fmod(a, b);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static double rt_math_f64_transcend(int callee, double a, double b) {
     switch (callee) {
@@ -340,8 +292,6 @@ static double rt_math_f64_transcend(int callee, double a, double b) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 double eir_jit_math_f64(int callee, double a, double b) {
     jit_check_cancel();
     if (callee >= EIR_MATH_FLOOR && callee <= EIR_MATH_SQRT) {
@@ -349,8 +299,6 @@ double eir_jit_math_f64(int callee, double a, double b) {
     }
     return rt_math_f64_transcend(callee, a, b);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 float eir_jit_math_f32(int callee, float a, float b) {
     jit_check_cancel();
@@ -376,27 +324,19 @@ float eir_jit_math_f32(int callee, float a, float b) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 double eir_jit_fma_f64(double a, double b, double c) {
     return fma(a, b, c);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 float eir_jit_fma_f32(float a, float b, float c) {
     return fmaf(a, b, c);
 }
 
-/* ---- Extensible CALL_RUNTIME intrinsic callouts -------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Extensible CALL_RUNTIME intrinsic callouts --------------------------
 
 static inline int rt_mem_ok(uint64_t mem_size, uint64_t addr, uint64_t n) {
     return addr + n <= mem_size && addr + n >= addr;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int32_t eir_jit_rt_host_commit(int32_t frames) {
     int32_t cancelled = 0;
@@ -417,8 +357,6 @@ int32_t eir_jit_rt_host_commit(int32_t frames) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int32_t eir_jit_rt_gsm_decode(uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples) {
     int32_t decoded = 0;
@@ -444,7 +382,7 @@ int32_t eir_jit_rt_gsm_decode(uint32_t dst_va, uint32_t src_va, int32_t src_byte
     return decoded;
 }
 
-/* ---- High-level execution wrapper ---------------------------------------- */
+// ---- High-level execution wrapper ----------------------------------------
 
 EirJitFpCtrlSave eir_jit_rt_save_fp_ctrl(uint8_t flags) {
     EirJitFpCtrlSave st = { (flags & (EIR_FLAG_FTZ | EIR_FLAG_RZ)) != 0, 0 };
@@ -463,8 +401,6 @@ EirJitFpCtrlSave eir_jit_rt_save_fp_ctrl(uint8_t flags) {
     return st;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_rt_restore_fp_ctrl(EirJitFpCtrlSave st) {
     if (!st.active) {
         return;
@@ -477,8 +413,6 @@ void eir_jit_rt_restore_fp_ctrl(EirJitFpCtrlSave st) {
     __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr) : "memory");
 #endif
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void rt_install_exec_tls(const EirJitModule* mod, const EirExecCtx* ctx, jmp_buf* env, char* err,
                                 size_t errlen) {
@@ -496,8 +430,6 @@ static void rt_install_exec_tls(const EirJitModule* mod, const EirExecCtx* ctx, 
     s_tls_rt.err = err;
     s_tls_rt.errlen = errlen;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t errlen) {
     if (!mod || !mod->entry || !ctx) {
@@ -525,7 +457,7 @@ int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t err
         mod->entry(ctx->mem);
     } else {
         rc = -1;
-        /* Unwinding through longjmp skips the JIT entry shim's MXCSR/FPCR restore. */
+        // Unwinding through longjmp skips the JIT entry shim's MXCSR/FPCR restore.
         EirJitFpCtrlSave fp_restore = { fp_active, fp_saved };
         eir_jit_rt_restore_fp_ctrl(fp_restore);
     }
@@ -541,23 +473,17 @@ int eir_jit_exec(const EirJitModule* mod, EirExecCtx* ctx, char* err, size_t err
     return rc;
 }
 
-/* ---- Guard-reserved flat memory (delegates to shared ember_eir_mem.c) --- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Guard-reserved flat memory (delegates to shared ember_eir_mem.c) ---
 
 int eir_jit_mem_reserve(EirMem* mem, uint64_t usable, char* err, size_t errlen) {
     return eir_mem_reserve(mem, usable, err, errlen);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_mem_free(EirMem* mem) {
     eir_mem_free(mem);
 }
 
-/* ---- Timing -------------------------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Timing --------------------------------------------------------------
 
 double eir_jit_now_ms(void) {
     struct timespec ts;
@@ -565,9 +491,7 @@ double eir_jit_now_ms(void) {
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
 }
 
-/* ---- Open-addressed constant pool intern table --------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Open-addressed constant pool intern table ---------------------------
 
 static size_t pool_hash_v128(EirJitV128 v) {
     uint64_t h = v.lo ^ (v.hi * UINT64_C(0x9e3779b97f4a7c15));
@@ -577,8 +501,6 @@ static size_t pool_hash_v128(EirJitV128 v) {
     h *= UINT64_C(0x94d049bb133111eb);
     return (size_t)(h ^ (h >> 31));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int pool_rehash(EirJitPool* p, size_t new_cap) {
     uint32_t* nht = (uint32_t*)calloc(new_cap, sizeof(uint32_t));
@@ -599,8 +521,6 @@ static int pool_rehash(EirJitPool* p, size_t new_cap) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int pool_grow_entries(EirJitPool* p) {
     if (p->count < p->cap) {
         return 0;
@@ -614,8 +534,6 @@ static int pool_grow_entries(EirJitPool* p) {
     p->cap = nc;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int pool_find_slot(const EirJitPool* p, EirJitV128 v, uint32_t* out_idx, size_t* out_pos) {
     size_t mask = p->ht_cap - 1u;
@@ -631,8 +549,6 @@ static int pool_find_slot(const EirJitPool* p, EirJitV128 v, uint32_t* out_idx, 
     *out_pos = pos;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_pool_intern(EirJitPool* p, EirJitV128 v, uint32_t* out_idx) {
     if ((p->count + 1u) * 2u > p->ht_cap) {
@@ -655,15 +571,11 @@ int eir_jit_pool_intern(EirJitPool* p, EirJitV128 v, uint32_t* out_idx) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_pool_free(EirJitPool* p) {
     free(p->entries);
     free(p->ht);
     memset(p, 0, sizeof(*p));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_ensure_blk_tables(uint32_t (**bstart)[3], size_t** blk_code, uint32_t* capblk, uint32_t nblk) {
     if (nblk > *capblk) {

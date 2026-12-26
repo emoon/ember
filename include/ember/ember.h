@@ -1,11 +1,9 @@
 #pragma once
 
-/*
- * ember.h — Umbrella public header for the Ember player library.
- *
- * Portable, dependency-free C11 library for loading and playing `.emr`
- * demoscene softsynth music files.
- */
+// ember.h — Umbrella public header for the Ember player library.
+//
+// Portable, dependency-free C11 library for loading and playing `.emr`
+// demoscene softsynth music files.
 
 #include "ember_format.h"
 #include "ember_gmdls.h"

@@ -1,9 +1,7 @@
 #pragma once
 
-/*
- * ember_platform.h — Thin POSIX / Win32 abstraction for threads, mutexes,
- * condition variables, atomics, sleep, and internal logging.
- */
+// ember_platform.h — Thin POSIX / Win32 abstraction for threads, mutexes,
+// condition variables, atomics, sleep, and internal logging.
 
 #include "ember_log.h"
 
@@ -129,7 +127,7 @@ static inline uint32_t ember_aligned_u32_load_rlx(const uint32_t* p) {
     return *(const volatile uint32_t*)p;
 }
 
-#else /* POSIX (Linux / macOS / BSD) */
+#else // POSIX (Linux / macOS / BSD)
 
 #include <pthread.h>
 #include <stdatomic.h>

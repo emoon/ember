@@ -1,8 +1,6 @@
-/*
- * test_gsm_decode.c — Unit, golden-vector, ADR 0006 bounds, and seeded fuzz
- * tests for the embedded zero-dependency MS-GSM 6.10 (WAV49) decoder
- * (src/ember_gsm.{h,c}).
- */
+// test_gsm_decode.c — Unit, golden-vector, ADR 0006 bounds, and seeded fuzz
+// tests for the embedded zero-dependency MS-GSM 6.10 (WAV49) decoder
+// (src/ember_gsm.{h,c}).
 
 #include "ember_gsm.h"
 
@@ -64,7 +62,7 @@ static int call_gsm_guest(TestMem m, uint32_t dst_va, uint32_t src_va, int32_t s
     return ember_gsm_decode_guest(&req, out_decoded);
 }
 
-/* ---- 1. Exact golden vector against reference ETSI GSM 06.10 / WAV49 ----- */
+// ---- 1. Exact golden vector against reference ETSI GSM 06.10 / WAV49 -----
 
 static void test_golden_vector(void) {
     printf("  golden_vector ... ");
@@ -88,7 +86,7 @@ static void test_golden_vector(void) {
     check_canary(mem, dst_va - 64u, 64u, 0xA5u, "golden pre-dst");
     check_canary(mem, dst_va + 1280u, 64u, 0xA5u, "golden post-dst");
 
-    /* Unaligned odd destination VA must produce byte-identical LE output. */
+    // Unaligned odd destination VA must produce byte-identical LE output.
     const uint32_t odd_va = 0xA01u;
     int32_t odd_dec = -1;
     CHECK(call_gsm_guest(tm, odd_va, src_va, 130, 640, &odd_dec) == 0 && odd_dec == 640, "odd-aligned decode failed");
@@ -96,7 +94,7 @@ static void test_golden_vector(void) {
     check_canary(mem, odd_va - 32u, 32u, 0xA5u, "odd pre-dst");
     check_canary(mem, odd_va + 1280u, 32u, 0xA5u, "odd post-dst");
 
-    /* Partial dst_samples cap (non-multiple of 320 and 1-sample cap). */
+    // Partial dst_samples cap (non-multiple of 320 and 1-sample cap).
     const uint32_t cap_va = 0x1200u;
     memset(mem + cap_va, 0x5Au, 1024u);
     int32_t cap_dec = -1;
@@ -104,7 +102,7 @@ static void test_golden_vector(void) {
     CHECK(memcmp(mem + dst_va, mem + cap_va, 500u * 2u) == 0, "partial cap prefix mismatch");
     check_canary(mem, cap_va + 500u * 2u, 24u, 0x5Au, "partial cap post-dst");
 
-    /* In-place overlapping decode (dst_va == src_va for 1 block). */
+    // In-place overlapping decode (dst_va == src_va for 1 block).
     uint8_t ov_mem[1024];
     TestMem ov = { ov_mem, sizeof(ov_mem) };
     memset(ov_mem, 0xC3, sizeof(ov_mem));
@@ -117,7 +115,7 @@ static void test_golden_vector(void) {
     printf("PASS\n");
 }
 
-/* ---- 2. Zero-length, truncated blocks, negative lengths, OOB pointers ---- */
+// ---- 2. Zero-length, truncated blocks, negative lengths, OOB pointers ----
 
 static void test_zero_and_truncated_and_bounds(void) {
     printf("  zero_truncated_bounds ... ");
@@ -127,14 +125,14 @@ static void test_zero_and_truncated_and_bounds(void) {
     memset(mem, 0x7E, sizeof(mem));
     int32_t dec = -99;
 
-    /* Valid zero-length inputs (including exact end-of-memory boundary). */
+    // Valid zero-length inputs (including exact end-of-memory boundary).
     CHECK(call_gsm_guest(tm, 0u, 0u, 0, 0, &dec) == 0 && dec == 0, "0/0 failed");
     CHECK(call_gsm_guest(tm, 256u, 128u, 0, 320, &dec) == 0 && dec == 0, "0/320 failed");
     CHECK(call_gsm_guest(tm, 256u, 128u, 65, 0, &dec) == 0 && dec == 0, "65/0 failed");
     CHECK(call_gsm_guest(tm, sizeof(mem), sizeof(mem), 0, 0, &dec) == 0 && dec == 0, "end-of-mem 0/0 failed");
     check_canary(mem, 0u, sizeof(mem), 0x7Eu, "zero-length untouched");
 
-    /* Truncated MS-GSM block lengths must all be rejected cleanly. */
+    // Truncated MS-GSM block lengths must all be rejected cleanly.
     const int32_t bad_lens[] = { 1, 2, 4, 32, 33, 64, 66, 129, 131 };
     for (size_t i = 0; i < sizeof(bad_lens) / sizeof(bad_lens[0]); i++) {
         dec = -1;
@@ -142,7 +140,7 @@ static void test_zero_and_truncated_and_bounds(void) {
               bad_lens[i]);
     }
 
-    /* NULL pointers & negative lengths. */
+    // NULL pointers & negative lengths.
     CHECK(ember_gsm_decode_guest(NULL, &dec) != 0, "NULL req accepted");
     CHECK(call_gsm_guest(null_tm, 0u, 0u, 0, 0, &dec) != 0, "NULL mem accepted");
     CHECK(call_gsm_guest(tm, 0u, 0u, 0, 0, NULL) != 0, "NULL out_decoded accepted");
@@ -151,22 +149,22 @@ static void test_zero_and_truncated_and_bounds(void) {
     CHECK(call_gsm_guest(tm, 0u, 0u, 65, -1, &dec) != 0, "dst_samples=-1 accepted");
     CHECK(call_gsm_guest(tm, 0u, 0u, 65, INT32_MIN, &dec) != 0, "dst_samples=INT_MIN accepted");
 
-    /* Out-of-bounds and 32-bit wrap guest spans (ADR 0006). */
+    // Out-of-bounds and 32-bit wrap guest spans (ADR 0006).
     const struct {
         uint32_t dst_va;
         uint32_t src_va;
         int32_t src_bytes;
         int32_t dst_samples;
     } oob_cases[] = {
-        { 0u, sizeof(mem), 65, 320 },        /* src at mem_size */
-        { 0u, sizeof(mem) - 64u, 65, 320 },  /* src 1 byte OOB */
-        { sizeof(mem) - 638u, 0u, 65, 320 }, /* dst 2 bytes OOB */
-        { sizeof(mem) + 4u, 0u, 0, 0 },      /* dst past mem_size even with 0 len */
-        { 0u, sizeof(mem) + 4u, 0, 0 },      /* src past mem_size even with 0 len */
-        { 0u, 0xFFFFFFE0u, 65, 320 },        /* src_va + src_bytes wraps u32 */
-        { 0xFFFFFE00u, 0u, 65, 320 },        /* dst_va + dst_samples*2 wraps u32 */
-        { 0u, 0u, 65, 0x40000001 },          /* dst_samples*2 > 2 GiB */
-        { 0u, 0u, 65, INT32_MAX },           /* dst_samples*2 ~ 4 GiB */
+        { 0u, sizeof(mem), 65, 320 },        // src at mem_size
+        { 0u, sizeof(mem) - 64u, 65, 320 },  // src 1 byte OOB
+        { sizeof(mem) - 638u, 0u, 65, 320 }, // dst 2 bytes OOB
+        { sizeof(mem) + 4u, 0u, 0, 0 },      // dst past mem_size even with 0 len
+        { 0u, sizeof(mem) + 4u, 0, 0 },      // src past mem_size even with 0 len
+        { 0u, 0xFFFFFFE0u, 65, 320 },        // src_va + src_bytes wraps u32
+        { 0xFFFFFE00u, 0u, 65, 320 },        // dst_va + dst_samples*2 wraps u32
+        { 0u, 0u, 65, 0x40000001 },          // dst_samples*2 > 2 GiB
+        { 0u, 0u, 65, INT32_MAX },           // dst_samples*2 ~ 4 GiB
     };
     for (size_t i = 0; i < sizeof(oob_cases) / sizeof(oob_cases[0]); i++) {
         CHECK(call_gsm_guest(tm, oob_cases[i].dst_va, oob_cases[i].src_va, oob_cases[i].src_bytes,
@@ -178,7 +176,7 @@ static void test_zero_and_truncated_and_bounds(void) {
     printf("PASS\n");
 }
 
-/* ---- 3. Adversarial malformed frames & seeded fuzzing -------------------- */
+// ---- 3. Adversarial malformed frames & seeded fuzzing --------------------
 
 static uint32_t next_u32(uint32_t* rng) {
     *rng = (*rng) * 1664525u + 1013904223u;
@@ -236,7 +234,7 @@ static void test_boundary_and_random_fuzz(TestMem tm, uint32_t* rng) {
 
 static void test_malformed_and_fuzz_frames(void) {
     printf("  malformed_and_fuzz ... ");
-    /* Extreme constant patterns: 0x00 (Nc=0 < 40), 0xFF (Nc=127 > 120, max LAR/xmaxc), 0xAA, 0x55. */
+    // Extreme constant patterns: 0x00 (Nc=0 < 40), 0xFF (Nc=127 > 120, max LAR/xmaxc), 0xAA, 0x55.
     const uint8_t patterns[4] = { 0x00u, 0xFFu, 0xAAu, 0x55u };
     uint8_t mem[4096];
     TestMem tm = { mem, sizeof(mem) };
@@ -250,7 +248,7 @@ static void test_malformed_and_fuzz_frames(void) {
         check_canary(mem, 512u + 2560u, 64u, 0x3Cu, "extreme post");
     }
 
-    /* Seeded PRNG fuzz: 2,000 random multi-block streams + near-boundary/random OOB calls. */
+    // Seeded PRNG fuzz: 2,000 random multi-block streams + near-boundary/random OOB calls.
     uint32_t rng = 0xDEADBEEFu;
     for (int iter = 0; iter < 2000; iter++) {
         uint32_t r0 = next_u32(&rng);

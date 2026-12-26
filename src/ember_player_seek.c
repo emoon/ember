@@ -1,13 +1,11 @@
-/*
- * ember_player_seek.c — Forward, in-window, and backward-reset seeking for
- * paced ring-buffered and linear EIR songs (ADR 0009).
- */
+// ember_player_seek.c — Forward, in-window, and backward-reset seeking for
+// paced ring-buffered and linear EIR songs (ADR 0009).
 
 #include "ember_player_state.h"
 
-/* Wait with `state->mu` held until the active worker reaches `target_frame`,
- * exits, or is cancelled; clears `seek_target_frame` and returns with
- * `state->mu` still held. */
+// Wait with `state->mu` held until the active worker reaches `target_frame`,
+// exits, or is cancelled; clears `seek_target_frame` and returns with
+// `state->mu` still held.
 static i32 player_wait_for_seek_locked(EirPlayerState* state, u32 target_frame) {
     while (state->worker_active && state->committed_frames < target_frame && !player_is_cancelled_locked(state)) {
         ember_cond_wait(&state->cv_commit, &state->mu);
@@ -28,7 +26,7 @@ static void wait_linear_target(EirPlayerState* state, u32 target_frame) {
     }
 }
 
-/* Fast path for legacy linear songs (no ring eviction). */
+// Fast path for legacy linear songs (no ring eviction).
 static i32 seek_linear_ensure_started(EirPlayerState* state) {
     ember_mutex_lock(&state->mu);
     i32 rc = 0;
@@ -71,14 +69,14 @@ static bool seek_target_resident_locked(const EirPlayerState* state, u32 target_
     if (!seek_has_render_state_locked(state) || state->render_rc != 0 || target_frame > state->committed_frames)
         return false;
     u32 win_lo = eir_player_ring_win_lo_locked(state, state->committed_frames, min_ring);
-    /* Require trailing scope margin when the ring has already wrapped so live
-     * playhead scopes at target_frame remain complete after an in-window seek. */
+    // Require trailing scope margin when the ring has already wrapped so live
+    // playhead scopes at target_frame remain complete after an in-window seek.
     uint64_t safe_lo = (win_lo > 0) ? ((uint64_t)win_lo + seek_scope_margin(min_ring)) : 0u;
     return (uint64_t)target_frame >= safe_lo;
 }
 
-/* Case 1: Target is already resident inside the current ring window.
- * Preserves `state->mu` lock ownership on return. */
+// Case 1: Target is already resident inside the current ring window.
+// Preserves `state->mu` lock ownership on return.
 static bool seek_in_ring_window_locked(EirPlayerState* state, u32 target_frame, u32 min_ring, i32* out_rc) {
     if (!seek_target_resident_locked(state, target_frame, min_ring))
         return false;
@@ -93,8 +91,8 @@ static bool seek_in_ring_window_locked(EirPlayerState* state, u32 target_frame, 
     return true;
 }
 
-/* Case 2: Forward seek ahead of the committed frontier while worker runs.
- * Preserves `state->mu` lock ownership on return. */
+// Case 2: Forward seek ahead of the committed frontier while worker runs.
+// Preserves `state->mu` lock ownership on return.
 static bool seek_forward_active_locked(EirPlayerState* state, u32 target_frame, i32* out_rc) {
     if (!state->worker_started || !state->worker_active || state->render_rc != 0)
         return false;
@@ -107,8 +105,8 @@ static bool seek_forward_active_locked(EirPlayerState* state, u32 target_frame, 
     return true;
 }
 
-/* Stop and join any active worker for an internal seek reset without setting
- * `user_cancelled`. Called and returns with `state->mu` held. */
+// Stop and join any active worker for an internal seek reset without setting
+// `user_cancelled`. Called and returns with `state->mu` held.
 static void player_stop_worker_for_seek_locked(EirPlayerState* state) {
     if (!state->worker_started)
         return;
@@ -118,10 +116,10 @@ static void player_stop_worker_for_seek_locked(EirPlayerState* state) {
     eir_player_join_worker_locked(state);
 }
 
-/* Case 3: Target is outside the ring window (backward seek) or worker is
- * not running — stop worker, quiesce committed state, serialize memory
- * reset + PDAT/gm.dls re-seed under `state->mu`, and run HOST_COMMIT unpaced
- * from frame 0 to target_frame. Preserves `state->mu` lock ownership. */
+// Case 3: Target is outside the ring window (backward seek) or worker is
+// not running — stop worker, quiesce committed state, serialize memory
+// reset + PDAT/gm.dls re-seed under `state->mu`, and run HOST_COMMIT unpaced
+// from frame 0 to target_frame. Preserves `state->mu` lock ownership.
 static i32 seek_reset_and_fast_forward_locked(EirPlayerState* state, u32 target_frame) {
     player_stop_worker_for_seek_locked(state);
     if (state->user_cancelled)
@@ -130,7 +128,7 @@ static i32 seek_reset_and_fast_forward_locked(EirPlayerState* state, u32 target_
     state->committed_frames = 0;
     ember_atomic_u32_store_rel(&state->committed_atomic, 0);
     ember_atomic_bool_store_rel(&state->render_done, false);
-    if (eir_player_reset_and_seed_memory(state, /*zero_pages=*/1) != 0)
+    if (eir_player_reset_and_seed_memory(state, 1) != 0) // zero_pages=1
         return -1;
     i32 spawn_rc = eir_player_spawn_worker_locked(state, target_frame, target_frame);
     if (spawn_rc != 0)

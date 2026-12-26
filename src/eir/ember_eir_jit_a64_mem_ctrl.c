@@ -7,9 +7,7 @@
 
 #include <stdlib.h>
 
-/* ---- ADR 0006 §3 / ADR 0008 row 14: flat guest-memory addressing --------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- ADR 0006 §3 / ADR 0008 row 14: flat guest-memory addressing ---------
 
 // Unsigned negation ensures d32 == 0x80000000 (INT32_MIN) never triggers UB
 // or miscompiles to `sub #0`.
@@ -17,8 +15,6 @@ void a64_jit_emit_add_u32_imm(A64Ctx* c, int rd, int rn, uint32_t d32, int tmp) 
     A64AddSubImm op = { 0, 0, rd, rn, tmp };
     a64_jit_emit_addsub_imm_val(c, &op, d32);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_flat_addr(A64Ctx* c, int has_base, unsigned base_slot, int64_t disp) {
     if (has_base) {
@@ -34,8 +30,6 @@ static int emit_flat_addr(A64Ctx* c, int has_base, unsigned base_slot, int64_t d
     return A64_S2G;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 typedef struct {
     int has_base;
     int has_index;
@@ -45,17 +39,15 @@ typedef struct {
     int64_t disp;
 } FlatMemAddr;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_flat_addr_ex(A64Ctx* c, const FlatMemAddr* addr) {
     if (!addr->has_index) {
         return emit_flat_addr(c, addr->has_base, addr->base_slot, addr->disp);
     }
     uint32_t d32 = (uint32_t)(uint64_t)addr->disp;
     if (addr->has_base) {
-        /* Load base first into S0G while S3G (x15) is free as a64_jit_ldst_sp's
-         * large-frame (>=32 KiB) temp; stores hold their value in S1G (x17).
-         * Loading index into S3G next uses S2G (x14) as temp, preserving S0G/S1G. */
+        // Load base first into S0G while S3G (x15) is free as a64_jit_ldst_sp's
+        // large-frame (>=32 KiB) temp; stores hold their value in S1G (x17).
+        // Loading index into S3G next uses S2G (x14) as temp, preserving S0G/S1G.
         int bp = a64_jit_int_operand(c, addr->base_slot, A64_S0G);
         int ip = a64_jit_int_operand(c, addr->idx_slot, A64_S3G);
         a64_addsub_reg(&c->a, 0, 0, 0, A64_S2G, bp, ip, 0, addr->scale);
@@ -71,8 +63,6 @@ static int emit_flat_addr_ex(A64Ctx* c, const FlatMemAddr* addr) {
     }
     return A64_S2G;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int find_hoisted_page_reg(const A64Ctx* c, uint32_t page_va) {
     for (uint32_t k = 0; k < c->cur_licm.page_count; k++) {
@@ -123,9 +113,7 @@ static void emit_flat_ldst(A64Ctx* c, EirType ty, int is_load, int reg, const Fl
     a64_ldst_reg_uxtw(&c->a, d->size, d->V, opc, reg, HB, idx);
 }
 
-/* ---- LOAD / STORE / MEMSET / ALLOCA -------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- LOAD / STORE / MEMSET / ALLOCA --------------------------------------
 
 static void emit_load_value(A64Ctx* c, EirType rty, unsigned dst, const FlatMemAddr* addr) {
     if (eir_type_class(rty) == EIR_RC_VEC) {
@@ -141,8 +129,6 @@ static void emit_load_value(A64Ctx* c, EirType rty, unsigned dst, const FlatMemA
     }
     a64_jit_int_result_store(c, dst, r);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_load(A64Ctx* c, A64LowerCur* lc) {
     EirType rty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -165,16 +151,12 @@ static int lower_load(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_store_vec_reg(A64Ctx* c, EirType vty, int val_imm, unsigned val_slot, EirJitV128 vimm) {
     if (!val_imm) {
         return a64_jit_vec_operand(c, val_slot, A64_S1X);
     }
     return a64_jit_vec_or_fp_const_reg(c, vty, vimm, A64_S1X);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int load_store_i1_reg(A64Ctx* c, unsigned val_slot) {
     int p = a64_jit_int_operand(c, val_slot, A64_S1G);
@@ -198,8 +180,6 @@ static int load_store_int_reg(A64Ctx* c, EirType vty, int val_imm, unsigned val_
     }
     return a64_jit_int_operand(c, val_slot, A64_S1G);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_store(A64Ctx* c, A64LowerCur* lc) {
     EirType vty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -235,8 +215,6 @@ static int lower_store(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_memset_inline(A64Ctx* c, uint64_t len) {
     uint64_t off = 0;
     while (len - off >= 8u) {
@@ -248,8 +226,6 @@ static void emit_memset_inline(A64Ctx* c, uint64_t len) {
         off += 1u;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_memset_loop(A64Ctx* c, uint64_t len) {
     uint64_t n8 = len / 8u;
@@ -265,8 +241,6 @@ static void emit_memset_loop(A64Ctx* c, uint64_t len) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_memset_pattern(A64Ctx* c, uint8_t b, uint64_t len) {
     uint64_t pat8 = 0;
     for (int i = 0; i < 8; i++) {
@@ -279,8 +253,6 @@ static void emit_memset_pattern(A64Ctx* c, uint8_t b, uint64_t len) {
         emit_memset_loop(c, len);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_memset(A64Ctx* c, A64LowerCur* lc) {
     int has_base = (eir_jit_cur_u8(&lc->co) & EIR_MEM_HAS_BASE) != 0;
@@ -303,8 +275,6 @@ static int lower_memset(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_alloca_body(A64Ctx* c, unsigned dst, uint64_t size, uint64_t align) {
     a64_jit_ldr_sp(&c->a, A64_LDST_X, A64_S1G, c->alloca_ptr_off);
     a64_ldst_uimm(&c->a, 3, 0, 1, A64_S0G, A64_S1G, 0);
@@ -323,8 +293,6 @@ static void emit_alloca_body(A64Ctx* c, unsigned dst, uint64_t size, uint64_t al
     a64_jit_store_int_slot(c, dst, A64_S0G);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_alloca_args(A64Ctx* c, uint64_t size, uint64_t* io_align) {
     if (size > EIR_MAX_ALLOCA_SIZE) {
         return a64_jit_fail(c, "EIR alloca size exceeds arena limit");
@@ -337,8 +305,6 @@ static int validate_alloca_args(A64Ctx* c, uint64_t size, uint64_t* io_align) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_alloca(A64Ctx* c, A64LowerCur* lc) {
     unsigned dst = eir_jit_cur_slot(&lc->cr);
@@ -359,7 +325,7 @@ static int lower_alloca(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-/* ---- SWITCH lowering ----------------------------------------------------- */
+// ---- SWITCH lowering -----------------------------------------------------
 
 static void emit_switch_bsearch(A64Ctx* c, const EirJitSwitchCase* cases, uint32_t lo, uint32_t hi, uint32_t def) {
     uint32_t n = hi - lo;
@@ -379,8 +345,6 @@ static void emit_switch_bsearch(A64Ctx* c, const EirJitSwitchCase* cases, uint32
     a64_patch_bcond(&c->a, hi_hole, A64_CC_HI);
     emit_switch_bsearch(c, cases, mid + 1u, hi, def);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_switch_dense(A64Ctx* c, const EirJitSwitchCase* cases, uint64_t ncases, uint64_t min_v, uint32_t span,
                              uint32_t def) {
@@ -402,15 +366,11 @@ static int emit_switch_dense(A64Ctx* c, const EirJitSwitchCase* cases, uint64_t 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_switch_sorted_bsearch(A64Ctx* c, const EirJitSwitchCase* cases, uint32_t ncases, uint32_t def) {
     EirJitSwitchCase scases[EIR_JIT_JTAB_MAX_CASES];
     uint32_t nuniq = eir_jit_switch_sort_dedup(cases, ncases, scases);
     emit_switch_bsearch(c, scases, 0, nuniq, def);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_switch_linear_cases(A64Ctx* c, const EirJitSwitchCase* cases, uint64_t ncases, uint32_t def,
                                      uint32_t blk) {
@@ -422,8 +382,6 @@ static void emit_switch_linear_cases(A64Ctx* c, const EirJitSwitchCase* cases, u
         a64_jit_emit_branch(c, A64_BR_UNCOND, def);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_switch_buffered(A64Ctx* c, A64LowerCur* lc, unsigned cond, unsigned obits, uint64_t ncases,
                                 uint32_t def) {
@@ -447,8 +405,6 @@ static int emit_switch_buffered(A64Ctx* c, A64LowerCur* lc, unsigned cond, unsig
     emit_switch_linear_cases(c, cases, ncases, def, lc->blk);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_switch_streaming(A64Ctx* c, A64LowerCur* lc, unsigned cond, unsigned obits, uint64_t ncases,
                                  uint32_t def) {
@@ -474,8 +430,6 @@ static int emit_switch_streaming(A64Ctx* c, A64LowerCur* lc, unsigned cond, unsi
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_switch(A64Ctx* c, A64LowerCur* lc) {
     EirType oty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
     unsigned cond = eir_jit_cur_slot(&lc->cr);
@@ -490,9 +444,7 @@ static int lower_switch(A64Ctx* c, A64LowerCur* lc) {
     return emit_switch_streaming(c, lc, cond, obits, ncases, def);
 }
 
-/* ---- Simple terminators, moves & top-level dispatcher -------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Simple terminators, moves & top-level dispatcher --------------------
 
 static int lower_br(A64Ctx* c, A64LowerCur* lc) {
     uint64_t t = eir_jit_cur_uleb(&lc->ci);
@@ -505,8 +457,6 @@ static int lower_br(A64Ctx* c, A64LowerCur* lc) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_br_cond_body(A64Ctx* c, unsigned cond, uint32_t t, uint32_t fl, uint32_t blk) {
     int cc = A64_CC_NE;
@@ -523,7 +473,7 @@ static void emit_br_cond_body(A64Ctx* c, unsigned cond, uint32_t t, uint32_t fl,
     a64_jit_emit_branch_pair(c, A64_CC_NE, t, fl, blk);
 }
 
-/* ---- Conservative per-block dead-slot lookahead (for dead cset elision) -- */
+// ---- Conservative per-block dead-slot lookahead (for dead cset elision) --
 
 static void peek_skip_imm(EirJitCur* ci, EirType ty) {
     if (eir_type_class(ty) == EIR_RC_VEC) {
@@ -724,8 +674,6 @@ int a64_jit_loc_dead_in_block(const A64Ctx* c, const A64LowerCur* lc, unsigned t
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_br_cond(A64Ctx* c, A64LowerCur* lc) {
     unsigned cond = eir_jit_cur_slot(&lc->cr);
     uint64_t t = eir_jit_cur_uleb(&lc->ci);
@@ -739,8 +687,6 @@ static int lower_br_cond(A64Ctx* c, A64LowerCur* lc) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_mov(A64Ctx* c, A64LowerCur* lc) {
     EirType ty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -760,8 +706,6 @@ static int lower_mov(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_mov_imm_value(A64Ctx* c, A64LowerCur* lc, EirType aux, uint64_t* ilo, uint64_t* ihi) {
     if (eir_type_class(aux) == EIR_RC_VEC) {
         EirJitV128 v = a64_jit_read_imm_vec_or_fp(c, &lc->ci, aux);
@@ -771,8 +715,6 @@ static void decode_mov_imm_value(A64Ctx* c, A64LowerCur* lc, EirType aux, uint64
         *ilo = (uint64_t)eir_jit_cur_sleb(&lc->ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_mov_imm(A64Ctx* c, A64LowerCur* lc) {
     uint8_t tb = eir_jit_cur_u8(&lc->co);
@@ -793,8 +735,6 @@ static int lower_mov_imm(A64Ctx* c, A64LowerCur* lc) {
     a64_jit_emit_single_move(c, &mv, A64_S0G, A64_S0X);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_nullary(A64Ctx* c, A64LowerCur* lc) {
     lc->is_term = 1;
@@ -833,8 +773,6 @@ static const A64FmtHandler s_fmt_handlers[EIR_FMT_EXTRACTELT + 1] = {
     [EIR_FMT_INSERTELT] = a64_jit_lower_insertelt,
     [EIR_FMT_EXTRACTELT] = a64_jit_lower_extractelt,
 };
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_one(A64Ctx* c, A64LowerCur* lc) {
     lc->is_term = 0;

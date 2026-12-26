@@ -21,8 +21,8 @@
 
 #define EIR_PARALLEL_MAX_WORKERS 4u
 #define EIR_PARALLEL_SPIN_ITERS 4000
-/* Explicit worker stack size (2 MiB) so platforms with small default pthread
- * stacks (e.g., 512 KiB macOS, 128 KiB musl) safely handle large JIT frames. */
+// Explicit worker stack size (2 MiB) so platforms with small default pthread
+// stacks (e.g., 512 KiB macOS, 128 KiB musl) safely handle large JIT frames.
 #define EIR_PARALLEL_STACK_SIZE (2u * 1024u * 1024u)
 
 typedef struct {
@@ -53,7 +53,7 @@ struct EirParallelPool {
     uint64_t alloca_base;
     uint64_t alloca_slice;
 
-    /* Separate contended work-stealing & join atomics onto distinct 64-byte cache lines. */
+    // Separate contended work-stealing & join atomics onto distinct 64-byte cache lines.
     _Alignas(64) atomic_uint gen;
     atomic_uint sleeping;
     atomic_int stop;
@@ -67,8 +67,6 @@ struct EirParallelPool {
     _Alignas(64) char first_err[256];
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline void parallel_cpu_relax(void) {
 #if defined(__x86_64__) || defined(_M_X64)
     __asm__ __volatile__("pause" ::: "memory");
@@ -76,8 +74,6 @@ static inline void parallel_cpu_relax(void) {
     __asm__ __volatile__("yield" ::: "memory");
 #endif
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint32_t detect_hw_worker_cap(void) {
     static atomic_uint s_hw_cap = 0u;
@@ -91,8 +87,6 @@ static uint32_t detect_hw_worker_cap(void) {
     atomic_store_explicit(&s_hw_cap, cap, memory_order_relaxed);
     return cap;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint32_t choose_worker_count(EirJitTlsRt* tls) {
     if (tls->parallel_worker_count != 0u) {
@@ -114,8 +108,6 @@ static uint32_t choose_worker_count(EirJitTlsRt* tls) {
     return want;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void install_worker_tls(const struct EirParallelPool* p, uint32_t wid, jmp_buf* env, char* local_err,
                                size_t errlen) {
     uint64_t al_lim = p->alloca_base + (uint64_t)wid * p->alloca_slice;
@@ -136,15 +128,11 @@ static void install_worker_tls(const struct EirParallelPool* p, uint32_t wid, jm
     tls->in_parallel_worker = 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void record_worker_failure(struct EirParallelPool* p, const char* local_err) {
     if (atomic_exchange_explicit(&p->failed, 1, memory_order_acq_rel) == 0) {
         snprintf(p->first_err, sizeof(p->first_err), "%s", local_err[0] ? local_err : "parallel worker aborted");
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void execute_worker_loop(struct EirParallelPool* p) {
     for (;;) {
@@ -158,8 +146,6 @@ static void execute_worker_loop(struct EirParallelPool* p) {
         p->mod->parallel_tramp(p->mem, p->fn_addr, item, p->ctx_va);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void run_worker_items(struct EirParallelPool* p, uint32_t wid) {
     uint64_t* tls_al = eir_jit_alloca_state();
@@ -186,8 +172,6 @@ static void run_worker_items(struct EirParallelPool* p, uint32_t wid) {
     *tls = prev_rt;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint32_t wait_for_next_gen(struct EirParallelPool* p, uint32_t seen_gen) {
     uint32_t g = atomic_load_explicit(&p->gen, memory_order_acquire);
     for (int spin = 0; g == seen_gen && spin < EIR_PARALLEL_SPIN_ITERS; spin++) {
@@ -207,8 +191,6 @@ static uint32_t wait_for_next_gen(struct EirParallelPool* p, uint32_t seen_gen) 
     return g;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void signal_helper_done(struct EirParallelPool* p) {
     if (atomic_fetch_sub_explicit(&p->remaining, 1u, memory_order_seq_cst) != 1u) {
         return;
@@ -219,8 +201,6 @@ static void signal_helper_done(struct EirParallelPool* p) {
         pthread_mutex_unlock(&p->mu);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void* parallel_helper_main(void* arg) {
     ParallelHelperArg* ha = (ParallelHelperArg*)arg;
@@ -240,8 +220,6 @@ static void* parallel_helper_main(void* arg) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static size_t helper_stack_size(void) {
     size_t stack_sz = EIR_PARALLEL_STACK_SIZE;
 #ifdef PTHREAD_STACK_MIN
@@ -251,8 +229,6 @@ static size_t helper_stack_size(void) {
 #endif
     return stack_sz;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void spawn_parallel_helpers(struct EirParallelPool* p, uint32_t want_helpers) {
     pthread_attr_t attr;
@@ -272,8 +248,6 @@ static void spawn_parallel_helpers(struct EirParallelPool* p, uint32_t want_help
         pthread_attr_destroy(&attr);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static struct EirParallelPool* parallel_pool_create(uint32_t total_workers) {
     void* raw = NULL;
@@ -298,8 +272,6 @@ static struct EirParallelPool* parallel_pool_create(uint32_t total_workers) {
     return p;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_parallel_pool_destroy(struct EirParallelPool* p) {
     if (!p) {
         return;
@@ -320,8 +292,6 @@ void eir_jit_parallel_pool_destroy(struct EirParallelPool* p) {
     free(p);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int spin_until_helpers_done(struct EirParallelPool* p) {
     for (int spin = 0; spin < EIR_PARALLEL_SPIN_ITERS; spin++) {
         if (atomic_load_explicit(&p->remaining, memory_order_acquire) == 0u) {
@@ -331,8 +301,6 @@ static int spin_until_helpers_done(struct EirParallelPool* p) {
     }
     return atomic_load_explicit(&p->remaining, memory_order_acquire) == 0u;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void park_caller_until_done(struct EirParallelPool* p) {
     pthread_mutex_lock(&p->mu);
@@ -344,8 +312,6 @@ static void park_caller_until_done(struct EirParallelPool* p) {
     pthread_mutex_unlock(&p->mu);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void wait_helpers_join(struct EirParallelPool* p) {
     while (atomic_load_explicit(&p->remaining, memory_order_acquire) != 0u) {
         if (spin_until_helpers_done(p)) {
@@ -354,8 +320,6 @@ static void wait_helpers_join(struct EirParallelPool* p) {
         park_caller_until_done(p);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void setup_job_fields(struct EirParallelPool* p, const EirJitTlsRt* tls, const void* fn_addr, uint32_t count,
                              uint32_t ctx_va, uint32_t active_workers) {
@@ -382,8 +346,6 @@ static void setup_job_fields(struct EirParallelPool* p, const EirJitTlsRt* tls, 
     atomic_store_explicit(&p->failed, 0, memory_order_relaxed);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void dispatch_pool_job(struct EirParallelPool* p, const EirJitTlsRt* tls, const void* fn_addr, uint32_t count,
                               uint32_t ctx_va) {
     uint32_t total_workers = 1u + p->num_helpers;
@@ -409,8 +371,6 @@ static void dispatch_pool_job(struct EirParallelPool* p, const EirJitTlsRt* tls,
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void run_inline_job(const EirJitTlsRt* tls, const void* fn_addr, uint32_t count, uint32_t ctx_va) {
     struct EirParallelPool local;
     memset(&local, 0, sizeof(local));
@@ -423,8 +383,6 @@ static void run_inline_job(const EirJitTlsRt* tls, const void* fn_addr, uint32_t
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static const void* parallel_target_for_table(const EirJitModule* mod, uint32_t table_idx) {
     if (!mod || !mod->parallel_tramp) {
         return NULL;
@@ -434,8 +392,6 @@ static const void* parallel_target_for_table(const EirJitModule* mod, uint32_t t
     }
     return mod->parallel_targets[table_idx];
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static const void* validate_parallel_for_args(const EirJitTlsRt* tls, uint32_t table_idx, int32_t count) {
     if (tls->in_parallel_worker) {
@@ -450,8 +406,6 @@ static const void* validate_parallel_for_args(const EirJitTlsRt* tls, uint32_t t
     }
     return fn_addr;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_rt_parallel_for(uint32_t table_idx, int32_t count, uint32_t ctx_va) {
     EirJitTlsRt* tls = eir_jit_rt_tls();

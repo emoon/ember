@@ -5,9 +5,7 @@
 
 #include "ember_eir_jit_a64_internal.h"
 
-/* ---- Shared scalar operand materializers --------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Shared scalar operand materializers ---------------------------------
 
 int a64_jit_scalar_int_reg(A64Ctx* c, const A64ScalarSrc* s, int scratch, uint64_t mask) {
     if (s->is_imm) {
@@ -15,8 +13,6 @@ int a64_jit_scalar_int_reg(A64Ctx* c, const A64ScalarSrc* s, int scratch, uint64
     }
     return a64_jit_int_operand(c, s->slot, scratch);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_scalar_fp_reg(A64Ctx* c, const A64ScalarSrc* s, int is32, int scratch) {
     if (s->is_imm) {
@@ -30,9 +26,7 @@ int a64_jit_scalar_fp_reg(A64Ctx* c, const A64ScalarSrc* s, int is32, int scratc
     return a64_jit_vec_operand(c, s->slot, scratch);
 }
 
-/* ---- Scalar integer ALU, shifts, funnel shifts, div/rem ------------------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Scalar integer ALU, shifts, funnel shifts, div/rem ------------------
 
 static void emit_scalar_alu_rr(A64Ctx* c, EirOp op, int sf, int r, int ap, int bp) {
     static const uint8_t k_logic_opc[3] = { 0, 1, 2 };
@@ -44,8 +38,6 @@ static void emit_scalar_alu_rr(A64Ctx* c, EirOp op, int sf, int r, int ap, int b
         a64_logic_reg(&c->a, sf, k_logic_opc[op - EIR_OP_AND], r, ap, bp);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int scalar_alu_is_comm(EirOp op) {
     return op == EIR_OP_ADD || op == EIR_OP_AND || op == EIR_OP_OR || op == EIR_OP_XOR;
@@ -105,8 +97,6 @@ static int lower_scalar_alu(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst, c
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_shift_imm(A64Ctx* c, EirOp op, int r, int ap, unsigned cnt) {
     if (op == EIR_OP_SHL) {
         a64_lsl_imm(&c->a, r, ap, cnt);
@@ -117,8 +107,6 @@ static void emit_scalar_shift_imm(A64Ctx* c, EirOp op, int r, int ap, unsigned c
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_shift_imm32(A64Ctx* c, EirOp op, int r, int ap, unsigned cnt) {
     if (op == EIR_OP_SHL) {
         a64_lsl_imm32(&c->a, r, ap, cnt);
@@ -128,8 +116,6 @@ static void emit_scalar_shift_imm32(A64Ctx* c, EirOp op, int r, int ap, unsigned
         a64_asr_imm32(&c->a, r, ap, cnt);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_lower_scalar_shift_fast_imm(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst, int r,
                                            const A64ScalarSrc* src) {
@@ -149,8 +135,6 @@ static int try_lower_scalar_shift_fast_imm(A64Ctx* c, EirOp op, unsigned wbits, 
     a64_jit_int_result_store(c, dst, r);
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_shift(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst, const A64ScalarSrc* src) {
     int r = a64_jit_int_result_reg(c, dst);
@@ -183,8 +167,6 @@ static int lower_scalar_shift(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst,
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void load_funnel_shift_count(A64Ctx* c, const A64ScalarSrc* s, unsigned w) {
     if (s->is_imm) {
         a64_mov_ri(&c->a, A64_S1G, s->ival & (w - 1u));
@@ -194,8 +176,6 @@ static void load_funnel_shift_count(A64Ctx* c, const A64ScalarSrc* s, unsigned w
     A64LogicImm lop = { 1, 0, A64_S1G, A64_S1G, A64_S3G };
     a64_jit_emit_logic_imm(c, &lop, w - 1u);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_funnel(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst, const A64ScalarSrc* src) {
     unsigned w = wbits ? wbits : 1u;
@@ -221,8 +201,6 @@ static int lower_scalar_funnel(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_scalar_divrem(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst, const A64ScalarSrc* src) {
     int sgn = (op == EIR_OP_SDIV || op == EIR_OP_SREM);
     int want_rem = (op == EIR_OP_UREM || op == EIR_OP_SREM);
@@ -242,9 +220,7 @@ static int lower_scalar_divrem(A64Ctx* c, EirOp op, unsigned wbits, unsigned dst
     return 0;
 }
 
-/* ---- Scalar FP binop, FNEG, SELECT & GEP --------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Scalar FP binop, FNEG, SELECT & GEP ---------------------------------
 
 static int lower_scalar_fneg(A64Ctx* c, EirType rty, unsigned dst, const A64ScalarSrc* src) {
     int is32 = (rty == EIR_T_F32);
@@ -259,8 +235,6 @@ static int lower_scalar_fneg(A64Ctx* c, EirType rty, unsigned dst, const A64Scal
     a64_jit_vec_result_store(c, dst, dx);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_fp_binop(A64Ctx* c, EirOp op, EirType rty, unsigned dst, const A64ScalarSrc* src) {
     static const int k_fp2_op[4] = { A64_FP2_FADD, A64_FP2_FSUB, A64_FP2_FMUL, A64_FP2_FDIV };
@@ -279,8 +253,6 @@ static int lower_scalar_fp_binop(A64Ctx* c, EirOp op, EirType rty, unsigned dst,
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_scalar_select_fp(A64Ctx* c, EirType rty, unsigned dst, const A64ScalarSrc* src, int cc) {
     int is32 = (rty == EIR_T_F32);
     int tx = a64_jit_scalar_fp_reg(c, &src[1], is32, A64_S0X);
@@ -289,8 +261,6 @@ static void emit_scalar_select_fp(A64Ctx* c, EirType rty, unsigned dst, const A6
     a64_fcsel(&c->a, is32 ? A64_FP_S : A64_FP_D, dx, tx, fx, cc);
     a64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int select_int_val_reg(A64Ctx* c, const A64ScalarSrc* s, int scratch, uint64_t m) {
     if (s->is_imm && (s->ival & m) == 0u) {
@@ -311,8 +281,6 @@ static void emit_scalar_select_int(A64Ctx* c, unsigned wbits, unsigned dst, cons
     }
     a64_jit_int_result_store(c, dst, r);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int select_val_reads_loc(const A64Ctx* c, EirType rty, const A64ScalarSrc* src, unsigned loc) {
     if (eir_type_class(rty) != EIR_RC_INT) {
@@ -352,8 +320,6 @@ static int lower_scalar_select(A64Ctx* c, const A64LowerCur* lc, EirType rty, un
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void accumulate_gep_term(A64Ctx* c, const A64ScalarSrc* term, int* run, int* did_w, uint32_t* isum) {
     if (term->is_imm) {
         *isum += (uint32_t)term->ival;
@@ -368,8 +334,6 @@ static void accumulate_gep_term(A64Ctx* c, const A64ScalarSrc* term, int* run, i
         *did_w = 1;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_scalar_gep(A64Ctx* c, unsigned dst, unsigned nsrc, const A64ScalarSrc* src) {
     uint32_t isum = 0;
@@ -390,7 +354,7 @@ static int lower_scalar_gep(A64Ctx* c, unsigned dst, unsigned nsrc, const A64Sca
     return 0;
 }
 
-/* ---- Scalar FMT_VAL dispatch table & decoder ----------------------------- */
+// ---- Scalar FMT_VAL dispatch table & decoder -----------------------------
 
 typedef struct {
     EirOp op;
@@ -404,49 +368,33 @@ typedef struct {
 
 typedef int (*ScalarValFn)(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src);
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int sv_alu(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_alu(c, a->op, eir_type_bits(a->rty), a->dst, src);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sv_shift(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_shift(c, a->op, eir_type_bits(a->rty), a->dst, src);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int sv_funnel(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_funnel(c, a->op, eir_type_bits(a->rty), a->dst, src);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sv_divrem(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_divrem(c, a->op, eir_type_bits(a->rty), a->dst, src);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int sv_fp_binop(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_fp_binop(c, a->op, a->rty, a->dst, src);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sv_fneg(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_fneg(c, a->rty, a->dst, src);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int sv_select(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_select(c, a->lc, a->rty, a->dst, src);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int sv_gep(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     return lower_scalar_gep(c, a->dst, a->nsrc, src);
@@ -504,8 +452,6 @@ static const ScalarValFn s_scalar_val_fn[EIR_OP_COUNT] = {
     [EIR_OP_COPYSIGN] = sv_copysign,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_scalar_val(A64Ctx* c, const ScalarValArgs* a, const A64ScalarSrc* src) {
     ScalarValFn fn = ((unsigned)a->op < EIR_OP_COUNT) ? s_scalar_val_fn[a->op] : NULL;
     if (fn) {
@@ -523,8 +469,6 @@ typedef struct {
     uint8_t val_flags;
 } ValHead;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_vec_val_srcs(A64Ctx* c, A64LowerCur* lc, EirType aux, unsigned nsrc, uint8_t immmask,
                                 A64VecSrc* out) {
     memset(out, 0, sizeof(A64VecSrc) * EIR_MAX_OP_SRCS);
@@ -537,8 +481,6 @@ static void decode_vec_val_srcs(A64Ctx* c, A64LowerCur* lc, EirType aux, unsigne
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void decode_scalar_val_srcs(A64Ctx* c, A64LowerCur* lc, EirType aux, unsigned nsrc, uint8_t immmask,
                                    A64ScalarSrc* out) {
@@ -560,8 +502,6 @@ static void decode_scalar_val_srcs(A64Ctx* c, A64LowerCur* lc, EirType aux, unsi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_val_vec(A64Ctx* c, EirOp op, A64LowerCur* lc, const ValHead* vh) {
     A64VecSrc vsrc[EIR_MAX_OP_SRCS];
     decode_vec_val_srcs(c, lc, vh->aux, vh->nsrc, vh->immmask, vsrc);
@@ -570,8 +510,6 @@ static int lower_val_vec(A64Ctx* c, EirOp op, A64LowerCur* lc, const ValHead* vh
     }
     return lc->emit ? a64_jit_lower_vec_val(c, op, vh->rty, vh->aux, vh->dst, vh->val_flags, vsrc) : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_val(A64Ctx* c, A64LowerCur* lc) {
     EirOp op = lc->op;

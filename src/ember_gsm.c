@@ -1,10 +1,8 @@
-/*
- * ember_gsm.c — Self-contained pure-C MS-GSM 6.10 (WAV49) RPE-LTP decoder.
- *
- * Implements ETSI EN 300 961 (GSM 06.10) §4.3 fixed-point decoding with
- * Microsoft WAV49 65-byte LSB-first dual-frame packing and ADR 0006 guest
- * memory bounds validation. Zero external dependencies.
- */
+// ember_gsm.c — Self-contained pure-C MS-GSM 6.10 (WAV49) RPE-LTP decoder.
+//
+// Implements ETSI EN 300 961 (GSM 06.10) §4.3 fixed-point decoding with
+// Microsoft WAV49 65-byte LSB-first dual-frame packing and ADR 0006 guest
+// memory bounds validation. Zero external dependencies.
 
 #include "ember_gsm.h"
 
@@ -19,7 +17,7 @@ typedef struct {
     int16_t xmc[4][13];
 } GsmFrameParams;
 
-/* ---- Exact ETSI GSM 06.10 fixed-point arithmetic (UB-free C11) ----------- */
+// ---- Exact ETSI GSM 06.10 fixed-point arithmetic (UB-free C11) -----------
 
 static int16_t gsm_sat16(int32_t x) {
     if (x < -32768) {
@@ -87,7 +85,7 @@ static int16_t gsm_abs(int16_t a) {
     return a < 0 ? (int16_t)(-a) : a;
 }
 
-/* ---- WAV49 LSB-first bitstream unpacking --------------------------------- */
+// ---- WAV49 LSB-first bitstream unpacking ---------------------------------
 
 static uint32_t read_bits_lsb(const uint8_t* data, uint32_t* bit_pos, uint32_t nbits) {
     uint32_t bp = *bit_pos;
@@ -119,7 +117,7 @@ static void unpack_wav49_frame(const uint8_t block[EMBER_GSM_BLOCK_BYTES], uint3
     }
 }
 
-/* ---- RPE decoding (ETSI GSM 06.10 §4.2.15–4.2.17) ------------------------ */
+// ---- RPE decoding (ETSI GSM 06.10 §4.2.15–4.2.17) ------------------------
 
 static void xmaxc_to_exp_mant(int16_t xmaxc, int16_t* exp_out, int16_t* mant_out) {
     int16_t exp = 0;
@@ -161,7 +159,7 @@ static void rpe_decode_subframe(int16_t xmaxc, int16_t mc, const int16_t xmc[13]
     }
 }
 
-/* ---- Long-term synthesis filter (ETSI GSM 06.10 §4.3.2) ------------------ */
+// ---- Long-term synthesis filter (ETSI GSM 06.10 §4.3.2) ------------------
 
 static void ltp_synthesis_subframe(EmberGsmState* st, int16_t nc, int16_t bc, const int16_t erp[40], int16_t* drp) {
     static const int16_t k_qlb[4] = { 3277, 11469, 21299, 32767 };
@@ -175,7 +173,7 @@ static void ltp_synthesis_subframe(EmberGsmState* st, int16_t nc, int16_t bc, co
     }
 }
 
-/* ---- Short-term synthesis filter (ETSI GSM 06.10 §4.3.3) ----------------- */
+// ---- Short-term synthesis filter (ETSI GSM 06.10 §4.3.3) -----------------
 
 static void decode_lar(const int16_t larc[8], int16_t larpp[8]) {
     static const int16_t k_mic[8] = { -32, -32, -16, -16, -8, -8, -4, -4 };
@@ -253,7 +251,7 @@ static void short_term_synthesis(EmberGsmState* st, const int16_t larc[8], const
     }
 }
 
-/* ---- Postprocessing (ETSI GSM 06.10 §4.3.4–4.3.5) ------------------------ */
+// ---- Postprocessing (ETSI GSM 06.10 §4.3.4–4.3.5) ------------------------
 
 static void postprocess_frame(EmberGsmState* st, const int16_t sr[160], int16_t out[160]) {
     int16_t msr = st->msr;
@@ -266,7 +264,7 @@ static void postprocess_frame(EmberGsmState* st, const int16_t sr[160], int16_t 
     st->msr = msr;
 }
 
-/* ---- Single 260-bit frame decode ----------------------------------------- */
+// ---- Single 260-bit frame decode -----------------------------------------
 
 static void decode_frame(EmberGsmState* st, const GsmFrameParams* p, int16_t out[EMBER_GSM_FRAME_SAMPLES]) {
     for (int sf = 0; sf < 4; sf++) {
@@ -281,7 +279,7 @@ static void decode_frame(EmberGsmState* st, const GsmFrameParams* p, int16_t out
     postprocess_frame(st, sr, out);
 }
 
-/* ---- Public API ---------------------------------------------------------- */
+// ---- Public API ----------------------------------------------------------
 
 void ember_gsm_init(EmberGsmState* st) {
     if (!st) {

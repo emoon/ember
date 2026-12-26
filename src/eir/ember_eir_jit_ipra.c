@@ -34,8 +34,6 @@ typedef struct {
     int failed;
 } IpraCtx;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static inline uint64_t low_hw_mask(unsigned count, unsigned max_regs) {
     unsigned n = count < max_regs ? count : max_regs;
     if (n == 0) {
@@ -75,8 +73,6 @@ static inline int ipra_overrun(const IpraCtx* c) {
            || c->ci.overrun != EIR_STREAM_OK;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void skip_imm(IpraCtx* c, EirType ty) {
     if (eir_type_is_vec(ty) || ty == EIR_T_F32 || ty == EIR_T_F64) {
         (void)eir_jit_cur_uleb(&c->ci);
@@ -110,8 +106,6 @@ static void count_sig_classes(const EirModule* m, const EirSigEntry* se, unsigne
 static int counts_exceed_hw(const EirJitIpraAbi* abi, unsigned n_int, unsigned n_vec) {
     return n_int > abi->nint_reg || n_vec > abi->nvec_reg;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void add_call_edge(IpraCtx* c, uint32_t callee) {
     if (ipra_overrun(c) || callee >= c->m->func_count || c->edge_len >= EIR_IPRA_MAX_EDGES) {
@@ -151,8 +145,6 @@ static void add_icall_edges(IpraCtx* c, uint64_t table_idx) {
         add_call_edge(c, target);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void scan_fmt_val(IpraCtx* c, EirOp op) {
     (void)op;
@@ -215,7 +207,7 @@ static void scan_fmt_alloca(IpraCtx* c, EirOp op) {
     mark_def(c, EIR_RC_INT, eir_jit_cur_slot(&c->cr));
     (void)eir_jit_cur_uleb(&c->ci);
     (void)eir_jit_cur_uleb(&c->ci);
-    /* Prologue calls eir_jit_alloca_state() when any ALLOCA is present. */
+    // Prologue calls eir_jit_alloca_state() when any ALLOCA is present.
     c->need_c_call = 1;
 }
 
@@ -223,7 +215,7 @@ static void scan_fmt_cmp_common(IpraCtx* c, int is_brcmp) {
     uint8_t tb = eir_jit_cur_u8(&c->co);
     EirType rty = is_brcmp ? EIR_T_VOID : (EirType)(tb & 0x0fu);
     EirType oty = is_brcmp ? (EirType)(tb & 0x0fu) : (EirType)(tb >> 4);
-    (void)eir_jit_cur_u8(&c->co); /* pred */
+    (void)eir_jit_cur_u8(&c->co); // pred
     uint8_t flags = eir_jit_cur_u8(&c->co);
     if (!is_brcmp) {
         mark_def(c, eir_type_class(rty), eir_jit_cur_slot(&c->cr));
@@ -271,7 +263,7 @@ static void scan_fmt_switch(IpraCtx* c, EirOp op) {
         c->failed = 1;
         return;
     }
-    (void)eir_jit_cur_uleb(&c->ci); /* default target */
+    (void)eir_jit_cur_uleb(&c->ci); // default target
     for (uint64_t k = 0; k < ncases && !ipra_overrun(c); k++) {
         (void)eir_jit_cur_sleb(&c->ci);
         (void)eir_jit_cur_uleb(&c->ci);
@@ -414,10 +406,10 @@ static void scan_sig_call(IpraCtx* c, uint64_t sig_idx, int is_tail, int is_indi
 
     unsigned cip = 0, cvp = 0, cir = 0, cvr = 0;
     count_sig_classes(c->m, &se, &cip, &cvp, &cir, &cvr);
-    /* Caller marshals callee args into hardware slots 0..cip-1 / 0..cvp-1. */
+    // Caller marshals callee args into hardware slots 0..cip-1 / 0..cvp-1.
     c->def_i |= low_hw_mask(cip, c->abi.nint_reg);
     c->def_v |= low_hw_mask(cvp, c->abi.nvec_reg);
-    /* Overflow args/returns trigger need_xfer -> eir_jit_xfer_buf() in prologue. */
+    // Overflow args/returns trigger need_xfer -> eir_jit_xfer_buf() in prologue.
     int p_ovf = counts_exceed_hw(&c->abi, cip, cvp);
     int r_ovf = !is_tail && counts_exceed_hw(&c->abi, cir, cvr);
     if (p_ovf || r_ovf) {
@@ -507,7 +499,7 @@ static void scan_fmt_insertelt(IpraCtx* c, EirOp op) {
     } else if (!(flags & (EIR_INS_BASE_ZERO | EIR_INS_BASE_POISON))) {
         (void)eir_jit_cur_slot(&c->cr);
     }
-    (void)eir_jit_cur_uleb(&c->ci); /* lane */
+    (void)eir_jit_cur_uleb(&c->ci); // lane
     if (flags & EIR_INS_ELT_IMM) {
         skip_imm(c, ety);
     } else {
@@ -551,8 +543,6 @@ static const IpraFmtFn s_ipra_fmt_fns[] = {
     [EIR_FMT_INSERTELT] = scan_fmt_insertelt,
     [EIR_FMT_EXTRACTELT] = scan_fmt_extractelt,
 };
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int scan_one_block(IpraCtx* c) {
     for (;;) {
@@ -638,8 +628,6 @@ static int scan_one_function(IpraCtx* c, uint32_t fi, EirJitFuncClobber* fc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int propagate_one_func(const IpraCtx* c, EirJitFuncClobber* funcs, uint32_t f) {
     const EirJitCfgBlock* fe = &c->fn_edges[f];
     uint64_t ci = funcs[f].int_clobber;
@@ -690,8 +678,6 @@ static int propagate_call_graph(const IpraCtx* c, EirJitFuncClobber* funcs, uint
     free(own_order);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void apply_extra_clobbers(EirJitFuncClobber* funcs, uint32_t count, const EirJitFuncClobber* extra) {
     if (!extra) {
@@ -778,8 +764,6 @@ int eir_jit_compute_ipra(const EirModule* m, const EirJitIpraAbi* abi, const Eir
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void eir_jit_ipra_free(EirJitIpra* ipra) {
     if (!ipra) {
         return;
@@ -788,8 +772,6 @@ void eir_jit_ipra_free(EirJitIpra* ipra) {
     ipra->funcs = NULL;
     ipra->func_count = 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int icall_query_valid(const EirModule* m, const EirJitIpra* ipra, uint32_t table_idx) {
     if (!m || !ipra || !ipra->funcs) {

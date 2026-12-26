@@ -1,11 +1,9 @@
 #pragma once
 
-/*
- * eir_x64_sincos_stub_test.h — bit-exact edge-case, VEX/SSE parity, live-reg
- * preservation, cancel-abort, deferred-compare reset, and IPRA/LICM/regalloc
- * tests for the zero-clobber x86-64 sin.f64 / cos.f64 JIT stubs.
- * Included by tests/test_eir_jit_x64.c.
- */
+// eir_x64_sincos_stub_test.h — bit-exact edge-case, VEX/SSE parity, live-reg
+// preservation, cancel-abort, deferred-compare reset, and IPRA/LICM/regalloc
+// tests for the zero-clobber x86-64 sin.f64 / cos.f64 JIT stubs.
+// Included by tests/test_eir_jit_x64.c.
 
 #include "eir_sincos_test_common.h"
 
@@ -16,7 +14,7 @@ static void check_x64_sincos_edges_one(uint8_t callee, uint8_t flags, const char
     mb_init(&mb);
     mb.flags = flags;
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
-    /* 12 live INTs + 16 VEC slots (0..10 live sentinels, 11=src, 12=dst, 13..15 spilled). */
+    // 12 live INTs + 16 VEC slots (0..10 live sentinels, 11=src, 12=dst, 13..15 spilled).
     FnB* f = mb_fn(&mb, sv, 1, 12, 16);
 
     for (unsigned s = 0; s < 12u; s++) {
@@ -44,7 +42,7 @@ static void check_x64_sincos_edges_one(uint8_t callee, uint8_t flags, const char
         em_store_abs(f, EIR_T_F64, 13, off);
         off += 8;
     }
-    /* Non-f64 fallback paths: f32 and v2f64. */
+    // Non-f64 fallback paths: f32 and v2f64.
     em_mov_imm_pool(f, EIR_T_F32, 11, mb_f32(&mb, 1.75f));
     em_call_math_1(f, callee, EIR_T_F32, 12, 11);
     em_store_abs(f, EIR_T_F32, 12, off);
@@ -74,10 +72,10 @@ static void check_x64_sincos_edges_one(uint8_t callee, uint8_t flags, const char
 }
 
 static void check_x64_sincos_cancel_and_cmp_flush(uint8_t callee, const char* tag) {
-    /* 1. Cancel inside sin.f64 / cos.f64 under EIR_FLAG_FTZ restores MXCSR. */
+    // 1. Cancel inside sin.f64 / cos.f64 under EIR_FLAG_FTZ restores MXCSR.
     check_fp_ctrl_cancel_restore(callee, EIR_FLAG_FTZ, 0x8040u, tag);
 
-    /* 2. Deferred ICMP + FCMP across sin/cos stub call must flush cleanly. */
+    // 2. Deferred ICMP + FCMP across sin/cos stub call must flush cleanly.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -104,9 +102,9 @@ static void check_x64_sincos_cancel_and_cmp_flush(uint8_t callee, const char* ta
 }
 
 static Buf build_sincos_analysis_mod(void) {
-    /* f0: loop with sin.f64 + cos.f64 and hot FP const + 2 INTs.
-     * f1: sin.f32 (must stay C-ABI even when EIR_JIT_MATH_INLINE_SINCOS_F64 is set).
-     * f2: mixed sin.f64 (i0 live across sin only) + log2.f64 (i1 live across log2) in a loop. */
+    // f0: loop with sin.f64 + cos.f64 and hot FP const + 2 INTs.
+    // f1: sin.f32 (must stay C-ABI even when EIR_JIT_MATH_INLINE_SINCOS_F64 is set).
+    // f2: mixed sin.f64 (i0 live across sin only) + log2.f64 (i1 live across log2) in a loop.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -280,8 +278,8 @@ static Buf build_x64_sincos_fallback_mod(uint8_t callee, size_t* out_bytes) {
 }
 
 static void check_x64_sincos_cancel_fallback(uint8_t callee, const char* tag) {
-    /* Force non-TLS armed-pointer path: test both returning (cancel=0 with all
-     * 12 INTs + 11 full-width V128s live) and aborting (cancel=1 under FTZ). */
+    // Force non-TLS armed-pointer path: test both returning (cancel=0 with all
+    // 12 INTs + 11 full-width V128s live) and aborting (cancel=1 under FTZ).
     eir_jit_rt_set_tls_cancel_override(0);
     size_t nbytes = 0;
     Buf pay = build_x64_sincos_fallback_mod(callee, &nbytes);

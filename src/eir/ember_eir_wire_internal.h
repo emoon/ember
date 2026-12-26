@@ -1,9 +1,7 @@
 #pragma once
 
-/*
- * ember_eir_wire_internal.h — shared growable byte buffer, varint/slot
- * encoders, MTF state, and compact-descriptor tables for ember_eir_wire_*.c.
- */
+// ember_eir_wire_internal.h — shared growable byte buffer, varint/slot
+// encoders, MTF state, and compact-descriptor tables for ember_eir_wire_*.c.
 
 #include "ember_eir_stream.h"
 #include "ember_eir_wire.h"
@@ -107,7 +105,7 @@ static inline void wbuf_slot(WBuf* b, unsigned s) {
     }
 }
 
-/* ---- Move-To-Front table for slot compression ---------------------------- */
+// ---- Move-To-Front table for slot compression ----------------------------
 
 typedef struct {
     uint16_t order[EIR_MAX_SLOTS];
@@ -133,7 +131,7 @@ static inline unsigned eir_mtf_encode(EirMtf* m, unsigned slot) {
             return pos;
         }
     }
-    return m->nslots; /* invalid */
+    return m->nslots; // invalid
 }
 
 static inline int eir_mtf_decode(EirMtf* m, unsigned pos, unsigned* out_slot) {
@@ -150,12 +148,12 @@ static inline int eir_mtf_decode(EirMtf* m, unsigned pos, unsigned* out_slot) {
     return 0;
 }
 
-/* ---- Compact ops descriptor helper --------------------------------------- */
+// ---- Compact ops descriptor helper ---------------------------------------
 
-/* Returns fixed operand arity (1, 2, or 3) for non-cast, non-SELECT, non-GEP
- * FMT_VAL opcodes that use the 2-byte compact descriptor:
- *   [op] [rty | (has_imm ? 0x10 : 0) | (nnan ? 0x20 : 0)] [immmask?]
- * Returns 0 for casts, SELECT, GEP, and non-FMT_VAL opcodes. */
+// Returns fixed operand arity (1, 2, or 3) for non-cast, non-SELECT, non-GEP
+// FMT_VAL opcodes that use the 2-byte compact descriptor:
+//   [op] [rty | (has_imm ? 0x10 : 0) | (nnan ? 0x20 : 0)] [immmask?]
+// Returns 0 for casts, SELECT, GEP, and non-FMT_VAL opcodes.
 static inline unsigned eir_wire_compact_val_arity(EirOp op) {
     static const uint8_t k_arity[EIR_OP_COUNT] = {
         [EIR_OP_ADD] = 2,  [EIR_OP_SUB] = 2,      [EIR_OP_MUL] = 2,  [EIR_OP_AND] = 2,       [EIR_OP_OR] = 2,
@@ -173,7 +171,7 @@ static inline int eir_wire_imm_is_int(EirType ty) {
     return eir_type_class(ty) == EIR_RC_INT;
 }
 
-/* Shared helper to write error message into caller buffer. */
+// Shared helper to write error message into caller buffer.
 static inline int eir_wire_fail(char* err, size_t errlen, const char* msg) {
     if (err && errlen > 0) {
         size_t n = strlen(msg);
@@ -186,7 +184,7 @@ static inline int eir_wire_fail(char* err, size_t errlen, const char* msg) {
     return -1;
 }
 
-/* ---- Wire v7 stream indices, layout & SOA ftab (ember_eir_wire_hdr.c) --- */
+// ---- Wire v7 stream indices, layout & SOA ftab (ember_eir_wire_hdr.c) ---
 
 enum {
     WS_OPS = 0,

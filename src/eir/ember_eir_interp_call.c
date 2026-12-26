@@ -32,8 +32,6 @@ typedef struct {
     unsigned n_vec_p;
 } CallDecoded;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 eval_call_math_vec_f32(uint8_t callee, unsigned lanes, unsigned nsrc, const V128 args[2], int ftz) {
     V128 res = { 0, 0 };
     for (unsigned l = 0; l < lanes; l++) {
@@ -43,8 +41,6 @@ static V128 eval_call_math_vec_f32(uint8_t callee, unsigned lanes, unsigned nsrc
     }
     return res;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 eval_call_math_vec_f64(uint8_t callee, unsigned lanes, unsigned nsrc, const V128 args[2], int ftz) {
     V128 res = { 0, 0 };
@@ -56,8 +52,6 @@ static V128 eval_call_math_vec_f64(uint8_t callee, unsigned lanes, unsigned nsrc
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 eval_call_math_vec(uint8_t callee, EirType rty, unsigned nsrc, const V128 args[2], int ftz) {
     unsigned lanes = eir_vec_lanes(rty);
     if (eir_type_bits(eir_vec_elem(rty)) == 32u) {
@@ -65,8 +59,6 @@ static V128 eval_call_math_vec(uint8_t callee, EirType rty, unsigned nsrc, const
     }
     return eval_call_math_vec_f64(callee, lanes, nsrc, args, ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static V128 eval_call_math_scalar(uint8_t callee, EirType rty, unsigned nsrc, const V128 args[2], int ftz) {
     if (rty == EIR_T_F32) {
@@ -79,16 +71,12 @@ static V128 eval_call_math_scalar(uint8_t callee, EirType rty, unsigned nsrc, co
     return v128_from_f64(eir_interp_math_f64(callee, a, b, ftz));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static V128 eval_call_math_val(uint8_t callee, EirType rty, unsigned nsrc, const V128 args[2], int ftz) {
     if (eir_type_is_vec(rty)) {
         return eval_call_math_vec(callee, rty, nsrc, args, ftz);
     }
     return eval_call_math_scalar(callee, rty, nsrc, args, ftz);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_call_math_args(EirStepCtx* s, EirType rty, unsigned nsrc, uint8_t immmask, V128 args[2]) {
     for (unsigned k = 0; k < nsrc; k++) {
@@ -102,8 +90,6 @@ static int decode_call_math_args(EirStepCtx* s, EirType rty, unsigned nsrc, uint
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_step_call_math(EirStepCtx* s) {
     uint8_t callee = cur_u8(&s->co);
@@ -133,8 +119,6 @@ int eir_interp_step_call_math(EirStepCtx* s) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_call_idx_slot(EirStepCtx* s, const CallExecSpec* cs, CallDecoded* dec) {
     if (!cs->is_indirect) {
         return 0;
@@ -142,8 +126,6 @@ static int decode_call_idx_slot(EirStepCtx* s, const CallExecSpec* cs, CallDecod
     dec->idx_slot = cur_slot(&s->cr);
     return s->exec ? eir_val_check_slot(s, EIR_RC_INT, dec->idx_slot, "indirect call index") : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_call_dsts(EirStepCtx* s, const CallExecSpec* cs, CallDecoded* dec) {
     unsigned dst_cnt = cs->is_tail ? 0u : cs->nret;
@@ -155,8 +137,6 @@ static int decode_call_dsts(EirStepCtx* s, const CallExecSpec* cs, CallDecoded* 
     }
     return decode_call_idx_slot(s, cs, dec);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_call_params(EirStepCtx* s, const CallExecSpec* cs, const uint8_t immmask[8], CallDecoded* dec) {
     for (unsigned i = 0; i < cs->nparam; i++) {
@@ -177,8 +157,6 @@ static int decode_call_params(EirStepCtx* s, const CallExecSpec* cs, const uint8
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int is_cancel_flag_set(const EirExecCtx* ctx) {
     if (!ctx->cancel_flag) {
         return 0;
@@ -189,8 +167,6 @@ static int is_cancel_flag_set(const EirExecCtx* ctx) {
     return __atomic_load_n(ctx->cancel_flag, __ATOMIC_RELAXED) != 0;
 #endif
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_runtime_host_commit(EirStepCtx* s, const CallDecoded* dec, int32_t* out_ret) {
     int32_t frames = (int32_t)(uint32_t)dec->arg_i[0];
@@ -211,8 +187,6 @@ static int exec_runtime_host_commit(EirStepCtx* s, const CallDecoded* dec, int32
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int resolve_parallel_worker_fi(const EirStepCtx* s, uint32_t table_idx, uint32_t* out_fi) {
     EirIcallTableEntry te;
@@ -240,8 +214,6 @@ static int resolve_parallel_worker_fi(const EirStepCtx* s, uint32_t table_idx, u
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int run_parallel_items(EirStepCtx* s, uint32_t callee_fi, uint32_t count, uint32_t ctx_va) {
     EirRunEnv env = { s->fb, s->err, s->errlen };
     s->ctx->in_parallel_worker = 1;
@@ -257,8 +229,6 @@ static int run_parallel_items(EirStepCtx* s, uint32_t callee_fi, uint32_t count,
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int check_parallel_for_preconds(const EirStepCtx* s, int32_t count) {
     if (s->ctx->in_parallel_worker) {
         return eir_ifail(s->err, s->errlen, "nested host_parallel_for is not permitted");
@@ -268,8 +238,6 @@ static int check_parallel_for_preconds(const EirStepCtx* s, int32_t count) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_runtime_parallel_for(EirStepCtx* s, const CallDecoded* dec) {
     uint32_t table_idx = (uint32_t)dec->arg_i[0];
@@ -283,8 +251,6 @@ static int exec_runtime_parallel_for(EirStepCtx* s, const CallDecoded* dec) {
     return run_parallel_items(s, callee_fi, (uint32_t)count, ctx_va);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_gsm_decode_args(const EirStepCtx* s, uint32_t dst_va, uint32_t src_va, int32_t src_bytes,
                                     int32_t dst_samples) {
     if (src_bytes < 0 || dst_samples < 0) {
@@ -296,8 +262,6 @@ static int validate_gsm_decode_args(const EirStepCtx* s, uint32_t dst_va, uint32
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_runtime_gsm_decode(EirStepCtx* s, const CallDecoded* dec, int32_t* out_ret) {
     uint32_t dst_va = (uint32_t)dec->arg_i[0];
@@ -322,8 +286,6 @@ static int exec_runtime_gsm_decode(EirStepCtx* s, const CallDecoded* dec, int32_
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec,
                                       int32_t* out_ret) {
     if (cs->target_id == EIR_INTRIN_HOST_COMMIT) {
@@ -338,8 +300,6 @@ static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, con
     return eir_ifailf(s->err, s->errlen, "unknown runtime intrinsic id %llu", (unsigned long long)cs->target_id);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int exec_runtime_call(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec) {
     int32_t ret_val = 0;
     if (dispatch_runtime_intrinsic(s, cs, dec, &ret_val) != 0) {
@@ -350,8 +310,6 @@ static int exec_runtime_call(EirStepCtx* s, const CallExecSpec* cs, const CallDe
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int resolve_indirect_callee(const EirStepCtx* s, uint64_t table_idx, unsigned idx_slot, uint32_t* out_fi) {
     EirIcallTableEntry te;
@@ -374,8 +332,6 @@ static int resolve_indirect_callee(const EirStepCtx* s, uint64_t table_idx, unsi
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_call_target(const EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec, uint32_t* out_fi) {
     if (cs->is_indirect) {
         return resolve_indirect_callee(s, cs->table_idx, dec->idx_slot, out_fi);
@@ -386,8 +342,6 @@ static int resolve_call_target(const EirStepCtx* s, const CallExecSpec* cs, cons
     *out_fi = (uint32_t)cs->target_id;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int setup_tail_transfer(EirStepCtx* s, uint32_t callee_fi, const CallDecoded* dec) {
     s->tail_out->is_tail = 1;
@@ -403,8 +357,6 @@ static int setup_tail_transfer(EirStepCtx* s, uint32_t callee_fi, const CallDeco
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void store_call_returns(EirFrame* F, const CallExecSpec* cs, const CallDecoded* dec, const RetVals* rets) {
     for (unsigned i = 0; i < cs->nret; i++) {
         if (eir_type_class(cs->rtypes[i]) == EIR_RC_VEC) {
@@ -414,8 +366,6 @@ static void store_call_returns(EirFrame* F, const CallExecSpec* cs, const CallDe
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int exec_internal_call(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec) {
     uint32_t callee_fi = 0;
@@ -439,8 +389,6 @@ static int exec_internal_call(EirStepCtx* s, const CallExecSpec* cs, const CallD
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int step_typed_call(EirStepCtx* s, const CallExecSpec* cs) {
     uint8_t immmask[8];
     CallDecoded dec;
@@ -458,8 +406,6 @@ static int step_typed_call(EirStepCtx* s, const CallExecSpec* cs) {
     }
     return cs->is_runtime ? exec_runtime_call(s, cs, &dec) : exec_internal_call(s, cs, &dec);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_step_call_runtime(EirStepCtx* s) {
     uint8_t flags = cur_u8(&s->co);
@@ -480,8 +426,6 @@ int eir_interp_step_call_runtime(EirStepCtx* s) {
     return step_typed_call(s, &cs);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int decode_call_sig_id(EirStepCtx* s, int is_indirect, CallExecSpec* cs, uint64_t* out_sig_idx) {
     if (is_indirect) {
         cs->table_idx = cur_uleb(&s->ci);
@@ -498,8 +442,6 @@ static int decode_call_sig_id(EirStepCtx* s, int is_indirect, CallExecSpec* cs, 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void unpack_sig_types(const EirModule* m, const EirSigEntry* cse, EirType* ptypes, EirType* rtypes) {
     for (unsigned i = 0; i < cse->param_count; i++) {
         ptypes[i] = (EirType)m->sig_types[cse->types_off + i];
@@ -508,8 +450,6 @@ static void unpack_sig_types(const EirModule* m, const EirSigEntry* cse, EirType
         rtypes[i] = (EirType)m->sig_types[cse->types_off + cse->param_count + i];
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_interp_step_call_sig(EirStepCtx* s, int is_tail, int is_indirect) {
     CallExecSpec cs;

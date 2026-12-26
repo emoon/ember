@@ -86,8 +86,6 @@ int eir_wire_frame_splits(const uint8_t* v7_pay, size_t v7_size, size_t splits[3
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_wire_validate_sigs(const EirWireHeader* wh, const uint8_t* sig_tab, char* err, size_t errlen) {
     for (uint32_t i = 0; i < wh->sig_count; i++) {
         EirSigEntry se;

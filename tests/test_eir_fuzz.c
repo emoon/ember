@@ -1,14 +1,12 @@
-/*
- * test_eir_fuzz.c — deterministic seeded fuzz test over a frozen decompressed
- * EIR wire payload (issue #117).
- *
- * Exercises both the packed v7 wire unpacker (eir_wire_unpack) and the
- * canonical v6 validator/parser (eir_validate_payload / eir_module_parse)
- * against bit flips, byte overwrites, multi-byte bursts, header/table-biased
- * mutations, integer boundary values, truncations, extensions, and deletions.
- *
- * Usage: test_eir_fuzz <seed.eir> [--seed <u64>] [--iters <n>]
- */
+// test_eir_fuzz.c — deterministic seeded fuzz test over a frozen decompressed
+// EIR wire payload (issue #117).
+//
+// Exercises both the packed v7 wire unpacker (eir_wire_unpack) and the
+// canonical v6 validator/parser (eir_validate_payload / eir_module_parse)
+// against bit flips, byte overwrites, multi-byte bursts, header/table-biased
+// mutations, integer boundary values, truncations, extensions, and deletions.
+//
+// Usage: test_eir_fuzz <seed.eir> [--seed <u64>] [--iters <n>]
 
 #include "ember_eir_validate.h"
 #include "ember_eir_wire.h"
@@ -25,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-#define DEFAULT_SEED 0x454952325F46555AULL /* "EIR_FUZ" */
+#define DEFAULT_SEED 0x454952325F46555AULL // "EIR_FUZ"
 #define DEFAULT_ITERS 2000u
 #define MAX_EXTEND_BYTES 64u
 #define MAX_RECORDED_OFFSETS 16u
@@ -60,7 +58,6 @@ typedef struct {
 
 static FuzzState g_state;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Own xorshift64* PRNG (deterministic across platforms; never uses rand())
 
 static uint64_t xorshift64(uint64_t* s) {
@@ -76,7 +73,6 @@ static size_t rng_range(uint64_t* s, size_t bound) {
     return bound ? (size_t)(xorshift64(s) % bound) : 0u;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Self-contained file loader & async-signal-safe crash / hang reporter
 
 static uint8_t* fuzz_file_load(const char* path, size_t* out_len) {
@@ -204,7 +200,6 @@ static void fuzz_watchdog_set(unsigned secs) {
 }
 #endif
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Mutation helpers
 
 static void record_offset(size_t off) {
@@ -323,7 +318,6 @@ static size_t apply_mutation(uint8_t* buf, size_t seed_len, uint64_t* rng) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Execution & reporting
 
 static void report_failure(const char* reason) {
@@ -369,8 +363,8 @@ static int fuzz_corpus(const char* corpus_name, const uint8_t* seed_data, size_t
         g_state.iter = i;
         g_state.mut_len = apply_mutation(scratch, seed_len, rng);
 
-        /* Copy into an exact-sized heap allocation so ASAN catches 1-byte
-         * over-reads past mut_len (instead of landing in scratch tail slack). */
+        // Copy into an exact-sized heap allocation so ASAN catches 1-byte
+        // over-reads past mut_len (instead of landing in scratch tail slack).
         uint8_t* exact = NULL;
         if (g_state.mut_len > 0) {
             exact = (uint8_t*)malloc(g_state.mut_len);

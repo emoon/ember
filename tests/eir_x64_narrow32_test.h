@@ -1,8 +1,8 @@
 #pragma once
 
-/* Per-point narrow32 forward must-analysis, ADR 0006 containment across loop
- * back edges / joins / self-def loads / PCOPY / entry-block back edges, and
- * single-decode shared-analysis equivalence tests. Included by test_eir_jit_x64.c. */
+// Per-point narrow32 forward must-analysis, ADR 0006 containment across loop
+// back edges / joins / self-def loads / PCOPY / entry-block back edges, and
+// single-decode shared-analysis equivalence tests. Included by test_eir_jit_x64.c.
 
 static uint32_t read_u32_mem(const uint8_t* mem, size_t off) {
     uint32_t v = 0;
@@ -58,9 +58,9 @@ static void em_pcopy_i64_i32_imm(FnB* f, unsigned s0, int64_t v0, unsigned s1, i
 }
 
 static Buf build_per_point_witness_mod(int mode) {
-    /* mode 0: narrow PTR in bb0, no i64 def.
-     * mode 1: narrow PTR in bb0, wide I64 reuse of slot 0 in bb1.
-     * mode 2: wide I64 in bb0 (control: must emit 16 base-narrowing moves). */
+    // mode 0: narrow PTR in bb0, no i64 def.
+    // mode 1: narrow PTR in bb0, wide I64 reuse of slot 0 in bb1.
+    // mode 2: wide I64 in bb0 (control: must emit 16 base-narrowing moves).
     ModB mb;
     mb_init(&mb);
     uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -129,8 +129,8 @@ static Buf build_back_edge_hostile_mod(void) {
 }
 
 static void check_narrow32_loop_back_edge_soundness(void) {
-    /* ADR 0006 hostile test: slot 0 enters loop header bb1 as narrow PTR (0x40),
-     * is redefined as dirty I64 (0x3_0000_0044 = +12 GiB) on back edge bb2->bb1. */
+    // ADR 0006 hostile test: slot 0 enters loop header bb1 as narrow PTR (0x40),
+    // is redefined as dirty I64 (0x3_0000_0044 = +12 GiB) on back edge bb2->bb1.
     Buf pay = build_back_edge_hostile_mod();
     EirModule mod = { 0 };
     EirJitModuleRegalloc ra = { 0 };

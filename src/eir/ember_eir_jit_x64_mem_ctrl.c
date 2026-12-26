@@ -7,19 +7,17 @@
 
 #include <stdlib.h>
 
-/* ---- Trap emission ------------------------------------------------------- */
+// ---- Trap emission -------------------------------------------------------
 
 void x64_jit_emit_trap(X64Ctx* c, uint32_t kind) {
-    /* Align rsp to 16 bytes before SysV C call; trap unwinds via longjmp and never returns. */
+    // Align rsp to 16 bytes before SysV C call; trap unwinds via longjmp and never returns.
     x64_e8(&c->a, 0x48);
     x64_e8(&c->a, 0x83);
     x64_e8(&c->a, 0xE4);
-    x64_e8(&c->a, 0xF0); /* and rsp, -16 */
+    x64_e8(&c->a, 0xF0); // and rsp, -16
     x64_mov_ri(&c->a, 0, 7, kind);
     x64_jit_emit_call_abs(c, (void*)eir_jit_rt_trap);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void x64_jit_emit_trap_unless(X64Ctx* c, uint8_t cc, uint32_t kind) {
     size_t skip = x64_jcc8(&c->a, cc);
@@ -27,7 +25,7 @@ void x64_jit_emit_trap_unless(X64Ctx* c, uint8_t cc, uint32_t kind) {
     x64_patch_rel8(&c->a, skip);
 }
 
-/* ---- Flat memory addressing (ADR 0006 §3 / ADR 0008 row 14) -------------- */
+// ---- Flat memory addressing (ADR 0006 §3 / ADR 0008 row 14) --------------
 
 typedef struct {
     int has_base;
@@ -40,9 +38,7 @@ typedef struct {
     int32_t adisp;
 } FlatAddr;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/* Always materialize narrowed 32-bit guest address into X64_S0G (for MEMSET). */
+// Always materialize narrowed 32-bit guest address into X64_S0G (for MEMSET).
 static void emit_flat_addr_folded(X64Ctx* c, int has_base, unsigned base_slot, int64_t disp) {
     if (!has_base) {
         x64_mov_ri(&c->a, 0, X64_S0G, (uint32_t)(uint64_t)disp);
@@ -55,8 +51,6 @@ static void emit_flat_addr_folded(X64Ctx* c, int has_base, unsigned base_slot, i
     }
     x64_lea32_bd(&c->a, X64_S0G, bp, (int32_t)(uint32_t)(uint64_t)disp);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int slot_is_narrow32(const X64Ctx* c, unsigned slot) {
     return slot < 64u && (((c->cur_narrow32 >> slot) & 1u) != 0);
@@ -83,18 +77,16 @@ static void emit_flat_addr_with_base(X64Ctx* c, FlatAddr* fa) {
     }
     if (d32 == 0u) {
         if (bp != X64_S0G) {
-            x64_mov_rr(&c->a, 0, X64_S0G, bp); /* 32-bit mov zero-extends */
+            x64_mov_rr(&c->a, 0, X64_S0G, bp); // 32-bit mov zero-extends
         }
         return;
     }
-    /* Always wrap (base + disp) mod 2^32 for cross-ISA parity with AArch64 and
-     * the C interpreter (32-bit lea truncates mod 2^32 and zero-extends). */
+    // Always wrap (base + disp) mod 2^32 for cross-ISA parity with AArch64 and
+    // the C interpreter (32-bit lea truncates mod 2^32 and zero-extends).
     x64_lea32_bd(&c->a, X64_S0G, bp, (int32_t)d32);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/* Narrow 32-bit guest base before folding with r15; populate fa->idx & fa->adisp. */
+// Narrow 32-bit guest base before folding with r15; populate fa->idx & fa->adisp.
 static int load_int32_reg(X64Ctx* c, unsigned slot, int scratch) {
     int reg = x64_int_slot_phys(c, slot);
     if (reg >= 0) {
@@ -142,9 +134,7 @@ static void emit_flat_addr_indexed(X64Ctx* c, FlatAddr* fa) {
     }
 }
 
-/* ---- LOAD / STORE / MEMSET / ALLOCA -------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- LOAD / STORE / MEMSET / ALLOCA --------------------------------------
 
 static void emit_r15_modrm(X64Ctx* c, int reg, const FlatAddr* fa) {
     if (fa->idx >= 0) {
@@ -153,8 +143,6 @@ static void emit_r15_modrm(X64Ctx* c, int reg, const FlatAddr* fa) {
         x64_modrm_r15_disp(&c->a, reg, fa->adisp);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_load_int_insn(X64Ctx* c, int w, int into, unsigned nb, const FlatAddr* fa) {
     uint8_t opc = (nb == 1u) ? 0xB6 : (nb == 2u) ? 0xB7 : 0x8B;
@@ -169,8 +157,6 @@ static void emit_load_int_insn(X64Ctx* c, int w, int into, unsigned nb, const Fl
     x64_e8(&c->a, opc);
     emit_r15_modrm(c, into, fa);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_load_int(X64Ctx* c, EirType rty, unsigned dst, const FlatAddr* fa) {
     unsigned nb = eir_type_bits(rty) / 8u;
@@ -193,8 +179,6 @@ static void emit_load_int(X64Ctx* c, EirType rty, unsigned dst, const FlatAddr* 
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_load_vec(X64Ctx* c, EirType rty, unsigned dst, const FlatAddr* fa) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S0X);
     uint8_t pfx = x64_sse_mem_pfx(rty);
@@ -206,8 +190,6 @@ static void emit_load_vec(X64Ctx* c, EirType rty, unsigned dst, const FlatAddr* 
     x64_jit_vec_result_store(c, dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void mark_flat_addr_reads(X64Ctx* c, const FlatAddr* fa) {
     if (fa->has_base) {
         x64_jit_cmp_read_int(c, fa->base_slot);
@@ -216,8 +198,6 @@ static void mark_flat_addr_reads(X64Ctx* c, const FlatAddr* fa) {
         x64_jit_cmp_read_int(c, fa->idx_slot);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_consume_adjacent_fpext(X64LowerCur* lc, unsigned dst) {
     EirJitCur co = lc->co;
@@ -243,13 +223,11 @@ static int try_consume_adjacent_fpext(X64LowerCur* lc, unsigned dst) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_load_f32_fpext(X64Ctx* c, unsigned dst, const FlatAddr* fa) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S0X);
     if (x64_jit_host_has_avx()) {
-        /* Zero dx first (rename-eliminated idiom) so dx[127:64] is deterministically 0
-         * with no false dependency and no leak of host register bits (ADR 0006). */
+        // Zero dx first (rename-eliminated idiom) so dx[127:64] is deterministically 0
+        // with no false dependency and no leak of host register bits (ADR 0006).
         x64_vex_rr(&c->a, (X64VexOp) { 0x00, 1, 0, 0x57 }, dx, dx, dx);
         x64_vex_mem_r15(&c->a, (X64VexOp) { 0xF3, 1, 0, 0x5A }, dx, dx, fa->idx, fa->adisp);
     } else {
@@ -263,8 +241,6 @@ static void emit_load_f32_fpext(X64Ctx* c, unsigned dst, const FlatAddr* fa) {
     x64_jit_vec_result_store(c, dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_load_vec_or_fpext(X64Ctx* c, X64LowerCur* lc, EirType rty, unsigned dst, const FlatAddr* fa) {
     if (rty == EIR_T_F32 && try_consume_adjacent_fpext(lc, dst)) {
         emit_load_f32_fpext(c, dst, fa);
@@ -273,8 +249,6 @@ static void emit_load_vec_or_fpext(X64Ctx* c, X64LowerCur* lc, EirType rty, unsi
     }
     x64_jit_cmp_def_vec(c, dst);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_load(X64Ctx* c, X64LowerCur* lc) {
     EirType rty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -305,8 +279,6 @@ static int lower_load(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_store_int_val(X64Ctx* c, EirType vty, int val_imm, unsigned val_slot, uint64_t iimm) {
     if (val_imm) {
         x64_mov_ri(&c->a, 1, X64_S1G, iimm & eir_jit_width_mask(eir_type_bits(vty)));
@@ -319,8 +291,6 @@ static int load_store_int_val(X64Ctx* c, EirType vty, int val_imm, unsigned val_
     }
     return x64_jit_int_operand(c, val_slot, X64_S1G);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_store_int(X64Ctx* c, EirType vty, int val_imm, unsigned val_slot, uint64_t iimm, const FlatAddr* fa) {
     unsigned nb = eir_type_bits(vty) / 8u;
@@ -337,8 +307,6 @@ static void emit_store_int(X64Ctx* c, EirType vty, int val_imm, unsigned val_slo
     x64_e8(&c->a, opc);
     emit_r15_modrm(c, vphys, fa);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_store_vec(X64Ctx* c, EirType vty, int val_imm, unsigned val_slot, EirJitV128 vimm,
                            const FlatAddr* fa) {
@@ -360,8 +328,6 @@ static void emit_store_vec(X64Ctx* c, EirType vty, int val_imm, unsigned val_slo
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_store_imm(X64Ctx* c, X64LowerCur* lc, EirType vty, int rvec, uint64_t* iimm, EirJitV128* vimm) {
     if (rvec) {
         *vimm = x64_jit_read_imm_vec_or_fp(c, &lc->ci, vty);
@@ -369,8 +335,6 @@ static void decode_store_imm(X64Ctx* c, X64LowerCur* lc, EirType vty, int rvec, 
         *iimm = (uint64_t)eir_jit_cur_sleb(&lc->ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_store(X64Ctx* c, X64LowerCur* lc) {
     EirType vty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -410,8 +374,6 @@ static int lower_store(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_memset_qwords(X64Ctx* c, uint8_t b, uint64_t len, uint64_t* io_off) {
     uint64_t pat8 = 0;
     for (int i = 0; i < 8; i++) {
@@ -425,8 +387,6 @@ static void emit_memset_qwords(X64Ctx* c, uint8_t b, uint64_t len, uint64_t* io_
         *io_off += 8u;
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_memset_inline(X64Ctx* c, uint8_t b, uint64_t len) {
     uint64_t off = 0;
@@ -445,8 +405,6 @@ static void emit_memset_inline(X64Ctx* c, uint8_t b, uint64_t len) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_memset_rep(X64Ctx* c, uint8_t b, uint64_t len) {
     x64_gpr_rsp(&c->a, 1, 0x89, 7, c->vtmp_off);
     x64_gpr_rsp(&c->a, 1, 0x89, 0, c->vtmp_off + 8);
@@ -455,12 +413,10 @@ static void emit_memset_rep(X64Ctx* c, uint8_t b, uint64_t len) {
     x64_mov_ri(&c->a, 0, 0, b);
     x64_mov_ri(&c->a, 1, X64_S1G, len);
     x64_e8(&c->a, 0xF3);
-    x64_e8(&c->a, 0xAA); /* rep stosb */
+    x64_e8(&c->a, 0xAA); // rep stosb
     x64_gpr_rsp(&c->a, 1, 0x8B, 7, c->vtmp_off);
     x64_gpr_rsp(&c->a, 1, 0x8B, 0, c->vtmp_off + 8);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_memset_dispatch(X64Ctx* c, uint8_t b, uint64_t len) {
     if (len <= 32u) {
@@ -469,8 +425,6 @@ static void emit_memset_dispatch(X64Ctx* c, uint8_t b, uint64_t len) {
         emit_memset_rep(c, b, len);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_memset(X64Ctx* c, X64LowerCur* lc) {
     uint8_t flags = eir_jit_cur_u8(&lc->co);
@@ -499,8 +453,6 @@ static int lower_memset(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_alloca_body(X64Ctx* c, unsigned dst, uint64_t size, uint64_t align) {
     x64_gpr_rsp(&c->a, 1, 0x8B, X64_S1G, c->alloca_ptr_off);
     x64_gpr_base(&c->a, 1, 0x8B, X64_S0G, X64_S1G, 0);
@@ -516,8 +468,6 @@ static void emit_alloca_body(X64Ctx* c, unsigned dst, uint64_t size, uint64_t al
     x64_jit_store_int_slot(c, dst, X64_S0G);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_alloca_args(X64Ctx* c, uint64_t size, uint64_t* io_align) {
     if (size > EIR_MAX_ALLOCA_SIZE) {
         return x64_jit_fail(c, "EIR alloca size exceeds arena limit");
@@ -530,8 +480,6 @@ static int validate_alloca_args(X64Ctx* c, uint64_t size, uint64_t* io_align) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_alloca(X64Ctx* c, X64LowerCur* lc) {
     unsigned dst = eir_jit_cur_slot(&lc->cr);
@@ -552,7 +500,7 @@ static int lower_alloca(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-/* ---- SWITCH lowering ----------------------------------------------------- */
+// ---- SWITCH lowering -----------------------------------------------------
 
 static void emit_switch_bsearch(X64Ctx* c, const EirJitSwitchCase* cases, uint32_t lo, uint32_t hi, uint32_t def) {
     uint32_t n = hi - lo;
@@ -570,7 +518,7 @@ static void emit_switch_bsearch(X64Ctx* c, const EirJitSwitchCase* cases, uint32
     x64_cmp_rr(&c->a, 1, X64_S0G, X64_S1G);
     x64_jit_emit_branch(c, 4, cases[mid].tgt);
     x64_e8(&c->a, 0x0F);
-    x64_e8(&c->a, 0x87); /* ja rel32 */
+    x64_e8(&c->a, 0x87); // ja rel32
     size_t ja_at = c->a.len;
     x64_e32(&c->a, 0);
     size_t ja_end = c->a.len;
@@ -582,15 +530,11 @@ static void emit_switch_bsearch(X64Ctx* c, const EirJitSwitchCase* cases, uint32
     emit_switch_bsearch(c, cases, mid + 1u, hi, def);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_switch_case_cmp(X64Ctx* c, uint64_t cval, uint32_t tgt) {
     x64_mov_ri(&c->a, 1, X64_S1G, cval);
     x64_cmp_rr(&c->a, 1, X64_S0G, X64_S1G);
     x64_jit_emit_branch(c, 4, tgt);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_switch_sub_min(X64Ctx* c, uint64_t min_v) {
     if (min_v == 0) {
@@ -603,8 +547,6 @@ static void emit_switch_sub_min(X64Ctx* c, uint64_t min_v) {
         x64_alu_rr(&c->a, 1, 0x29, X64_S0G, X64_S1G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_switch_dense(X64Ctx* c, const EirJitSwitchCase* cases, uint64_t ncases, uint64_t min_v, uint32_t span,
                              uint32_t def) {
@@ -620,20 +562,16 @@ static int emit_switch_dense(X64Ctx* c, const EirJitSwitchCase* cases, uint64_t 
     x64_jit_emit_rel32_table_load(c, &lea_at, &lea_end);
     x64_rex(&c->a, 0, 0, 0, X64_S0G, 0);
     x64_e8(&c->a, 0xFF);
-    x64_modrm(&c->a, 3, 4, X64_S0G); /* jmp r11 */
+    x64_modrm(&c->a, 3, 4, X64_S0G); // jmp r11
     x64_jit_add_jtab(c, lea_at, lea_end, span, targets);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_switch_sorted_bsearch(X64Ctx* c, const EirJitSwitchCase* cases, uint32_t ncases, uint32_t def) {
     EirJitSwitchCase scases[EIR_JIT_JTAB_MAX_CASES];
     uint32_t nuniq = eir_jit_switch_sort_dedup(cases, ncases, scases);
     emit_switch_bsearch(c, scases, 0, nuniq, def);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_switch_linear_cases(X64Ctx* c, const EirJitSwitchCase* cases, uint64_t ncases, uint32_t def,
                                      uint32_t blk) {
@@ -644,8 +582,6 @@ static void emit_switch_linear_cases(X64Ctx* c, const EirJitSwitchCase* cases, u
         x64_jit_emit_branch(c, 0, def);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_switch_buffered(X64Ctx* c, X64LowerCur* lc, unsigned cond, unsigned obits, uint64_t ncases,
                                 uint32_t def) {
@@ -669,8 +605,6 @@ static int emit_switch_buffered(X64Ctx* c, X64LowerCur* lc, unsigned cond, unsig
     emit_switch_linear_cases(c, cases, ncases, def, lc->blk);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_switch(X64Ctx* c, X64LowerCur* lc) {
     EirType oty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -706,9 +640,7 @@ static int lower_switch(X64Ctx* c, X64LowerCur* lc) {
     return 1;
 }
 
-/* ---- Simple terminators, moves & top-level dispatcher -------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Simple terminators, moves & top-level dispatcher --------------------
 
 static int lower_br(X64Ctx* c, X64LowerCur* lc) {
     uint64_t t = eir_jit_cur_uleb(&lc->ci);
@@ -721,8 +653,6 @@ static int lower_br(X64Ctx* c, X64LowerCur* lc) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_br_cond(X64Ctx* c, X64LowerCur* lc) {
     unsigned cond = eir_jit_cur_slot(&lc->cr);
@@ -738,8 +668,6 @@ static int lower_br_cond(X64Ctx* c, X64LowerCur* lc) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_mov(X64Ctx* c, X64LowerCur* lc) {
     EirType ty = (EirType)(eir_jit_cur_u8(&lc->co) & 0x0fu);
@@ -762,8 +690,6 @@ static int lower_mov(X64Ctx* c, X64LowerCur* lc) {
     x64_jit_cmp_def(c, is_vec, dst);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int lower_mov_imm(X64Ctx* c, X64LowerCur* lc) {
     uint8_t tb = eir_jit_cur_u8(&lc->co);
@@ -792,8 +718,6 @@ static int lower_mov_imm(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int lower_nullary(X64Ctx* c, X64LowerCur* lc) {
     lc->is_term = 1;
     if (lc->emit) {
@@ -803,8 +727,6 @@ static int lower_nullary(X64Ctx* c, X64LowerCur* lc) {
     }
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 typedef int (*X64FmtHandler)(X64Ctx* c, X64LowerCur* lc);
 
@@ -835,8 +757,6 @@ static const X64FmtHandler s_fmt_handlers[EIR_FMT_EXTRACTELT + 1] = {
     [EIR_FMT_EXTRACTELT] = x64_jit_lower_extractelt,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int fmt_keeps_cmp(EirFmt fmt) {
     static const uint8_t k_keep[EIR_FMT_EXTRACTELT + 1] = {
         [EIR_FMT_VAL] = 1,     [EIR_FMT_LOAD] = 1, [EIR_FMT_STORE] = 1,
@@ -845,8 +765,6 @@ static int fmt_keeps_cmp(EirFmt fmt) {
     };
     return k_keep[fmt] != 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void peek_narrow32_runtime_rets(const X64Ctx* c, const X64LowerCur* lc, uint64_t* iset, uint64_t* iclr) {
     (void)c;
@@ -957,8 +875,6 @@ static void peek_narrow32_defs(const X64Ctx* c, const X64LowerCur* lc, uint64_t*
         fn(c, lc, iset, iclr);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_one(X64Ctx* c, X64LowerCur* lc) {
     lc->is_term = 0;

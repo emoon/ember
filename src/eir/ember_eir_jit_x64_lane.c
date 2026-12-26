@@ -4,7 +4,7 @@
 
 #include "ember_eir_jit_x64_internal.h"
 
-/* ---- SHUFFLE lowering ---------------------------------------------------- */
+// ---- SHUFFLE lowering ----------------------------------------------------
 
 typedef struct {
     EirType rty;
@@ -26,8 +26,6 @@ typedef struct {
     int any_undef;
 } ShufInfo;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void scan_shuffle_usage(ShufInfo* sh) {
     sh->ebits = eir_type_bits(eir_vec_elem(sh->rty));
     sh->src_lanes = eir_vec_lanes(sh->sty);
@@ -42,8 +40,6 @@ static void scan_shuffle_usage(ShufInfo* sh) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_shuffle_sources(X64Ctx* c, X64LowerCur* lc, ShufInfo* sh) {
     sh->dst = eir_jit_cur_slot(&lc->cr);
     sh->s0_slot = sh->src0_imm ? 0 : eir_jit_cur_slot(&lc->cr);
@@ -55,8 +51,6 @@ static void decode_shuffle_sources(X64Ctx* c, X64LowerCur* lc, ShufInfo* sh) {
         sh->s1_v = x64_jit_read_imm_v128(c, &lc->ci, sh->sty);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_shuffle(X64Ctx* c, X64LowerCur* lc, ShufInfo* sh) {
     memset(sh, 0, sizeof(*sh));
@@ -84,15 +78,11 @@ static int decode_shuffle(X64Ctx* c, X64LowerCur* lc, ShufInfo* sh) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int shuffle_is_const_foldable(const ShufInfo* sh) {
     int s0_const = !sh->uses_s0 || sh->src0_imm;
     int s1_const = !sh->uses_s1 || (sh->has_src1 && sh->src1_imm);
     return s0_const && s1_const;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void store_const_v128_or_zero(X64Ctx* c, unsigned dst, EirJitV128 res, int dp) {
     int dx = (dp >= 0) ? dp : X64_S0X;
@@ -103,8 +93,6 @@ static void store_const_v128_or_zero(X64Ctx* c, unsigned dst, EirJitV128 res, in
     }
     x64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void copy_shuffle_const_lane(const ShufInfo* sh, unsigned l, EirJitV128* res) {
     uint64_t sel = sh->sel[l];
@@ -120,8 +108,6 @@ static void copy_shuffle_const_lane(const ShufInfo* sh, unsigned l, EirJitV128* 
     x64_v128_put_lane(res, sh->ebits, l, x64_v128_get_lane(src, sh->ebits, sl));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_const_fold(X64Ctx* c, const ShufInfo* sh) {
     EirJitV128 res = { 0, 0 };
     for (unsigned l = 0; l < sh->nlanes; l++) {
@@ -129,8 +115,6 @@ static void emit_shuffle_const_fold(X64Ctx* c, const ShufInfo* sh) {
     }
     store_const_v128_or_zero(c, sh->dst, res, x64_vec_slot_phys(c, sh->dst));
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int materialize_shuffle_src(X64Ctx* c, int used, int is_imm, EirJitV128 iv, unsigned slot, int scratch) {
     if (!used) {
@@ -142,8 +126,6 @@ static int materialize_shuffle_src(X64Ctx* c, int used, int is_imm, EirJitV128 i
     }
     return x64_jit_vec_operand(c, slot, scratch);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_shuffle_64_live_lo(X64Ctx* c, unsigned dst, int sx, unsigned lane, int dp) {
     int outx = (dp >= 0) ? dp : X64_S2X;
@@ -158,8 +140,6 @@ static void emit_shuffle_64_live_lo(X64Ctx* c, unsigned dst, int sx, unsigned la
     x64_jit_vec_result_store(c, dst, outx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_64_both(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     int first = (sh->sel[0] < 2u) ? x0 : x1;
     int second = (sh->sel[1] < 2u) ? x0 : x1;
@@ -172,16 +152,12 @@ static void emit_shuffle_64_both(X64Ctx* c, const ShufInfo* sh, int x0, int x1, 
     x64_jit_vec_result_store(c, sh->dst, outx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_64_live_hi(X64Ctx* c, unsigned dst, int sx, unsigned lane, int dp) {
     int outx = (dp >= 0 && dp != sx) ? dp : X64_S2X;
     x64_pxor_rr(&c->a, outx, outx);
     x64_shufpd(&c->a, outx, sx, (uint8_t)(lane << 1));
     x64_jit_vec_result_store(c, dst, outx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_shuffle_64(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     if (!sh->any_undef) {
@@ -197,8 +173,6 @@ static void emit_shuffle_64(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int d
     emit_shuffle_64_live_hi(c, sh->dst, sx, (unsigned)(sh->sel[1] & 1u), dp);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint8_t pack_shuf32_imm(const ShufInfo* sh) {
     uint8_t imm = 0;
     for (unsigned l = 0; l < 4u; l++) {
@@ -208,14 +182,10 @@ static uint8_t pack_shuf32_imm(const ShufInfo* sh) {
     return imm;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int match_sel4(const uint64_t sel[4], uint64_t a, uint64_t b, uint64_t c, uint64_t d) {
     const uint64_t want[4] = { a, b, c, d };
     return memcmp(sel, want, sizeof(want)) == 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_unpck_ps(X64Ctx* c, uint8_t opc, unsigned dst, int x0, int x1, int dp) {
     int outx = (dp >= 0 && dp != x1) ? dp : X64_S2X;
@@ -225,8 +195,6 @@ static void emit_unpck_ps(X64Ctx* c, uint8_t opc, unsigned dst, int x0, int x1, 
     x64_sse_rr(&c->a, 0x00, 0, opc, outx, x1);
     x64_jit_vec_result_store(c, dst, outx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_emit_shufps_2src(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     int lo0 = (sh->sel[0] < sh->src_lanes), lo1 = (sh->sel[1] < sh->src_lanes);
@@ -245,8 +213,6 @@ static int try_emit_shufps_2src(X64Ctx* c, const ShufInfo* sh, int x0, int x1, i
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int try_emit_unpck_ps(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     if (sh->src_lanes != 4u) {
         return 0;
@@ -262,16 +228,12 @@ static int try_emit_unpck_ps(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_32_1src(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     int sx = sh->uses_s0 ? x0 : x1;
     int outx = (dp >= 0) ? dp : X64_S2X;
     x64_pshufd(&c->a, outx, sx, pack_shuf32_imm(sh));
     x64_jit_vec_result_store(c, sh->dst, outx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_emit_shuffle_32_fast(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     if (sh->any_undef || sh->nlanes != 4u) {
@@ -287,8 +249,6 @@ static int try_emit_shuffle_32_fast(X64Ctx* c, const ShufInfo* sh, int x0, int x
     return try_emit_unpck_ps(c, sh, x0, x1, dp);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_32_lane(X64Ctx* c, int rx, int sx, unsigned sl, unsigned l) {
     if (x64_jit_host_has_sse41()) {
         x64_insertps(&c->a, rx, sx, (uint8_t)((sl << 6) | (l << 4)));
@@ -301,8 +261,6 @@ static void emit_shuffle_32_lane(X64Ctx* c, int rx, int sx, unsigned sl, unsigne
     }
     x64_jit_emit_sse2_insert_f32_lane(c, rx, src_l0, l);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_shuffle_32_sel_lane(X64Ctx* c, const ShufInfo* sh, int rx, int x0, int x1, unsigned l) {
     uint64_t sel = sh->sel[l];
@@ -318,8 +276,6 @@ static void emit_shuffle_32_sel_lane(X64Ctx* c, const ShufInfo* sh, int rx, int 
     emit_shuffle_32_lane(c, rx, sx, sl, l);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shuffle_32_general(X64Ctx* c, const ShufInfo* sh, int x0, int x1, int dp) {
     int rx = (dp >= 0 && dp != x0 && dp != x1) ? dp : X64_S2X;
     x64_pxor_rr(&c->a, rx, rx);
@@ -328,8 +284,6 @@ static void emit_shuffle_32_general(X64Ctx* c, const ShufInfo* sh, int x0, int x
     }
     x64_jit_vec_result_store(c, sh->dst, rx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_shuffle_runtime(X64Ctx* c, const ShufInfo* sh) {
     int x0 = materialize_shuffle_src(c, sh->uses_s0, sh->src0_imm, sh->s0_v, sh->s0_slot, X64_S0X);
@@ -341,8 +295,6 @@ static void emit_shuffle_runtime(X64Ctx* c, const ShufInfo* sh) {
         emit_shuffle_32_general(c, sh, x0, x1, dp);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_shuffle(X64Ctx* c, X64LowerCur* lc) {
     ShufInfo sh;
@@ -357,7 +309,7 @@ int x64_jit_lower_shuffle(X64Ctx* c, X64LowerCur* lc) {
     return 0;
 }
 
-/* ---- INSERTELT & EXTRACTELT lowering ------------------------------------- */
+// ---- INSERTELT & EXTRACTELT lowering -------------------------------------
 
 typedef struct {
     EirType rty;
@@ -373,8 +325,6 @@ typedef struct {
     uint64_t elt_bits;
 } InsInfo;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_insertelt_imm(X64Ctx* c, X64LowerCur* lc, InsInfo* ins) {
     if (!ins->elt_imm) {
         return;
@@ -385,8 +335,6 @@ static void decode_insertelt_imm(X64Ctx* c, X64LowerCur* lc, InsInfo* ins) {
         ins->elt_bits = (uint64_t)eir_jit_cur_sleb(&lc->ci) & eir_jit_width_mask(eir_type_bits(ins->ety));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int decode_insertelt(X64Ctx* c, X64LowerCur* lc, InsInfo* ins) {
     memset(ins, 0, sizeof(*ins));
@@ -412,8 +360,6 @@ static int decode_insertelt(X64Ctx* c, X64LowerCur* lc, InsInfo* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_insertelt_zero_lane0_f32_sse2(X64Ctx* c, int dx, int ex) {
     if (dx == ex) {
         x64_movd_g_x(&c->a, X64_S0G, ex);
@@ -423,8 +369,6 @@ static void emit_insertelt_zero_lane0_f32_sse2(X64Ctx* c, int dx, int ex) {
         x64_movss_merge_rr(&c->a, dx, ex);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_insertelt_zero_lane0_fp(X64Ctx* c, int dx, int ex, unsigned ebits) {
     if (ebits == 64u) {
@@ -436,8 +380,6 @@ static void emit_insertelt_zero_lane0_fp(X64Ctx* c, int dx, int ex, unsigned ebi
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_insertelt_zero_lane0_int(X64Ctx* c, int dx, unsigned elt_slot, unsigned ebits) {
     int er = x64_jit_int_operand(c, elt_slot, X64_S0G);
     if (ebits == 64u) {
@@ -446,8 +388,6 @@ static void emit_insertelt_zero_lane0_int(X64Ctx* c, int dx, unsigned elt_slot, 
         x64_movd_x_g(&c->a, dx, er);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_insertelt_zero_lane0(X64Ctx* c, const InsInfo* ins, int dp) {
     unsigned ebits = eir_type_bits(ins->ety);
@@ -461,8 +401,6 @@ static void emit_insertelt_zero_lane0(X64Ctx* c, const InsInfo* ins, int dp) {
     x64_jit_vec_result_store(c, ins->dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_insertelt_const_fold(X64Ctx* c, const InsInfo* ins, int dp) {
     unsigned ebits = eir_type_bits(ins->ety);
     EirJitV128 res = ins->base_zero_or_poison ? (EirJitV128) { 0, 0 } : ins->base_v;
@@ -473,8 +411,6 @@ static void emit_insertelt_const_fold(X64Ctx* c, const InsInfo* ins, int dp) {
     store_const_v128_or_zero(c, ins->dst, res, dp);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_insertelt_elt_fp(X64Ctx* c, const InsInfo* ins, unsigned ebits) {
     if (ins->elt_imm) {
         x64_jit_set_xmm_const(c, X64_S1X, ins->elt_bits, ebits == 32u);
@@ -483,8 +419,6 @@ static int load_insertelt_elt_fp(X64Ctx* c, const InsInfo* ins, unsigned ebits) 
     return x64_jit_vec_operand(c, ins->elt_slot, X64_S1X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int load_insertelt_elt_int(X64Ctx* c, const InsInfo* ins, unsigned ebits) {
     if (ins->elt_imm) {
         x64_mov_ri(&c->a, 1, X64_S1G, ins->elt_bits & eir_jit_width_mask(ebits));
@@ -492,8 +426,6 @@ static int load_insertelt_elt_int(X64Ctx* c, const InsInfo* ins, unsigned ebits)
     }
     return x64_jit_int_operand(c, ins->elt_slot, X64_S1G);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void load_insertelt_base(X64Ctx* c, const InsInfo* ins, int bx, int half) {
     if (ins->base_zero_or_poison) {
@@ -509,16 +441,12 @@ static void load_insertelt_base(X64Ctx* c, const InsInfo* ins, int bx, int half)
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void finish_insertelt_store(X64Ctx* c, unsigned dst, int bx, int half) {
     if (half) {
         x64_movq_clear_hi(&c->a, bx, bx);
     }
     x64_jit_vec_result_store(c, dst, bx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_insertelt_general_fp(X64Ctx* c, const InsInfo* ins, unsigned ebits, int half, int dp) {
     int ex = load_insertelt_elt_fp(c, ins, ebits);
@@ -528,8 +456,6 @@ static void emit_insertelt_general_fp(X64Ctx* c, const InsInfo* ins, unsigned eb
     finish_insertelt_store(c, ins->dst, bx, half);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_insertelt_general_int(X64Ctx* c, const InsInfo* ins, unsigned ebits, int half, int dp) {
     int er = load_insertelt_elt_int(c, ins, ebits);
     int bx = (dp >= 0) ? dp : X64_S0X;
@@ -537,8 +463,6 @@ static void emit_insertelt_general_int(X64Ctx* c, const InsInfo* ins, unsigned e
     x64_jit_emit_insert_int_lane_reg(c, bx, er, ebits, ins->lane);
     finish_insertelt_store(c, ins->dst, bx, half);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_insertelt_general(X64Ctx* c, const InsInfo* ins, int dp) {
     unsigned ebits = eir_type_bits(ins->ety);
@@ -550,8 +474,6 @@ static void emit_insertelt_general(X64Ctx* c, const InsInfo* ins, int dp) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_insertelt_dispatch(X64Ctx* c, const InsInfo* ins, int dp) {
     if ((ins->base_zero_or_poison || ins->base_imm) && ins->elt_imm) {
         emit_insertelt_const_fold(c, ins, dp);
@@ -562,8 +484,6 @@ static void emit_insertelt_dispatch(X64Ctx* c, const InsInfo* ins, int dp) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int x64_jit_lower_insertelt(X64Ctx* c, X64LowerCur* lc) {
     InsInfo ins;
     if (decode_insertelt(c, lc, &ins) < 0 || !lc->emit) {
@@ -572,8 +492,6 @@ int x64_jit_lower_insertelt(X64Ctx* c, X64LowerCur* lc) {
     emit_insertelt_dispatch(c, &ins, x64_vec_slot_phys(c, ins.dst));
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_extract_fp64_lane(X64Ctx* c, int dx, int sx, unsigned lane) {
     if (lane == 0) {
@@ -585,8 +503,6 @@ static void emit_extract_fp64_lane(X64Ctx* c, int dx, int sx, unsigned lane) {
     }
     x64_psrldq_imm(&c->a, dx, 8);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_extract_fp_lane(X64Ctx* c, unsigned dst, int sx, unsigned ebits, unsigned lane) {
     int dx = x64_jit_vec_result_reg(c, dst, X64_S1X);
@@ -600,8 +516,6 @@ static void emit_extract_fp_lane(X64Ctx* c, unsigned dst, int sx, unsigned ebits
     x64_jit_vec_result_store(c, dst, dx);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_extract_int_lane_slot(X64Ctx* c, EirType ety, unsigned dst, int sx, unsigned ebits, unsigned lane) {
     int r = x64_jit_int_result_reg(c, dst);
     x64_jit_emit_extract_int_lane_reg(c, r, sx, ebits, lane);
@@ -610,8 +524,6 @@ static void emit_extract_int_lane_slot(X64Ctx* c, EirType ety, unsigned dst, int
     }
     x64_jit_int_result_store(c, dst, r);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int x64_jit_lower_extractelt(X64Ctx* c, X64LowerCur* lc) {
     uint8_t tb = eir_jit_cur_u8(&lc->co);

@@ -1,15 +1,13 @@
 #pragma once
 
-/*
- * ember_eir_a64_asm.h — dependency-free pure-C AArch64 + NEON instruction
- * encoder shared by tools/ember_eir_jit_a64.c and
- * tests/test_eir_jit_a64_encode.c (ADR 0008, issue #136).
- *
- * Every emitter produces one or more 32-bit little-endian AArch64 words.
- * Frame SP helpers transparently widen offsets past the 12-bit scaled
- * immediate range using scratch GPR S3G (x15) so functions with up to
- * EIR_MAX_SLOTS (4096) INT/VEC slots compile without range overflow.
- */
+// ember_eir_a64_asm.h — dependency-free pure-C AArch64 + NEON instruction
+// encoder shared by tools/ember_eir_jit_a64.c and
+// tests/test_eir_jit_a64_encode.c (ADR 0008, issue #136).
+//
+// Every emitter produces one or more 32-bit little-endian AArch64 words.
+// Frame SP helpers transparently widen offsets past the 12-bit scaled
+// immediate range using scratch GPR S3G (x15) so functions with up to
+// EIR_MAX_SLOTS (4096) INT/VEC slots compile without range overflow.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,7 +18,7 @@
 extern "C" {
 #endif
 
-/* Cap generated code size well below the 2 GiB / 4 GiB branch & ADRP ceilings. */
+// Cap generated code size well below the 2 GiB / 4 GiB branch & ADRP ceilings.
 #ifndef EIR_JIT_MAX_CODE_BYTES
 #define EIR_JIT_MAX_CODE_BYTES (256u * 1024u * 1024u)
 #endif
@@ -31,8 +29,8 @@ typedef struct {
     size_t cap;
     int oom;
     int range_err;
-    /* Per-block physical-GPR known zero-extended width (bits): 0 = unknown,
-     * 1..32 = bits [w..63] guaranteed 0 by emitted instructions in this block. */
+    // Per-block physical-GPR known zero-extended width (bits): 0 = unknown,
+    // 1..32 = bits [w..63] guaranteed 0 by emitted instructions in this block.
     uint8_t gpr_zext[32];
     uint32_t gpr_gen[32];
     uint32_t nzcv_gen;
@@ -123,7 +121,7 @@ static inline int a64_fits_signed(int64_t v, unsigned bits) {
     return v >= lo && v <= hi;
 }
 
-/* ---- Condition codes (invert == cc ^ 1) ---------------------------------- */
+// ---- Condition codes (invert == cc ^ 1) ----------------------------------
 
 #define A64_CC_EQ 0
 #define A64_CC_NE 1
@@ -140,12 +138,12 @@ static inline int a64_fits_signed(int64_t v, unsigned bits) {
 #define A64_CC_GT 12
 #define A64_CC_LE 13
 
-#define A64_ZR 31 /* XZR/WZR in shifted-register & logical forms */
-#define A64_SP 31 /* SP in add/sub immediate & base-register forms */
+#define A64_ZR 31 // XZR/WZR in shifted-register & logical forms
+#define A64_SP 31 // SP in add/sub immediate & base-register forms
 
-/* ---- Data processing (GPR) ----------------------------------------------- */
+// ---- Data processing (GPR) -----------------------------------------------
 
-/* MOVZ/MOVN/MOVK: opc 0=MOVN, 2=MOVZ, 3=MOVK. */
+// MOVZ/MOVN/MOVK: opc 0=MOVN, 2=MOVZ, 3=MOVK.
 static inline void a64_mov_wide(A64Asm* a, int sf, int opc, int Rd, uint16_t imm, int shift) {
     a64_e32(a, ((uint32_t)sf << 31) | ((uint32_t)opc << 29) | (0x25u << 23) | ((uint32_t)shift << 21)
                    | ((uint32_t)imm << 5) | (uint32_t)Rd);
@@ -160,7 +158,7 @@ static inline void a64_mov_wide(A64Asm* a, int sf, int opc, int Rd, uint16_t imm
     }
 }
 
-/* Number of MOVZ/MOVN/MOVK instructions emitted by a64_mov_ri(a, Rd, imm). */
+// Number of MOVZ/MOVN/MOVK instructions emitted by a64_mov_ri(a, Rd, imm).
 static inline unsigned a64_mov_ri_insns(uint64_t imm) {
     if (imm == 0u) {
         return 1u;
@@ -187,7 +185,7 @@ static inline int a64_addsub_imm_ok(uint64_t val, int sf) {
     return neg != 0u && a64_addsub_imm12_ok(neg);
 }
 
-/* Materialize a 64-bit constant using MOVZ/MOVN + minimal MOVKs. */
+// Materialize a 64-bit constant using MOVZ/MOVN + minimal MOVKs.
 static inline void a64_mov_ri(A64Asm* a, int Rd, uint64_t imm) {
     if (imm == 0) {
         a64_mov_wide(a, 1, 2, Rd, 0, 0);
@@ -209,7 +207,7 @@ static inline void a64_mov_ri(A64Asm* a, int Rd, uint64_t imm) {
                 first = i;
         }
         if (first < 0) {
-            a64_mov_wide(a, 1, 0, Rd, 0, 0); /* movn Rd, #0 == ~0 */
+            a64_mov_wide(a, 1, 0, Rd, 0, 0); // movn Rd, #0 == ~0
             return;
         }
         a64_mov_wide(a, 1, 0, Rd, (uint16_t)(inv >> (16 * first)), first);
@@ -237,7 +235,7 @@ static inline void a64_mov_ri(A64Asm* a, int Rd, uint64_t imm) {
     a64_gpr_set_zext(a, Rd, a64_u64_zext_width(imm));
 }
 
-/* ADD/SUB (immediate). Rd/Rn == 31 means SP when S == 0; Rd == 31 means ZR when S == 1. */
+// ADD/SUB (immediate). Rd/Rn == 31 means SP when S == 0; Rd == 31 means ZR when S == 1.
 static inline void a64_addsub_imm(A64Asm* a, int sf, int op, int S, int Rd, int Rn, uint32_t imm12, int sh) {
     a64_e32(a, ((uint32_t)sf << 31) | ((uint32_t)op << 30) | ((uint32_t)S << 29) | (0x22u << 23) | ((uint32_t)sh << 22)
                    | ((imm12 & 0xfffu) << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -247,7 +245,7 @@ static inline void a64_addsub_imm(A64Asm* a, int sf, int op, int S, int Rd, int 
     a64_gpr_set_zext(a, Rd, sf ? 0u : 32u);
 }
 
-/* ADD/SUB (shifted register); Rd/Rn/Rm == 31 means XZR/WZR. */
+// ADD/SUB (shifted register); Rd/Rn/Rm == 31 means XZR/WZR.
 static inline void a64_addsub_reg(A64Asm* a, int sf, int op, int S, int Rd, int Rn, int Rm, int shift, int imm6) {
     a64_e32(a, ((uint32_t)sf << 31) | ((uint32_t)op << 30) | ((uint32_t)S << 29) | (0x0Bu << 24)
                    | ((uint32_t)shift << 22) | ((uint32_t)Rm << 16) | ((uint32_t)imm6 << 10) | ((uint32_t)Rn << 5)
@@ -258,21 +256,21 @@ static inline void a64_addsub_reg(A64Asm* a, int sf, int op, int S, int Rd, int 
     a64_gpr_set_zext(a, Rd, sf ? 0u : 32u);
 }
 
-/* ADD (extended register), 64-bit: `add Xd, Xn, Wm, uxtw #0`.
- * ADR 0006 §3 / ADR 0008 row 14: bounds guest VA to the 4 GiB window. */
+// ADD (extended register), 64-bit: `add Xd, Xn, Wm, uxtw #0`.
+// ADR 0006 §3 / ADR 0008 row 14: bounds guest VA to the 4 GiB window.
 static inline void a64_add_uxtw(A64Asm* a, int Rd, int Rn, int Rm) {
     a64_e32(a, (1u << 31) | (0x0Bu << 24) | (1u << 21) | ((uint32_t)Rm << 16) | (0x2u << 13) | ((uint32_t)Rn << 5)
                    | (uint32_t)Rd);
     a64_gpr_set_zext(a, Rd, 0u);
 }
 
-/* ADD/SUB SP, SP, Xm (extended register, UXTX #0). */
+// ADD/SUB SP, SP, Xm (extended register, UXTX #0).
 static inline void a64_addsub_sp_reg(A64Asm* a, int sub, int Rm) {
     a64_e32(a, (1u << 31) | ((uint32_t)sub << 30) | (0x0Bu << 24) | (1u << 21) | ((uint32_t)Rm << 16) | (0x3u << 13)
                    | (31u << 5) | 31u);
 }
 
-/* Adjust SP by `bytes` (16-aligned). Fits up to 16 MiB in 1–2 instructions. */
+// Adjust SP by `bytes` (16-aligned). Fits up to 16 MiB in 1–2 instructions.
 static inline void a64_adjust_sp(A64Asm* a, int sub, uint32_t bytes, int scratch_g) {
     if (bytes == 0)
         return;
@@ -289,7 +287,7 @@ static inline void a64_adjust_sp(A64Asm* a, int sub, uint32_t bytes, int scratch
     }
 }
 
-/* AND/ORR/EOR/ANDS (shifted register): opc 0=AND, 1=ORR, 2=EOR, 3=ANDS. */
+// AND/ORR/EOR/ANDS (shifted register): opc 0=AND, 1=ORR, 2=EOR, 3=ANDS.
 static inline void a64_logic_reg(A64Asm* a, int sf, int opc, int Rd, int Rn, int Rm) {
     a64_e32(a, ((uint32_t)sf << 31) | ((uint32_t)opc << 29) | (0x0Au << 24) | ((uint32_t)Rm << 16) | ((uint32_t)Rn << 5)
                    | (uint32_t)Rd);
@@ -337,8 +335,8 @@ static inline unsigned a64_bitmask_min_size(uint64_t val, unsigned size) {
     return size;
 }
 
-/* Encode an AArch64 logical bitmask immediate for AND/ORR/EOR/ANDS.
- * Returns 1 and writes (N << 12) | (immr << 6) | imms to *out, or 0 if unencodable. */
+// Encode an AArch64 logical bitmask immediate for AND/ORR/EOR/ANDS.
+// Returns 1 and writes (N << 12) | (immr << 6) | imms to *out, or 0 if unencodable.
 static inline int a64_try_encode_bitmask_imm(uint64_t val, int sf, uint32_t* out) {
     uint64_t reg_mask = sf ? ~UINT64_C(0) : UINT64_C(0xffffffff);
     val &= reg_mask;
@@ -362,8 +360,8 @@ static inline int a64_try_encode_bitmask_imm(uint64_t val, int sf, uint32_t* out
     return 1;
 }
 
-/* AND/ORR/EOR/ANDS (immediate): opc 0=AND, 1=ORR, 2=EOR, 3=ANDS.
- * n_immr_imms is the 13-bit (N<<12)|(immr<<6)|imms from a64_try_encode_bitmask_imm. */
+// AND/ORR/EOR/ANDS (immediate): opc 0=AND, 1=ORR, 2=EOR, 3=ANDS.
+// n_immr_imms is the 13-bit (N<<12)|(immr<<6)|imms from a64_try_encode_bitmask_imm.
 static inline void a64_logic_imm(A64Asm* a, int sf, int opc, int Rd, int Rn, uint32_t n_immr_imms) {
     a64_e32(a, ((uint32_t)sf << 31) | ((uint32_t)opc << 29) | (0x24u << 23) | ((n_immr_imms & 0x1fffu) << 10)
                    | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -376,7 +374,7 @@ static inline void a64_logic_imm(A64Asm* a, int sf, int opc, int Rd, int Rn, uin
 static inline void a64_mov_rr(A64Asm* a, int sf, int Rd, int Rm) {
     if (Rd != Rm || (!sf && !a64_gpr_is_zext(a, Rm, 32u))) {
         uint8_t src_z = (Rm == A64_ZR) ? 1u : ((unsigned)Rm < 31u ? a->gpr_zext[Rm] : 0u);
-        a64_logic_reg(a, sf, 1, Rd, A64_ZR, Rm); /* orr Rd, zr, Rm */
+        a64_logic_reg(a, sf, 1, Rd, A64_ZR, Rm); // orr Rd, zr, Rm
         uint8_t dst_z = sf ? src_z : ((src_z != 0u && src_z < 32u) ? src_z : 32u);
         a64_gpr_set_zext(a, Rd, dst_z);
     }
@@ -397,7 +395,7 @@ static inline uint8_t a64_bfm_zext(int opc, int immr, int imms, int width) {
     return def;
 }
 
-/* SBFM/BFM/UBFM (64-bit): opc 0=SBFM, 1=BFM, 2=UBFM. */
+// SBFM/BFM/UBFM (64-bit): opc 0=SBFM, 1=BFM, 2=UBFM.
 static inline void a64_bfm(A64Asm* a, int opc, int Rd, int Rn, int immr, int imms) {
     a64_e32(a, (1u << 31) | ((uint32_t)opc << 29) | (0x26u << 23) | (1u << 22) | (((uint32_t)immr & 63u) << 16)
                    | (((uint32_t)imms & 63u) << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -458,7 +456,7 @@ static inline void a64_asr_imm32(A64Asm* a, int Rd, int Rn, unsigned s) {
     a64_bfm_w(a, 0, Rd, Rn, (int)s, 31);
 }
 
-/* TST Wn, #1 (ANDS WZR, Wn, #1): sets Z=1 iff bit 0 of Wn is 0. */
+// TST Wn, #1 (ANDS WZR, Wn, #1): sets Z=1 iff bit 0 of Wn is 0.
 static inline void a64_tst_bit0(A64Asm* a, int Rn) {
     a64_e32(a, 0x7200001fu | ((uint32_t)(Rn & 31) << 5));
     a->nzcv_gen++;
@@ -480,21 +478,21 @@ static inline void a64_sbfx_w(A64Asm* a, int Rd, int Rn, unsigned bits) {
     a64_bfm(a, 0, Rd, Rn, 0, (int)bits - 1);
 }
 
-/* MADD/MSUB: Rd = Ra +/- Rn * Rm (sub=1 selects MSUB). */
+// MADD/MSUB: Rd = Ra +/- Rn * Rm (sub=1 selects MSUB).
 static inline void a64_madd(A64Asm* a, int sf, int Rd, int Rn, int Rm, int Ra, int sub) {
     a64_e32(a, ((uint32_t)sf << 31) | (0x1Bu << 24) | ((uint32_t)Rm << 16) | ((uint32_t)sub << 15)
                    | ((uint32_t)Ra << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
     a64_gpr_set_zext(a, Rd, sf ? 0u : 32u);
 }
 
-/* UDIV (sgn=0) / SDIV (sgn=1). Returns 0 on div-by-zero; INT_MIN/-1 -> INT_MIN. */
+// UDIV (sgn=0) / SDIV (sgn=1). Returns 0 on div-by-zero; INT_MIN/-1 -> INT_MIN.
 static inline void a64_divr(A64Asm* a, int sf, int Rd, int Rn, int Rm, int sgn) {
     a64_e32(a, ((uint32_t)sf << 31) | (0xD6u << 21) | ((uint32_t)Rm << 16) | (1u << 11) | ((uint32_t)sgn << 10)
                    | ((uint32_t)Rn << 5) | (uint32_t)Rd);
     a64_gpr_set_zext(a, Rd, sf ? 0u : 32u);
 }
 
-/* LSLV (op2=0), LSRV (op2=1), ASRV (op2=2). */
+// LSLV (op2=0), LSRV (op2=1), ASRV (op2=2).
 static inline void a64_shiftv(A64Asm* a, int sf, int Rd, int Rn, int Rm, int op2) {
     a64_e32(a, ((uint32_t)sf << 31) | (0xD6u << 21) | ((uint32_t)Rm << 16) | (0x2u << 12) | ((uint32_t)op2 << 10)
                    | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -530,7 +528,7 @@ static inline uint8_t a64_csel_zext(const A64Asm* a, int sf, int Rn, int Rm, int
     return a64_zext_clamp_w(sf, z);
 }
 
-/* CSEL (op2=0) / CSINC (op2=1). */
+// CSEL (op2=0) / CSINC (op2=1).
 static inline void a64_csel(A64Asm* a, int sf, int Rd, int Rn, int Rm, int cond, int op2) {
     uint8_t z = a64_csel_zext(a, sf, Rn, Rm, op2);
     a64_e32(a, ((uint32_t)sf << 31) | (0xD4u << 21) | ((uint32_t)Rm << 16) | ((uint32_t)cond << 12)
@@ -539,10 +537,10 @@ static inline void a64_csel(A64Asm* a, int sf, int Rd, int Rn, int Rm, int cond,
 }
 
 static inline void a64_cset(A64Asm* a, int Rd, int cond) {
-    a64_csel(a, 1, Rd, A64_ZR, A64_ZR, cond ^ 1, 1); /* csinc Rd, xzr, xzr, !cond */
+    a64_csel(a, 1, Rd, A64_ZR, A64_ZR, cond ^ 1, 1); // csinc Rd, xzr, xzr, !cond
 }
 
-/* ---- Branches, PC-relative addressing, and traps ------------------------- */
+// ---- Branches, PC-relative addressing, and traps -------------------------
 
 static inline uint32_t a64_enc_b(int32_t words) {
     return 0x14000000u | ((uint32_t)words & 0x03ffffffu);
@@ -560,7 +558,7 @@ static inline uint32_t a64_enc_cbz(int sf, int nz, int Rt, int32_t words) {
     return ((uint32_t)sf << 31) | (nz ? 0x35000000u : 0x34000000u) | (((uint32_t)words & 0x7ffffu) << 5) | (uint32_t)Rt;
 }
 
-/* TBZ / TBNZ Wt, #0, label (14-bit signed word displacement = +/- 32 KiB). */
+// TBZ / TBNZ Wt, #0, label (14-bit signed word displacement = +/- 32 KiB).
 static inline uint32_t a64_enc_tbz0(int nz, int Rt, int32_t words) {
     return (nz ? 0x37000000u : 0x36000000u) | (((uint32_t)words & 0x3fffu) << 5) | (uint32_t)Rt;
 }
@@ -582,13 +580,13 @@ static inline void a64_brk(A64Asm* a, uint16_t imm16) {
     a64_e32(a, 0xD4200000u | ((uint32_t)imm16 << 5));
 }
 
-/* ADRP Xd, #pages (page offset, +/- 4 GiB; requires 4 KiB-aligned code base). */
+// ADRP Xd, #pages (page offset, +/- 4 GiB; requires 4 KiB-aligned code base).
 static inline uint32_t a64_enc_adrp(int Rd, int32_t pages) {
     uint32_t u = (uint32_t)pages;
     return 0x90000000u | ((u & 3u) << 29) | (((u >> 2) & 0x7ffffu) << 5) | (uint32_t)Rd;
 }
 
-/* LDRSW Xt, [Xn, Xm, LSL #2] — signed 32-bit table offset load. */
+// LDRSW Xt, [Xn, Xm, LSL #2] — signed 32-bit table offset load.
 static inline void a64_ldrsw_reg_lsl2(A64Asm* a, int Rt, int Rn, int Rm) {
     a64_e32(a, 0xB8A07800u | ((uint32_t)Rm << 16) | ((uint32_t)Rn << 5) | (uint32_t)Rt);
     a64_gpr_set_zext(a, Rt, 0u);
@@ -625,7 +623,7 @@ static inline void a64_patch_cbz(A64Asm* a, size_t at, int sf, int nz, int Rt) {
     a64_track_reset(a);
 }
 
-/* ---- System registers (FPCR / TPIDR_EL0) --------------------------------- */
+// ---- System registers (FPCR / TPIDR_EL0) ---------------------------------
 
 static inline void a64_mrs_tpidr_el0(A64Asm* a, int Rt) {
     a64_e32(a, 0xD53BD040u | (uint32_t)Rt);
@@ -641,9 +639,9 @@ static inline void a64_msr_fpcr(A64Asm* a, int Rt) {
     a64_e32(a, 0xD51B4400u | (uint32_t)Rt);
 }
 
-/* ---- Load / store -------------------------------------------------------- */
+// ---- Load / store --------------------------------------------------------
 
-/* Scaled unsigned-offset form [Rn, #scaled*access_size]; Rn == 31 means SP. */
+// Scaled unsigned-offset form [Rn, #scaled*access_size]; Rn == 31 means SP.
 static inline uint32_t a64_enc_ldst_uimm(int size, int V, int opc, int Rt, int Rn, uint32_t scaled) {
     return ((uint32_t)size << 30) | (0x7u << 27) | ((uint32_t)V << 26) | (1u << 24) | ((uint32_t)opc << 22)
            | ((scaled & 0xfffu) << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rt;
@@ -661,19 +659,19 @@ static inline void a64_ldst_uimm(A64Asm* a, int size, int V, int opc, int Rt, in
     a64_track_gpr_load(a, size, V, opc, Rt);
 }
 
-/* Pack (size, V, opc) for unscaled load/store emitters. */
+// Pack (size, V, opc) for unscaled load/store emitters.
 static inline uint32_t a64_ldst_mode(int size, int V, int opc) {
     return ((uint32_t)size << 30) | ((uint32_t)V << 26) | ((uint32_t)opc << 22);
 }
 
-/* Unscaled signed-offset form [Rn, #imm9] (-256..+255, arbitrary alignment). */
+// Unscaled signed-offset form [Rn, #imm9] (-256..+255, arbitrary alignment).
 static inline void a64_ldst_simm9(A64Asm* a, uint32_t mode, int Rt, int Rn, int imm9) {
     a64_e32(a, mode | (0x7u << 27) | (((uint32_t)imm9 & 0x1ffu) << 12) | ((uint32_t)Rn << 5) | (uint32_t)Rt);
     a64_track_gpr_load(a, (int)(mode >> 30), (int)((mode >> 26) & 1u), (int)((mode >> 22) & 3u), Rt);
 }
 
-/* Signed-offset pair load/store [sp, #off] for 64-bit GPR (V=0, opc=2) or
- * 64-bit FP D-reg (V=1, opc=1); `off` must be 8-byte aligned in [-512, 504]. */
+// Signed-offset pair load/store [sp, #off] for 64-bit GPR (V=0, opc=2) or
+// 64-bit FP D-reg (V=1, opc=1); `off` must be 8-byte aligned in [-512, 504].
 static inline void a64_ldp_stp64_sp(A64Asm* a, int V, int is_load, int Rt, int Rt2, int32_t off) {
     uint32_t opc = V ? 1u : 2u;
     uint32_t imm7 = ((uint32_t)(off / 8)) & 0x7fu;
@@ -685,22 +683,22 @@ static inline void a64_ldp_stp64_sp(A64Asm* a, int V, int is_load, int Rt, int R
     }
 }
 
-/* Signed-offset pair load/store [sp, #off] for 128-bit Q-reg (V=1, opc=2);
- * `off` must be 16-byte aligned in [-1024, 1008]. */
+// Signed-offset pair load/store [sp, #off] for 128-bit Q-reg (V=1, opc=2);
+// `off` must be 16-byte aligned in [-1024, 1008].
 static inline void a64_ldp_stp128_sp(A64Asm* a, int is_load, int Rt, int Rt2, int32_t off) {
     uint32_t imm7 = ((uint32_t)(off / 16)) & 0x7fu;
     a64_e32(a, (2u << 30) | (0x5u << 27) | (1u << 26) | (0x2u << 23) | ((uint32_t)is_load << 22) | (imm7 << 15)
                    | ((uint32_t)Rt2 << 10) | (31u << 5) | (uint32_t)Rt);
 }
 
-/* Register-offset form [Rn, Wm, UXTW #0] — ADR 0006 §3 guest-memory containment. */
+// Register-offset form [Rn, Wm, UXTW #0] — ADR 0006 §3 guest-memory containment.
 static inline void a64_ldst_reg_uxtw(A64Asm* a, int size, int V, int opc, int Rt, int Rn, int Rm) {
     a64_e32(a, ((uint32_t)size << 30) | (0x7u << 27) | ((uint32_t)V << 26) | ((uint32_t)opc << 22) | (1u << 21)
                    | ((uint32_t)Rm << 16) | (0x2u << 13) | (0x2u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rt);
     a64_track_gpr_load(a, size, V, opc, Rt);
 }
 
-/* Post-index form [Rn], #imm9 (memset store loop). */
+// Post-index form [Rn], #imm9 (memset store loop).
 static inline void a64_ldst_post(A64Asm* a, int size, int V, int opc, int Rt, int Rn, int imm9) {
     a64_e32(a, ((uint32_t)size << 30) | (0x7u << 27) | ((uint32_t)V << 26) | ((uint32_t)opc << 22)
                    | (((uint32_t)imm9 & 0x1ffu) << 12) | (1u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rt);
@@ -708,14 +706,14 @@ static inline void a64_ldst_post(A64Asm* a, int size, int V, int opc, int Rt, in
     a64_track_gpr_load(a, size, V, opc, Rt);
 }
 
-/* PC-relative literal load: opc 0=32-bit, 1=64-bit, 2=128-bit (V=1). */
+// PC-relative literal load: opc 0=32-bit, 1=64-bit, 2=128-bit (V=1).
 static inline uint32_t a64_enc_ldr_lit(int opc, int V, int Rt, int32_t words) {
     return ((uint32_t)opc << 30) | (0x3u << 27) | ((uint32_t)V << 26) | (((uint32_t)words & 0x7ffffu) << 5)
            | (uint32_t)Rt;
 }
 
-/* Arbitrary SP-relative load/store supporting large frames (up to 16 MiB).
- * Uses `addr_tmp` ONLY when `off` exceeds the scaled 12-bit immediate range. */
+// Arbitrary SP-relative load/store supporting large frames (up to 16 MiB).
+// Uses `addr_tmp` ONLY when `off` exceeds the scaled 12-bit immediate range.
 static inline void a64_ldst_sp(A64Asm* a, int size, int V, int opc, unsigned scale, int Rt, int32_t off, int addr_tmp) {
     uint32_t uoff = (uint32_t)off;
     uint32_t scaled = uoff / scale;
@@ -726,18 +724,18 @@ static inline void a64_ldst_sp(A64Asm* a, int size, int V, int opc, unsigned sca
     uint32_t hi = (uoff >> 12) & 0xfffu;
     uint32_t lo = uoff & 0xfffu;
     if ((uoff >> 24) == 0 && (lo % scale) == 0) {
-        a64_addsub_imm(a, 1, 0, 0, addr_tmp, A64_SP, hi, 1); /* add tmp, sp, #hi, lsl #12 */
+        a64_addsub_imm(a, 1, 0, 0, addr_tmp, A64_SP, hi, 1); // add tmp, sp, #hi, lsl #12
         a64_ldst_uimm(a, size, V, opc, Rt, addr_tmp, lo / scale);
     } else {
         a64_mov_ri(a, addr_tmp, uoff);
         a64_e32(a, (1u << 31) | (0x0Bu << 24) | (1u << 21) | ((uint32_t)addr_tmp << 16) | (0x3u << 13) | (31u << 5)
-                       | (uint32_t)addr_tmp); /* add tmp, sp, tmp, uxtx */
+                       | (uint32_t)addr_tmp); // add tmp, sp, tmp, uxtx
         a64_gpr_set_zext(a, addr_tmp, 0u);
         a64_ldst_uimm(a, size, V, opc, Rt, addr_tmp, 0);
     }
 }
 
-/* ---- Scalar FP ----------------------------------------------------------- */
+// ---- Scalar FP -----------------------------------------------------------
 
 #define A64_FP_S 0
 #define A64_FP_D 1
@@ -766,7 +764,7 @@ static inline void a64_fp2(A64Asm* a, int type, int opcode, int Rd, int Rn, int 
                    | (0x2u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* Scalar FMADD Rd, Rn, Rm, Ra  (Rd = Ra + Rn * Rm). */
+// Scalar FMADD Rd, Rn, Rm, Ra  (Rd = Ra + Rn * Rm).
 static inline void a64_fmadd(A64Asm* a, int type, int Rd, int Rn, int Rm, int Ra) {
     a64_e32(a, (0x1Fu << 24) | ((uint32_t)type << 22) | ((uint32_t)Rm << 16) | ((uint32_t)Ra << 10)
                    | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -824,7 +822,7 @@ static inline void a64_fcsel(A64Asm* a, int type, int Rd, int Rn, int Rm, int co
 static inline void a64_fpint(A64Asm* a, int sf, int type, int rmode, int opcode, int Rd, int Rn) {
     a64_e32(a, ((uint32_t)sf << 31) | (0x1Eu << 24) | ((uint32_t)type << 22) | (1u << 21) | ((uint32_t)rmode << 19)
                    | ((uint32_t)opcode << 16) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
-    /* Opcodes 0/1 (FCVTZS/U), 4/5 (FCVTAS/U), and 6 (FMOV FP->GPR) write GPR Rd. */
+    // Opcodes 0/1 (FCVTZS/U), 4/5 (FCVTAS/U), and 6 (FMOV FP->GPR) write GPR Rd.
     if ((unsigned)opcode < 8u && (((1u << (unsigned)opcode) & 0x73u) != 0u)) {
         a64_gpr_set_zext(a, Rd, sf ? 0u : 32u);
     }
@@ -843,7 +841,7 @@ static inline void a64_fmov_s_to_w(A64Asm* a, int Rd, int Rn) {
     a64_fpint(a, 0, A64_FP_S, 0, 6, Rd, Rn);
 }
 
-/* ---- NEON (AdvSIMD) ------------------------------------------------------ */
+// ---- NEON (AdvSIMD) ------------------------------------------------------
 
 static inline void a64_simd3(A64Asm* a, int Q, int U, int size, int opcode, int Rd, int Rn, int Rm) {
     a64_e32(a, ((uint32_t)Q << 30) | ((uint32_t)U << 29) | (0x0Eu << 24) | ((uint32_t)size << 22) | (1u << 21)
@@ -855,20 +853,20 @@ static inline void a64_simd2(A64Asm* a, int Q, int U, int size, int opcode, int 
                    | ((uint32_t)opcode << 12) | (0x2u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* INS Vd.S[dl], Vn.S[sl] (ebits==32) or INS Vd.D[dl], Vn.D[sl] (ebits==64). */
+// INS Vd.S[dl], Vn.S[sl] (ebits==32) or INS Vd.D[dl], Vn.D[sl] (ebits==64).
 static inline void a64_ins_elt(A64Asm* a, unsigned ebits, int Rd, unsigned dlane, int Rn, unsigned slane) {
     uint32_t imm5 = (ebits == 64u) ? ((dlane << 4) | 8u) : ((dlane << 3) | 4u);
     uint32_t imm4 = (ebits == 64u) ? (slane << 3) : (slane << 2);
     a64_e32(a, 0x6E000400u | (imm5 << 16) | (imm4 << 11) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* INS Vd.S[dl], Wn (ebits==32) or INS Vd.D[dl], Xn (ebits==64). */
+// INS Vd.S[dl], Wn (ebits==32) or INS Vd.D[dl], Xn (ebits==64).
 static inline void a64_ins_gpr(A64Asm* a, unsigned ebits, int Rd, unsigned dlane, int Rn) {
     uint32_t imm5 = (ebits == 64u) ? ((dlane << 4) | 8u) : ((dlane << 3) | 4u);
     a64_e32(a, 0x4E001C00u | (imm5 << 16) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* UMOV Wd, Vn.S[lane] (ebits==32) or UMOV Xd, Vn.D[lane] (ebits==64). */
+// UMOV Wd, Vn.S[lane] (ebits==32) or UMOV Xd, Vn.D[lane] (ebits==64).
 static inline void a64_umov(A64Asm* a, unsigned ebits, int Rd, int Rn, unsigned lane) {
     int Q = (ebits == 64u) ? 1 : 0;
     uint32_t imm5 = (ebits == 64u) ? ((lane << 4) | 8u) : ((lane << 3) | 4u);
@@ -877,39 +875,39 @@ static inline void a64_umov(A64Asm* a, unsigned ebits, int Rd, int Rn, unsigned 
     a64_gpr_set_zext(a, Rd, (ebits == 32u) ? 32u : 0u);
 }
 
-/* Scalar DUP Sd, Vn.S[lane] (ebits==32) or DUP Dd, Vn.D[lane] (ebits==64).
- * Copies a single lane to lane 0 and zeroes all upper bits of Vd. */
+// Scalar DUP Sd, Vn.S[lane] (ebits==32) or DUP Dd, Vn.D[lane] (ebits==64).
+// Copies a single lane to lane 0 and zeroes all upper bits of Vd.
 static inline void a64_dup_scalar(A64Asm* a, unsigned ebits, int Rd, int Rn, unsigned lane) {
     uint32_t imm5 = (ebits == 64u) ? ((lane << 4) | 8u) : ((lane << 3) | 4u);
     a64_e32(a, 0x5E000400u | (imm5 << 16) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* Vector DUP Vd.<T>, Vn.<T>[lane] (broadcast). */
+// Vector DUP Vd.<T>, Vn.<T>[lane] (broadcast).
 static inline void a64_vdup_elt(A64Asm* a, int Q, unsigned ebits, int Rd, int Rn, unsigned lane) {
     uint32_t imm5 = (ebits == 64u) ? ((lane << 4) | 8u) : ((lane << 3) | 4u);
     a64_e32(a, ((uint32_t)Q << 30) | (0x0Eu << 24) | (imm5 << 16) | (1u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* Vector move (Q=1: 16B full move; Q=0: 8B move zeroing upper 64 bits). */
+// Vector move (Q=1: 16B full move; Q=0: 8B move zeroing upper 64 bits).
 static inline void a64_vmov(A64Asm* a, int Q, int Rd, int Rn) {
     if (Rd != Rn || !Q)
-        a64_simd3(a, Q, 0, 2, 0x03, Rd, Rn, Rn); /* orr Vd, Vn, Vn */
+        a64_simd3(a, Q, 0, 2, 0x03, Rd, Rn, Rn); // orr Vd, Vn, Vn
 }
 
 static inline void a64_vzero(A64Asm* a, int Rd) {
-    a64_simd3(a, 1, 1, 0, 0x03, Rd, Rd, Rd); /* eor Vd.16b, Vd.16b, Vd.16b */
+    a64_simd3(a, 1, 1, 0, 0x03, Rd, Rd, Rd); // eor Vd.16b, Vd.16b, Vd.16b
 }
 
 static inline void a64_vnot(A64Asm* a, int Q, int Rd, int Rn) {
-    a64_simd2(a, Q, 1, 0, 0x05, Rd, Rn); /* not Vd, Vn */
+    a64_simd2(a, Q, 1, 0, 0x05, Rd, Rn); // not Vd, Vn
 }
 
-/* NEON FMLA Vd.<T>, Vn.<T>, Vm.<T> (Vd = Vd + Vn * Vm). */
+// NEON FMLA Vd.<T>, Vn.<T>, Vm.<T> (Vd = Vd + Vn * Vm).
 static inline void a64_vfmla(A64Asm* a, int Q, int dbl, int Rd, int Rn, int Rm) {
     a64_simd3(a, Q, 0, dbl, 0x19, Rd, Rn, Rm);
 }
 
-/* NEON FMAXNM / FMINNM Vd.<T>, Vn.<T>, Vm.<T>. */
+// NEON FMAXNM / FMINNM Vd.<T>, Vn.<T>, Vm.<T>.
 static inline void a64_vfmaxnm(A64Asm* a, int Q, int dbl, int Rd, int Rn, int Rm) {
     a64_simd3(a, Q, 0, dbl, 0x18, Rd, Rn, Rm);
 }
@@ -918,12 +916,12 @@ static inline void a64_vfminnm(A64Asm* a, int Q, int dbl, int Rd, int Rn, int Rm
     a64_simd3(a, Q, 0, 2 | dbl, 0x18, Rd, Rn, Rm);
 }
 
-/* TBL Vd.16b, {Vn.16b (, Vn+1.16b if len==1)}, Vm.16b. Out-of-range index bytes yield 0. */
+// TBL Vd.16b, {Vn.16b (, Vn+1.16b if len==1)}, Vm.16b. Out-of-range index bytes yield 0.
 static inline void a64_vtbl(A64Asm* a, int len, int Rd, int Rn, int Rm) {
     a64_e32(a, 0x4E000000u | ((uint32_t)Rm << 16) | ((uint32_t)len << 13) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* EXT Vd.16b, Vn.16b, Vm.16b, #imm4 (byte extract across 2 vectors). */
+// EXT Vd.16b, Vn.16b, Vm.16b, #imm4 (byte extract across 2 vectors).
 static inline void a64_vext(A64Asm* a, int Q, int Rd, int Rn, int Rm, uint32_t imm4) {
     a64_e32(a, ((uint32_t)Q << 30) | (0x2Eu << 24) | ((uint32_t)Rm << 16) | ((imm4 & 0xfu) << 11) | ((uint32_t)Rn << 5)
                    | (uint32_t)Rd);
@@ -946,7 +944,7 @@ static inline void a64_vrev(A64Asm* a, int Q, int size, int U, int opc, int Rd, 
                    | ((uint32_t)opc << 12) | (2u << 10) | ((uint32_t)Rn << 5) | (uint32_t)Rd);
 }
 
-/* Packed integer / bitwise / float NEON helpers. */
+// Packed integer / bitwise / float NEON helpers.
 static inline void a64_vadd(A64Asm* a, int Q, int size, int Rd, int Rn, int Rm) {
     a64_simd3(a, Q, 0, size, 0x10, Rd, Rn, Rm);
 }
@@ -954,9 +952,9 @@ static inline void a64_vsub(A64Asm* a, int Q, int size, int Rd, int Rn, int Rm) 
     a64_simd3(a, Q, 1, size, 0x10, Rd, Rn, Rm);
 }
 static inline void a64_vmul_4s(A64Asm* a, int Rd, int Rn, int Rm) {
-    a64_simd3(a, 1, 0, 2, 0x13, Rd, Rn, Rm); /* mul Vd.4s, Vn.4s, Vm.4s */
+    a64_simd3(a, 1, 0, 2, 0x13, Rd, Rn, Rm); // mul Vd.4s, Vn.4s, Vm.4s
 }
-/* AdvSIMD shift by immediate (.4s when ebits==32, .2d when ebits==64). */
+// AdvSIMD shift by immediate (.4s when ebits==32, .2d when ebits==64).
 static inline void a64_vshift_imm(A64Asm* a, int U, uint32_t imm7, uint32_t opcode, int Rd, int Rn) {
     a64_e32(a, (1u << 30) | ((uint32_t)U << 29) | (0x0Fu << 24) | ((imm7 & 0x7fu) << 16) | (opcode << 11) | (1u << 10)
                    | ((uint32_t)Rn << 5) | (uint32_t)Rd);
@@ -970,7 +968,7 @@ static inline void a64_vushr_imm(A64Asm* a, unsigned ebits, int Rd, int Rn, unsi
 static inline void a64_vsshr_imm(A64Asm* a, unsigned ebits, int Rd, int Rn, unsigned shift) {
     a64_vshift_imm(a, 0, 2u * ebits - shift, 0x00u, Rd, Rn);
 }
-/* Vector integer compare a64_simd3 (U, opc) pairs (shared with k_icmp_info). */
+// Vector integer compare a64_simd3 (U, opc) pairs (shared with k_icmp_info).
 #define A64_VCM_EQ_U 1
 #define A64_VCM_EQ_OPC 0x11
 #define A64_VCM_GT_U 0
@@ -982,7 +980,7 @@ static inline void a64_vsshr_imm(A64Asm* a, unsigned ebits, int Rd, int Rn, unsi
 #define A64_VCM_HS_U 1
 #define A64_VCM_HS_OPC 0x07
 
-/* Vector FP rounding a64_simd2 (U, size_hi, opc) tuples (FRINTM/P/Z/I). */
+// Vector FP rounding a64_simd2 (U, size_hi, opc) tuples (FRINTM/P/Z/I).
 #define A64_VFRINTM_U 0
 #define A64_VFRINTM_SZHI 0
 #define A64_VFRINTM_OPC 0x19
@@ -1037,7 +1035,7 @@ static inline void a64_vorr(A64Asm* a, int Q, int Rd, int Rn, int Rm) {
 static inline void a64_veor(A64Asm* a, int Q, int Rd, int Rn, int Rm) {
     a64_simd3(a, Q, 1, 0, 0x03, Rd, Rn, Rm);
 }
-/* Vector conversions: SCVTF / UCVTF / FCVTZS / FCVTZU (2-reg misc). */
+// Vector conversions: SCVTF / UCVTF / FCVTZS / FCVTZU (2-reg misc).
 static inline void a64_vscvtf(A64Asm* a, int Q, int dbl, int Rd, int Rn) {
     a64_simd2(a, Q, 0, dbl, 0x1D, Rd, Rn);
 }
@@ -1051,10 +1049,10 @@ static inline void a64_vfcvtzu(A64Asm* a, int Q, int dbl, int Rd, int Rn) {
     a64_simd2(a, Q, 1, 2 | dbl, 0x1B, Rd, Rn);
 }
 static inline void a64_vfcvtn_2s(A64Asm* a, int Rd, int Rn) {
-    a64_simd2(a, 0, 0, 1, 0x16, Rd, Rn); /* fcvtn Vd.2s, Vn.2d */
+    a64_simd2(a, 0, 0, 1, 0x16, Rd, Rn); // fcvtn Vd.2s, Vn.2d
 }
 static inline void a64_vfcvtl_2d(A64Asm* a, int Rd, int Rn) {
-    a64_simd2(a, 0, 0, 1, 0x17, Rd, Rn); /* fcvtl Vd.2d, Vn.2s */
+    a64_simd2(a, 0, 0, 1, 0x17, Rd, Rn); // fcvtl Vd.2d, Vn.2s
 }
 static inline void a64_vfneg(A64Asm* a, int Q, int dbl, int Rd, int Rn) {
     a64_simd2(a, Q, 1, 2 | dbl, 0x0F, Rd, Rn);

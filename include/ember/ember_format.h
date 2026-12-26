@@ -70,7 +70,6 @@ static inline int ember_gen_is_incremental(u32 generator_id) {
 #define EMBER_SECT_TRKX 0x584B5254 // "TRKX" — optional extended tracker metadata & planar streams
 #define EMBER_SECT_EIR 0x30524945  // "EIR0" — custom register IR code payload (ADR 0005)
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // File header
 
 typedef struct {
@@ -88,7 +87,6 @@ typedef struct {
     u32 uncompressed_size; // logical size after decompression (== size when compression == NONE)
 } Ember_SectionEntry;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // INFO section (optional metadata)
 
 typedef struct {
@@ -97,7 +95,6 @@ typedef struct {
     char comment[128];
 } Ember_Info;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // META section
 
 typedef struct {
@@ -120,7 +117,6 @@ typedef struct {
     u32 va_buf_ofs;  // buf_ofs VA (buffer = va_buf_ofs + 4)
 } Ember_Meta;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // PDAT section — generic player data blob
 
 typedef struct {
@@ -128,7 +124,6 @@ typedef struct {
     u32 data_base_va; // original VA base (for debugging/reference)
 } Ember_PdatHeader;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // TRAK section — decoded tracker model (optional; tracker generators emit it)
 //
 // A self-contained, generator-agnostic decode of the synth's pattern/order data
@@ -164,7 +159,6 @@ typedef struct {
     u32 sample_rate;      // output sample rate (Hz)
 } Ember_TrakHeader;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // TRKX section — optional extended tracker metadata & planar streams
 //
 // Complements TRAK with per-channel display/capability bitmasks and separate
@@ -230,7 +224,6 @@ typedef struct {
     u32 flags;          // reserved, must be 0
 } Ember_TrkxHeader;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // EIR section — custom register IR code payload (ADR 0005)
 //
 // The sole code section. Layout on disk is Ember_EirHeader followed by the

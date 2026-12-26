@@ -4,7 +4,7 @@
 
 #include "ember_eir_jit_a64_internal.h"
 
-/* ---- Compare predicate tables -------------------------------------------- */
+// ---- Compare predicate tables --------------------------------------------
 
 typedef struct {
     uint8_t cc;
@@ -29,10 +29,10 @@ static const IcmpInfo s_icmp_info[10] = {
 };
 
 typedef struct {
-    int8_t cc; /* single NZCV condition, or -1 if cc_a|cc_b or constval */
+    int8_t cc; // single NZCV condition, or -1 if cc_a|cc_b or constval
     int8_t cc_a;
     int8_t cc_b;
-    int8_t constval; /* 0/1 or -1 */
+    int8_t constval; // 0/1 or -1
     uint8_t v_op1;
     uint8_t v_swap1;
     uint8_t v_op2;
@@ -60,13 +60,9 @@ static const FcmpInfo s_fcmp_info[16] = {
     [EIR_FCMP_TRUE - EIR_FCMP_FALSE] = { -1, -1, -1, 1, 0, 0, 0, 0, 0, 0 },
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static const IcmpInfo* icmp_info(uint8_t pred) {
     return &s_icmp_info[(pred <= EIR_ICMP_SLE) ? pred : 0u];
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static const FcmpInfo* fcmp_info(uint8_t pred) {
     if (pred < EIR_FCMP_FALSE || pred > EIR_FCMP_TRUE) {
@@ -75,9 +71,7 @@ static const FcmpInfo* fcmp_info(uint8_t pred) {
     return &s_fcmp_info[pred - EIR_FCMP_FALSE];
 }
 
-/* ---- Shared integer load-and-extend & NEON blend helpers ----------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Shared integer load-and-extend & NEON blend helpers -----------------
 
 void a64_jit_load_int_src_ext(A64Ctx* c, int dst_g, const A64ScalarSrc* s, unsigned bits, int is_signed) {
     if (s->is_imm) {
@@ -93,8 +87,6 @@ void a64_jit_load_int_src_ext(A64Ctx* c, int dst_g, const A64ScalarSrc* s, unsig
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_blend(A64Ctx* c, int Q, int dx, int m, int ar, int br) {
     if (m == dx) {
         a64_vbsl(&c->a, Q, dx, ar, br);
@@ -108,9 +100,7 @@ void a64_jit_emit_blend(A64Ctx* c, int Q, int dx, int m, int ar, int br) {
     }
 }
 
-/* ---- Scalar ICMP / FCMP flag emitters ------------------------------------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Scalar ICMP / FCMP flag emitters ------------------------------------
 
 static void emit_icmp_flags_word(A64Ctx* c, int sf, unsigned a_slot, const A64ScalarSrc* b) {
     int ap = a64_jit_int_operand(c, a_slot, A64_S0G);
@@ -121,8 +111,6 @@ static void emit_icmp_flags_word(A64Ctx* c, int sf, unsigned a_slot, const A64Sc
     int bp = a64_jit_int_operand(c, b->slot, A64_S1G);
     a64_addsub_reg(&c->a, sf, 1, 1, A64_ZR, ap, bp, 0, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int load_narrow_cmp_reg(A64Ctx* c, unsigned slot, int scratch, unsigned bits, int is_signed) {
     int p = a64_jit_int_operand(c, slot, scratch);
@@ -160,8 +148,6 @@ static int emit_icmp_flags(A64Ctx* c, uint8_t pred, unsigned oty_bits, unsigned 
     return ii->cc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_cset_and_track(A64Ctx* c, unsigned dst_slot, int r, int cc) {
     uint8_t prev_z = ((unsigned)r < 31u) ? c->a.gpr_zext[r] : 0u;
     size_t cset_at = c->a.len;
@@ -191,7 +177,7 @@ static void emit_fcmp_bool(A64Ctx* c, unsigned dst_slot, uint8_t pred, int is32,
         emit_cset_and_track(c, dst_slot, dst_g, fi->cc);
         return;
     }
-    /* Compound predicates (ONE, UEQ) cannot be represented by a single NZCV cc; keep cset. */
+    // Compound predicates (ONE, UEQ) cannot be represented by a single NZCV cc; keep cset.
     c->flags.valid = 0;
     a64_cset(&c->a, dst_g, fi->cc_a);
     a64_cset(&c->a, A64_S1G, fi->cc_b);
@@ -199,16 +185,12 @@ static void emit_fcmp_bool(A64Ctx* c, unsigned dst_slot, uint8_t pred, int is32,
     a64_jit_int_result_store(c, dst_slot, dst_g);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 typedef struct {
     int Q;
     int dbl;
     int ax;
     int bx;
 } VfcmpCtx;
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vfcmp_one(A64Asm* a, const VfcmpCtx* vc, int which, int swap, int Rd) {
     int Rn = swap ? vc->bx : vc->ax;
@@ -222,7 +204,7 @@ static void emit_vfcmp_one(A64Asm* a, const VfcmpCtx* vc, int which, int swap, i
     }
 }
 
-/* ---- FMT_CMP lowering ---------------------------------------------------- */
+// ---- FMT_CMP lowering ----------------------------------------------------
 
 typedef struct {
     EirType oty;
@@ -235,16 +217,12 @@ typedef struct {
     EirJitV128 vimm;
 } CmpOp;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_vec_fcmp_const(A64Ctx* c, unsigned dst, int constval) {
     uint64_t all = constval ? ~UINT64_C(0) : 0;
     int dx = a64_jit_vec_result_reg(c, dst, A64_S2X);
     a64_jit_set_vec_const(c, dx, (EirJitV128) { all, all });
     a64_jit_vec_result_store(c, dst, dx);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_fcmp_body(A64Ctx* c, const FcmpInfo* fi, const VfcmpCtx* vc, int half) {
     emit_vfcmp_one(&c->a, vc, fi->v_op1, fi->v_swap1, A64_S2X);
@@ -259,8 +237,6 @@ static void emit_vec_fcmp_body(A64Ctx* c, const FcmpInfo* fi, const VfcmpCtx* vc
         a64_vperm(&c->a, 1, 2, A64_PERM_ZIP1, A64_S2X, A64_S2X, A64_S2X);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_vec_fcmp(A64Ctx* c, const CmpOp* cm) {
     const FcmpInfo* fi = fcmp_info(cm->pred);
@@ -284,8 +260,6 @@ static int emit_vec_fcmp(A64Ctx* c, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_vec_icmp(A64Ctx* c, const CmpOp* cm) {
     if (cm->pred > EIR_ICMP_SLE) {
         return a64_jit_fail(c, "unhandled vector icmp predicate");
@@ -304,8 +278,6 @@ static int emit_vec_icmp(A64Ctx* c, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int fcmp_rhs_is_pos_zero(const CmpOp* cm, int is32) {
     if (!cm->b_imm) {
         return 0;
@@ -313,8 +285,6 @@ static int fcmp_rhs_is_pos_zero(const CmpOp* cm, int is32) {
     uint64_t lo = is32 ? (cm->vimm.lo & 0xffffffffull) : cm->vimm.lo;
     return lo == 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_scalar_fcmp_val(A64Ctx* c, const CmpOp* cm, int r) {
     int is32 = (cm->oty == EIR_T_F32);
@@ -328,8 +298,6 @@ static void emit_scalar_fcmp_val(A64Ctx* c, const CmpOp* cm, int r) {
     emit_fcmp_bool(c, cm->dst, cm->pred, is32, ax, bx, r);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_scalar_cmp(A64Ctx* c, EirOp op, const CmpOp* cm) {
     int r = a64_jit_int_result_reg(c, cm->dst);
     if (op == EIR_OP_ICMP) {
@@ -342,8 +310,6 @@ static int emit_scalar_cmp(A64Ctx* c, EirOp op, const CmpOp* cm) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_cmp_rhs_imm(A64Ctx* c, A64LowerCur* lc, EirType oty, int is_vec_class, CmpOp* cm) {
     if (!cm->b_imm) {
         return;
@@ -354,8 +320,6 @@ static void decode_cmp_rhs_imm(A64Ctx* c, A64LowerCur* lc, EirType oty, int is_v
         cm->iimm = (uint64_t)eir_jit_cur_sleb(&lc->ci);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_cmp(A64Ctx* c, A64LowerCur* lc) {
     EirOp op = lc->op;
@@ -380,9 +344,7 @@ int a64_jit_lower_cmp(A64Ctx* c, A64LowerCur* lc) {
     return emit_scalar_cmp(c, op, &cm);
 }
 
-/* ---- FMT_BR_CMP lowering ------------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- FMT_BR_CMP lowering -------------------------------------------------
 
 static void emit_br_fcmp_cc(A64Ctx* c, const FcmpInfo* fi, uint32_t t, uint32_t fl, uint32_t blk) {
     if (fi->cc >= 0) {
@@ -392,8 +354,6 @@ static void emit_br_fcmp_cc(A64Ctx* c, const FcmpInfo* fi, uint32_t t, uint32_t 
     a64_jit_emit_branch(c, fi->cc_a, t);
     a64_jit_emit_branch_pair(c, fi->cc_b, t, fl, blk);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_br_fcmp(A64Ctx* c, const CmpOp* cm, uint32_t t, uint32_t fl, uint32_t blk) {
     const FcmpInfo* fi = fcmp_info(cm->pred);
@@ -419,8 +379,6 @@ static int emit_br_fcmp(A64Ctx* c, const CmpOp* cm, uint32_t t, uint32_t fl, uin
     emit_br_fcmp_cc(c, fi, t, fl, blk);
     return 1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_emit_br_icmp_cbz(A64Ctx* c, const CmpOp* cm, uint32_t t, uint32_t fl, uint32_t blk) {
     if (!cm->b_imm || (cm->pred != EIR_ICMP_EQ && cm->pred != EIR_ICMP_NE)) {

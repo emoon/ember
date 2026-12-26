@@ -4,8 +4,6 @@
 
 #include "ember_eir_jit_x64_internal.h"
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static size_t emit_jcc32_hole(X64Ctx* c, uint8_t cc) {
     x64_e8(&c->a, 0x0F);
     x64_e8(&c->a, (uint8_t)(0x80u + (cc & 0xFu)));
@@ -14,10 +12,8 @@ static size_t emit_jcc32_hole(X64Ctx* c, uint8_t cc) {
     return at;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_exp2_horner_body(X64Ctx* c) {
-    /* xmm14 = xf, xmm15 = {x2, x2}, xmm12 = {even, odd}. */
+    // xmm14 = xf, xmm15 = {x2, x2}, xmm12 = {even, odd}.
     x64_movaps_rr(&c->a, X64_S1X, X64_S0X);
     x64_sse_rr(&c->a, 0xF2, 0, 0x59, X64_S1X, X64_S1X);
     x64_sse_rr(&c->a, 0x66, 0, 0x14, X64_S1X, X64_S1X);
@@ -34,11 +30,9 @@ static void emit_exp2_horner_body(X64Ctx* c) {
     x64_sse_rr(&c->a, 0xF2, 0, 0x58, X64_S2X, X64_S3X);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_emit_exp2_stub(X64Ctx* c) {
-    /* Zero-clobber scalar exp2.f64 stub matching eir_inline_exp2: input/output
-     * in X64_S0X (xmm14); touches only X64_S0X..S3X, X64_S0G (r11), RFLAGS. */
+    // Zero-clobber scalar exp2.f64 stub matching eir_inline_exp2: input/output
+    // in X64_S0X (xmm14); touches only X64_S0X..S3X, X64_S0G (r11), RFLAGS.
     x64_jit_sse_pool(c, 0x66, 0x2E, X64_S0X, (EirJitV128) { eir_jit_f64_to_u64(-1023.0), 0 });
     size_t j_nan = emit_jcc32_hole(c, 0xAu);
     size_t j_lo = emit_jcc32_hole(c, 0x6u);
@@ -73,7 +67,7 @@ void x64_jit_emit_exp2_stub(X64Ctx* c) {
     x64_e8(&c->a, 0xC3);
 }
 
-/* ---- Zero-clobber sin.f64 / cos.f64 stub --------------------------------- */
+// ---- Zero-clobber sin.f64 / cos.f64 stub ---------------------------------
 
 static size_t emit_x64_sincos_cancel_check(X64Ctx* c, int* out_use_tls) {
     int64_t tls_off = 0;
@@ -240,12 +234,10 @@ static void emit_x64_sin_poly(X64Ctx* c) {
     stub_alu(c, 0xF259u, X64_S0X, X64_S0X, src_reg(X64_S2X));
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void x64_jit_emit_sincos_stub(X64Ctx* c) {
-    /* Zero-clobber scalar sin.f64 / cos.f64 stub matching eir_inline_sin_body:
-     * input/output in X64_S0X (xmm14); touches only X64_S0X..S3X, X64_S0G (r11),
-     * and RFLAGS; preserves all 12 EIR INT and 12 EIR VEC hardware slots. */
+    // Zero-clobber scalar sin.f64 / cos.f64 stub matching eir_inline_sin_body:
+    // input/output in X64_S0X (xmm14); touches only X64_S0X..S3X, X64_S0G (r11),
+    // and RFLAGS; preserves all 12 EIR INT and 12 EIR VEC hardware slots.
     if (c->math_stubs_used & X64_STUB_BIT(X64_STUB_COS)) {
         c->math_stub_off[X64_STUB_COS] = c->a.len;
         stub_alu(c, 0xF258u, X64_S0X, X64_S0X, src_sc(EIR_SIN_C_HALF_PI));

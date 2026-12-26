@@ -7,10 +7,10 @@
 
 #include <stdlib.h>
 
-/* INT slots 0..9 -> AAPCS64 callee-saved x19..x27, x29; 10..23 -> caller-saved x0..x13. */
+// INT slots 0..9 -> AAPCS64 callee-saved x19..x27, x29; 10..23 -> caller-saved x0..x13.
 const int a64_int_slot[A64_NINT_REG] = {
-    19, 20, 21, 22, 23, 24, 25, 26, 27, 29,                 /* 0..9:  callee-saved */
-    0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, /* 10..23: caller-saved */
+    19, 20, 21, 22, 23, 24, 25, 26, 27, 29,                 // 0..9:  callee-saved
+    0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, // 10..23: caller-saved
 };
 
 const A64LdstDesc a64_ldst_desc[7] = {
@@ -19,9 +19,7 @@ const A64LdstDesc a64_ldst_desc[7] = {
     [A64_LDST_Q] = { 0, 1, 3, 2, 16 },
 };
 
-/* ---- SP load/store & immediate add/sub/cmp helpers ----------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- SP load/store & immediate add/sub/cmp helpers -----------------------
 
 A64LdstKind a64_jit_ldst_kind_for_type(EirType ty) {
     if (eir_type_class(ty) == EIR_RC_VEC) {
@@ -40,27 +38,19 @@ A64LdstKind a64_jit_ldst_kind_for_type(EirType ty) {
     return (bits == 32u) ? A64_LDST_W : A64_LDST_X;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_ldst_sp(A64Asm* a, A64LdstKind k, int is_load, int Rt, int32_t off) {
     const A64LdstDesc* d = &a64_ldst_desc[k];
     int addr_tmp = (!d->V && Rt == A64_S3G) ? A64_S2G : A64_S3G;
     a64_ldst_sp(a, d->size, d->V, is_load ? d->load_opc : d->store_opc, d->nb, Rt, off, addr_tmp);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_ldr_sp(A64Asm* a, A64LdstKind k, int Rt, int32_t off) {
     a64_jit_ldst_sp(a, k, 1, Rt, off);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_str_sp(A64Asm* a, A64LdstKind k, int Rt, int32_t off) {
     a64_jit_ldst_sp(a, k, 0, Rt, off);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_emit_addsub_imm12(A64Asm* a, const A64AddSubImm* op, int sub, int setflags, uint64_t val) {
     if (val <= 0xfffu) {
@@ -87,14 +77,10 @@ static void emit_addsub_imm_core(A64Ctx* c, const A64AddSubImm* op, int setflags
     a64_addsub_reg(&c->a, op->sf, op->sub, setflags, op->rd, op->rn, rhs, 0, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_cmp_imm(A64Ctx* c, int sf, int rn, uint64_t imm, int tmp) {
     A64AddSubImm op = { sf, 1, A64_ZR, rn, tmp };
     emit_addsub_imm_core(c, &op, 1, imm);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_emit_addsub_imm_val(A64Ctx* c, const A64AddSubImm* op, uint64_t imm) {
     uint64_t u = op->sf ? imm : (imm & 0xffffffffull);
@@ -104,8 +90,6 @@ void a64_jit_emit_addsub_imm_val(A64Ctx* c, const A64AddSubImm* op, uint64_t imm
     }
     emit_addsub_imm_core(c, op, 0, u);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int try_emit_logic_imm_zero(A64Ctx* c, const A64LogicImm* op) {
     if (op->opc == 0) {
@@ -122,7 +106,7 @@ static int try_emit_logic_imm_all(A64Ctx* c, const A64LogicImm* op) {
         return 1;
     }
     if (op->opc == 1) {
-        a64_mov_wide(&c->a, op->sf, 0, op->rd, 0, 0); /* movn rd, #0 == all-ones */
+        a64_mov_wide(&c->a, op->sf, 0, op->rd, 0, 0); // movn rd, #0 == all-ones
         return 1;
     }
     return 0;
@@ -152,9 +136,7 @@ void a64_jit_emit_logic_imm(A64Ctx* c, const A64LogicImm* op, uint64_t imm) {
     }
 }
 
-/* ---- Live NZCV flag tracking (compare -> select / br_cond) --------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Live NZCV flag tracking (compare -> select / br_cond) ---------------
 
 int a64_jit_flags_match_slot(const A64Ctx* c, unsigned slot, int* out_cc) {
     if (!c->flags.valid || c->flags.nzcv_gen != c->a.nzcv_gen) {
@@ -172,8 +154,6 @@ int a64_jit_flags_match_slot(const A64Ctx* c, unsigned slot, int* out_cc) {
     return 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_flags_set(A64Ctx* c, unsigned dst_slot, int cc, size_t cset_at, uint8_t prev_zext) {
     unsigned loc = a64_int_loc(c, dst_slot);
     int pr = a64_phys_int_reg(loc);
@@ -185,8 +165,6 @@ void a64_jit_flags_set(A64Ctx* c, unsigned dst_slot, int cc, size_t cset_at, uin
     c->flags.cset_at = cset_at;
     c->flags.cset_prev_zext = prev_zext;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_flags_rewind_cset(A64Ctx* c) {
     int pr = a64_phys_int_reg(c->flags.loc);
@@ -201,9 +179,7 @@ void a64_jit_flags_rewind_cset(A64Ctx* c) {
     c->flags.valid = 0;
 }
 
-/* ---- INT slot access & extension helpers --------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- INT slot access & extension helpers ---------------------------------
 
 static void xfer_int_loc(A64Ctx* c, int reg, unsigned loc, int is_load, int width32) {
     if (!is_load && c->flags.valid && loc == c->flags.loc) {
@@ -227,25 +203,17 @@ static void xfer_int_slot(A64Ctx* c, int reg, unsigned slot, int is_load, int wi
     xfer_int_loc(c, reg, a64_int_loc(c, slot), is_load, width32);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_load_int_slot(A64Ctx* c, int into, unsigned slot) {
     xfer_int_slot(c, into, slot, 1, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_load_int_slot32(A64Ctx* c, int into, unsigned slot) {
     xfer_int_slot(c, into, slot, 1, 1);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_store_int_slot(A64Ctx* c, unsigned slot, int from) {
     xfer_int_slot(c, from, slot, 0, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_int_operand(A64Ctx* c, unsigned slot, int scratch) {
     int p = a64_int_slot_phys(c, slot);
@@ -256,22 +224,16 @@ int a64_jit_int_operand(A64Ctx* c, unsigned slot, int scratch) {
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int a64_jit_int_result_reg(const A64Ctx* c, unsigned dst) {
     int p = a64_int_slot_phys(c, dst);
     return (p >= 0) ? p : A64_S0G;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_int_result_store(A64Ctx* c, unsigned dst, int r) {
     if (r == A64_S0G) {
         a64_jit_store_int_slot(c, dst, A64_S0G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_zext_reg(A64Ctx* c, int r, unsigned bits) {
     if (bits >= 64u || a64_gpr_is_zext(&c->a, r, bits)) {
@@ -284,23 +246,17 @@ void a64_jit_zext_reg(A64Ctx* c, int r, unsigned bits) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_sext_reg(A64Ctx* c, int r, unsigned bits) {
     if (bits < 64u) {
         a64_sbfx_w(&c->a, r, r, bits);
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_mask_reg(A64Ctx* c, int r, unsigned bits) {
     a64_jit_zext_reg(c, r, bits);
 }
 
-/* ---- Hoisted INT / VEC / FP constant materializers ----------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Hoisted INT / VEC / FP constant materializers -----------------------
 
 int a64_jit_hoist_int_slot(const A64Ctx* c, uint64_t val) {
     for (uint32_t k = 0; k < c->cur_licm.int_count; k++) {
@@ -311,14 +267,10 @@ int a64_jit_hoist_int_slot(const A64Ctx* c, uint64_t val) {
     return -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int hoist_int_reg(const A64Ctx* c, uint64_t val) {
     int slot = a64_jit_hoist_int_slot(c, val);
     return (slot >= 0) ? a64_int_slot[slot] : -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_int_const_reg(A64Ctx* c, uint64_t val, int scratch) {
     int hr = hoist_int_reg(c, val);
@@ -329,8 +281,6 @@ int a64_jit_int_const_reg(A64Ctx* c, uint64_t val, int scratch) {
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_set_int_const(A64Ctx* c, int rd, uint64_t val) {
     int hr = hoist_int_reg(c, val);
     if (hr >= 0) {
@@ -339,8 +289,6 @@ void a64_jit_set_int_const(A64Ctx* c, int rd, uint64_t val) {
     }
     a64_mov_ri(&c->a, rd, val);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_hoist_fp_reg(const A64Ctx* c, uint64_t bits, int is32) {
     uint64_t lo = is32 ? (bits & 0xffffffffull) : bits;
@@ -352,8 +300,6 @@ int a64_jit_hoist_fp_reg(const A64Ctx* c, uint64_t bits, int is32) {
     return -1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int a64_jit_hoist_v128_reg(const A64Ctx* c, EirJitV128 v) {
     for (uint32_t k = 0; k < c->cur_licm.v128_count; k++) {
         if (c->cur_licm.v128s[k].val.lo == v.lo && c->cur_licm.v128s[k].val.hi == v.hi) {
@@ -362,8 +308,6 @@ int a64_jit_hoist_v128_reg(const A64Ctx* c, EirJitV128 v) {
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_set_fp_const_raw(A64Ctx* c, int vd, uint64_t bits, int is32) {
     uint64_t lo = is32 ? (bits & 0xffffffffull) : bits;
@@ -379,8 +323,6 @@ void a64_jit_set_fp_const_raw(A64Ctx* c, int vd, uint64_t bits, int is32) {
     a64_jit_pool_ldr(c, is32 ? 0 : 1, vd, (EirJitV128) { lo, 0 });
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_set_fp_const(A64Ctx* c, int vd, uint64_t bits, int is32) {
     int hr = a64_jit_hoist_fp_reg(c, bits, is32);
     if (hr >= 0) {
@@ -390,8 +332,6 @@ void a64_jit_set_fp_const(A64Ctx* c, int vd, uint64_t bits, int is32) {
     a64_jit_set_fp_const_raw(c, vd, bits, is32);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void set_vec_const_raw(A64Ctx* c, int vd, EirJitV128 v) {
     if (v.lo == 0 && v.hi == 0) {
         a64_vzero(&c->a, vd);
@@ -399,8 +339,6 @@ static void set_vec_const_raw(A64Ctx* c, int vd, EirJitV128 v) {
     }
     a64_jit_pool_ldr(c, 2, vd, v);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_vec_const_reg(A64Ctx* c, EirJitV128 v, int scratch) {
     int hr = a64_jit_hoist_v128_reg(c, v);
@@ -410,8 +348,6 @@ int a64_jit_vec_const_reg(A64Ctx* c, EirJitV128 v, int scratch) {
     set_vec_const_raw(c, scratch, v);
     return scratch;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_vec_or_fp_const_reg(A64Ctx* c, EirType ty, EirJitV128 v, int scratch) {
     if (eir_type_is_vec(ty)) {
@@ -426,8 +362,6 @@ int a64_jit_vec_or_fp_const_reg(A64Ctx* c, EirType ty, EirJitV128 v, int scratch
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_set_vec_const(A64Ctx* c, int vd, EirJitV128 v) {
     int hr = a64_jit_hoist_v128_reg(c, v);
     if (hr >= 0) {
@@ -436,8 +370,6 @@ void a64_jit_set_vec_const(A64Ctx* c, int vd, EirJitV128 v) {
     }
     set_vec_const_raw(c, vd, v);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void xfer_vec_loc(A64Ctx* c, int reg, unsigned loc, int is_load) {
     int p = a64_phys_vec_reg(loc);
@@ -457,19 +389,13 @@ static void xfer_vec_slot(A64Ctx* c, int reg, unsigned slot, int is_load) {
     xfer_vec_loc(c, reg, a64_vec_loc(c, slot), is_load);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_load_vec_slot(A64Ctx* c, int into, unsigned slot) {
     xfer_vec_slot(c, into, slot, 1);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_store_vec_slot(A64Ctx* c, unsigned slot, int from) {
     xfer_vec_slot(c, from, slot, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_vec_operand(A64Ctx* c, unsigned slot, int scratch) {
     int p = a64_vec_slot_phys(c, slot);
@@ -480,14 +406,10 @@ int a64_jit_vec_operand(A64Ctx* c, unsigned slot, int scratch) {
     return scratch;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int a64_jit_vec_result_reg(const A64Ctx* c, unsigned dst, int fallback) {
     int p = a64_vec_slot_phys(c, dst);
     return (p >= 0) ? p : fallback;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_vec_result_store(A64Ctx* c, unsigned dst, int r) {
     int p = a64_vec_slot_phys(c, dst);
@@ -497,8 +419,6 @@ void a64_jit_vec_result_store(A64Ctx* c, unsigned dst, int r) {
         a64_vmov(&c->a, 1, p, r);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 EirJitV128 a64_jit_read_imm_v128(A64Ctx* c, EirJitCur* ci, EirType ty) {
     uint64_t idx = eir_jit_cur_uleb(ci);
@@ -513,8 +433,6 @@ EirJitV128 a64_jit_read_imm_v128(A64Ctx* c, EirJitCur* ci, EirType ty) {
     }
     return r;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 EirJitV128 a64_jit_read_imm_vec_or_fp(A64Ctx* c, EirJitCur* ci, EirType ty) {
     if (eir_type_is_vec(ty)) {
@@ -540,9 +458,7 @@ EirJitV128 a64_jit_read_imm_vec_or_fp(A64Ctx* c, EirJitCur* ci, EirType ty) {
     return r;
 }
 
-/* ---- Live-mask-driven caller save/restore -------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Live-mask-driven caller save/restore --------------------------------
 
 static unsigned collect_mask_slots(uint32_t mask, unsigned limit, unsigned* out) {
     unsigned n = 0;
@@ -554,13 +470,9 @@ static unsigned collect_mask_slots(uint32_t mask, unsigned limit, unsigned* out)
     return n;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int can_pair_csave(int32_t off0, int32_t off1, int32_t step, int32_t max_off) {
     return off1 == off0 + step && off0 >= 0 && off0 <= max_off && (off0 & (step - 1)) == 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void transfer_live_int_mask(A64Ctx* c, uint32_t im, int is_load) {
     unsigned active[A64_NINT_REG];
@@ -575,8 +487,6 @@ static void transfer_live_int_mask(A64Ctx* c, uint32_t im, int is_load) {
         a64_jit_ldst_sp(&c->a, A64_LDST_X, is_load, a64_int_slot[s0], off0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void transfer_live_vec128_mask(A64Ctx* c, uint32_t vm, int is_load) {
     unsigned active[A64_NVEC_REG];
@@ -611,14 +521,10 @@ static void transfer_live_vec_mask(A64Ctx* c, uint32_t vm, int is_load) {
     transfer_live_vec64_mask(c, vm & c->cur_scalar_vec_hw_mask, is_load);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void transfer_live_mask(A64Ctx* c, uint32_t im, uint32_t vm, int is_load) {
     transfer_live_int_mask(c, im, is_load);
     transfer_live_vec_mask(c, vm, is_load);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint32_t a64_c_abi_vec_mask(const A64Ctx* c, uint64_t vec_mask) {
     uint32_t vm = (uint32_t)(vec_mask & A64_ALL_HW_VEC_MASK);
@@ -629,7 +535,7 @@ void a64_jit_emit_prologue_hoists(A64Ctx* c) {
     for (uint32_t k = 0; k < c->cur_licm.page_count; k++) {
         int pr = a64_int_slot[c->cur_licm.pages[k].slot];
         a64_mov_ri(&c->a, pr, c->cur_licm.pages[k].page_va);
-        a64_addsub_reg(&c->a, 1, 0, 0, pr, HB, pr, 0, 0); /* add x_page, x28, x_page */
+        a64_addsub_reg(&c->a, 1, 0, 0, pr, HB, pr, 0, 0); // add x_page, x28, x_page
     }
     for (uint32_t k = 0; k < c->cur_licm.int_count; k++) {
         a64_mov_ri(&c->a, a64_int_slot[c->cur_licm.ints[k].slot], c->cur_licm.ints[k].val);
@@ -648,8 +554,6 @@ void a64_jit_emit_prologue_hoists(A64Ctx* c) {
     c->hoists_saved = 1;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_save_live_mask(A64Ctx* c, uint64_t int_mask, uint64_t vec_mask, int c_abi) {
     uint32_t im = (uint32_t)(int_mask & A64_ALL_HW_INT_MASK);
     uint32_t vm = (uint32_t)(vec_mask & A64_ALL_HW_VEC_MASK);
@@ -664,8 +568,6 @@ void a64_jit_save_live_mask(A64Ctx* c, uint64_t int_mask, uint64_t vec_mask, int
     transfer_live_mask(c, im, vm, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_restore_live_mask(A64Ctx* c, uint64_t int_mask, uint64_t vec_mask, uint32_t skip_int, uint32_t skip_vec,
                                int c_abi) {
     uint32_t im = (uint32_t)(int_mask & A64_ALL_HW_INT_MASK) & ~skip_int;
@@ -677,9 +579,7 @@ void a64_jit_restore_live_mask(A64Ctx* c, uint64_t int_mask, uint64_t vec_mask, 
     transfer_live_mask(c, im, vm, 1);
 }
 
-/* ---- Stack-free O(n) parallel-copy engine (physical location space) ------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Stack-free O(n) parallel-copy engine (physical location space) ------
 
 static void emit_vec_move_imm(A64Ctx* c, const A64PcopyOp* mv, int dp, int tmp_x) {
     EirJitV128 v = { mv->imm_lo, (mv->ty == EIR_T_V2F32) ? 0 : mv->imm_hi };
@@ -691,8 +591,6 @@ static void emit_vec_move_imm(A64Ctx* c, const A64PcopyOp* mv, int dp, int tmp_x
         a64_jit_set_fp_const(c, dp, mv->imm_lo, mv->ty == EIR_T_F32);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_move_reg_mem(A64Ctx* c, const A64PcopyOp* mv, int dp, int sp, int half, int tmp_x) {
     A64LdstKind sldk = (half || a64_phys_vec_spill_is_scalar(c, mv->src)) ? A64_LDST_D : A64_LDST_Q;
@@ -713,8 +611,6 @@ static void emit_vec_move_reg_mem(A64Ctx* c, const A64PcopyOp* mv, int dp, int s
         a64_jit_str_sp(&c->a, dldk, tmp_x, a64_phys_vec_home_off(c, mv->dst));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_vec_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_x) {
     int dp = a64_phys_vec_reg(mv->dst);
@@ -739,8 +635,6 @@ static void emit_vec_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_x) {
     emit_vec_move_reg_mem(c, mv, dp, a64_phys_vec_reg(mv->src), half, tmp_x);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_int_self_mask(A64Ctx* c, unsigned loc, unsigned bits, int dp, int tr) {
     if (bits >= 64u) {
         return;
@@ -753,8 +647,6 @@ static void emit_int_self_mask(A64Ctx* c, unsigned loc, unsigned bits, int dp, i
         xfer_int_loc(c, tr, loc, 0, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_int_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_g) {
     unsigned bits = eir_type_bits(mv->ty);
@@ -784,8 +676,6 @@ static void emit_int_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_g) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_single_move(A64Ctx* c, const A64PcopyOp* mv, int tmp_g, int tmp_x) {
     if (mv->is_vec) {
         emit_vec_single_move(c, mv, tmp_x);
@@ -803,8 +693,6 @@ static void a64_pcopy_emit_move_cb(void* ud, const EirJitPcopyOp* mv, int scratc
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void a64_pcopy_save_head_cb(void* ud, int is_vec, unsigned loc) {
     A64Ctx* c = (A64Ctx*)ud;
     if (is_vec) {
@@ -813,8 +701,6 @@ static void a64_pcopy_save_head_cb(void* ud, int is_vec, unsigned loc) {
         xfer_int_loc(c, A64_S0G, loc, 1, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void a64_pcopy_store_head_cb(void* ud, const EirJitPcopyOp* op) {
     A64Ctx* c = (A64Ctx*)ud;
@@ -828,8 +714,6 @@ static void a64_pcopy_store_head_cb(void* ud, const EirJitPcopyOp* op) {
     a64_jit_mask_reg(c, A64_S0G, eir_type_bits(op->ty));
     xfer_int_loc(c, A64_S0G, op->dst, 0, 0);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_emit_pcopy_moves(A64Ctx* c, const A64PcopyOp* mv, unsigned n) {
     static const EirJitPcopyOps k_ops = {
@@ -846,8 +730,6 @@ int a64_jit_emit_pcopy_moves(A64Ctx* c, const A64PcopyOp* mv, unsigned n) {
     }
     return c->failed ? -1 : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static A64PcopyOp decode_one_pcopy(A64Ctx* c, A64LowerCur* lc) {
     uint8_t desc = eir_jit_cur_u8(&lc->co);
@@ -870,8 +752,6 @@ static A64PcopyOp decode_one_pcopy(A64Ctx* c, A64LowerCur* lc) {
     unsigned sloc = is_imm ? 0 : (is_vec ? a64_vec_loc(c, src) : a64_int_loc(c, src));
     return (A64PcopyOp) { is_vec, mt, dloc, is_imm, sloc, ilo, ihi };
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int a64_jit_lower_pcopy(A64Ctx* c, A64LowerCur* lc) {
     uint64_t count = eir_jit_cur_uleb(&lc->ci);

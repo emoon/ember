@@ -106,7 +106,7 @@ typedef struct {
     const EirVal* ops;
 } EirValEvalReq;
 
-/* ---- Inline cursor & bit/vector helpers ---------------------------------- */
+// ---- Inline cursor & bit/vector helpers ----------------------------------
 
 static inline void cur_init(EirCur* c, const uint8_t* base, uint32_t off, uint32_t len) {
     eir_cur_init(c, base, off, len);
@@ -229,7 +229,7 @@ static inline int mem_ok(const EirExecCtx* ctx, uint64_t addr, uint64_t n) {
 
 static inline unsigned type_mem_bytes(EirType t) {
     unsigned nb = eir_type_bits(t) / 8u;
-    return nb ? nb : 1u; /* i1 occupies 1 byte */
+    return nb ? nb : 1u; // i1 occupies 1 byte
 }
 
 static inline void load_sig(const EirModule* m, uint32_t si, EirSigEntry* out) {
@@ -240,14 +240,14 @@ static inline void load_func(const EirModule* m, uint32_t fi, EirFuncEntry* out)
     memcpy(out, m->ftab + (size_t)fi * sizeof(EirFuncEntry), sizeof(EirFuncEntry));
 }
 
-/* ---- Core error & function execution (ember_eir_interp.c) --------------- */
+// ---- Core error & function execution (ember_eir_interp.c) ---------------
 
 int eir_ifail(char* err, size_t errlen, const char* msg);
 int eir_ifailf(char* err, size_t errlen, const char* fmt, ...);
 int eir_interp_run_function(const EirModule* m, uint32_t fi, EirExecCtx* ctx, const EirCallArgs* args,
                              RetVals* out_rets, EirRunEnv* env);
 
-/* ---- Math, cmp, and FMT_VAL evaluators (ember_eir_interp_math.c) -------- */
+// ---- Math, cmp, and FMT_VAL evaluators (ember_eir_interp_math.c) --------
 
 double eir_interp_math_f64(uint8_t callee, double a, double b, int ftz);
 float eir_interp_math_f32(uint8_t callee, float a, float b, int ftz);
@@ -257,7 +257,7 @@ int eir_interp_eval_fcmp_f32(uint8_t pred, float a, float b, int ftz);
 int eir_interp_eval_scalar_cmp(int is_fcmp, EirType oty, uint8_t pred, EirVal lhs, EirVal rhs, int ftz);
 int eir_interp_exec_val(EirStepCtx* s, const EirValEvalReq* req);
 
-/* ---- Stream decode & instruction dispatch (ember_eir_interp_ops.c) ------ */
+// ---- Stream decode & instruction dispatch (ember_eir_interp_ops.c) ------
 
 EirVal eir_val_read_typed_imm(const EirModule* m, EirCur* ci, EirType ty);
 int eir_val_check_slot(const EirStepCtx* s, EirRegClass cls, unsigned slot, const char* what);
@@ -265,7 +265,7 @@ int eir_val_read_typed_slot(const EirStepCtx* s, EirType ty, unsigned slot, int 
 int eir_val_decode_typed_operand(EirStepCtx* s, EirType ty, int is_imm, int mask_int, EirVal* out, const char* what);
 int eir_interp_step(EirStepCtx* s);
 
-/* ---- Call handlers (ember_eir_interp_call.c) ---------------------------- */
+// ---- Call handlers (ember_eir_interp_call.c) ----------------------------
 
 int eir_interp_step_call_math(EirStepCtx* s);
 int eir_interp_step_call_runtime(EirStepCtx* s);

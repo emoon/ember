@@ -1,12 +1,10 @@
-/*
- * ember_player_eir.c — Ember player backed by EIR (JIT + C interpreter)
- *
- * Manages guest flat-memory lifecycle, external gm.dls seeding (ADR 0007),
- * HOST_COMMIT(frames) paced streaming and cooperative cancellation (ADR 0009),
- * and full-song draining. Execution glue lives in ember_player_backend.c,
- * modulo ring readback & scopes in ember_player_ring.c, and seeking in
- * ember_player_seek.c.
- */
+// ember_player_eir.c — Ember player backed by EIR (JIT + C interpreter)
+//
+// Manages guest flat-memory lifecycle, external gm.dls seeding (ADR 0007),
+// HOST_COMMIT(frames) paced streaming and cooperative cancellation (ADR 0009),
+// and full-song draining. Execution glue lives in ember_player_backend.c,
+// modulo ring readback & scopes in ember_player_ring.c, and seeking in
+// ember_player_seek.c.
 
 #include "ember_format.h"
 #include "ember_player_state.h"
@@ -16,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* ---- Ring-pacing & guest-memory helpers ---- */
+// ---- Ring-pacing & guest-memory helpers ----
 
 static uint32_t player_initial_commit_margin(const EirPlayerState* state) {
     uint32_t min_ring = player_min_ring_frames(state);
@@ -30,11 +28,11 @@ static uint32_t player_clamp_lead_frames(const EirPlayerState* state, uint32_t d
     uint32_t min_ring = player_min_ring_frames(state);
     uint32_t sr = state->song->meta.sample_rate ? state->song->meta.sample_rate : 44100u;
     if (desired == 0)
-        desired = sr + (sr / 2u); /* ~1.5 s default target */
+        desired = sr + (sr / 2u); // ~1.5 s default target
     if (min_ring == 0)
         return desired;
-    /* Keep at least 25% of the smallest ring (or 50% for tiny test rings <16k)
-     * as trailing history behind playback_read_frame for scopes + in-flight chunk. */
+    // Keep at least 25% of the smallest ring (or 50% for tiny test rings <16k)
+    // as trailing history behind playback_read_frame for scopes + in-flight chunk.
     uint32_t cap = (min_ring >= 16384u) ? (min_ring - (min_ring / 4u)) : (min_ring / 2u);
     return u32_min(desired, u32_max(cap, 1u));
 }
@@ -80,9 +78,9 @@ static int player_commit_song_memory(EirPlayerState* state) {
 }
 
 static int player_remap_zero_pages(EirPlayerState* state) {
-    /* O(1) anonymous reset over active guest memory: releases dirty pages
-     * back to the OS as lazy zeros while leaving both guard bands intact
-     * (ADR 0006 §4, ADR 0009). */
+    // O(1) anonymous reset over active guest memory: releases dirty pages
+    // back to the OS as lazy zeros while leaving both guard bands intact
+    // (ADR 0006 §4, ADR 0009).
 #if defined(_WIN32)
     int rc = eir_mem_reset(&state->backend.flat_mem, 0, state->commit_low_end);
     if (rc == 0)
@@ -109,7 +107,7 @@ static int player_seed_gmdls(EirPlayerState* state) {
         != 0) {
         return -1;
     }
-    /* Cache file-loaded gm.dls so backward seeks re-seed via memcpy without disk I/O. */
+    // Cache file-loaded gm.dls so backward seeks re-seed via memcpy without disk I/O.
     if (state->gmdls_status == Ember_GmdlsStatus_Loaded && song->eir_gmdls_va != 0 && song->eir_gmdls_size != 0) {
         uint8_t* copy = (uint8_t*)malloc(song->eir_gmdls_size);
         if (copy) {
@@ -127,7 +125,7 @@ int eir_player_reset_and_seed_memory(EirPlayerState* state, int zero_pages) {
     if (zero_pages && player_remap_zero_pages(state) != 0)
         return -1;
 
-    /* Seed PDAT and buf_ofs BEFORE injecting gm.dls so PDAT cannot clobber it. */
+    // Seed PDAT and buf_ofs BEFORE injecting gm.dls so PDAT cannot clobber it.
     if (song->player_data && song->player_data_size)
         memcpy(state->mem + song->player_data_base_va, song->player_data, song->player_data_size);
     if (song->meta.va_buf_ofs && prog_range_valid(song->meta.va_buf_ofs, 4u)) {
@@ -137,7 +135,7 @@ int eir_player_reset_and_seed_memory(EirPlayerState* state, int zero_pages) {
     return player_seed_gmdls(state);
 }
 
-/* ---- HOST_COMMIT runtime callback (ADR 0009) ---- */
+// ---- HOST_COMMIT runtime callback (ADR 0009) ----
 
 static uint32_t player_effective_lead_locked(const EirPlayerState* state) {
     uint32_t lead = state->lead_frames;
@@ -146,17 +144,17 @@ static uint32_t player_effective_lead_locked(const EirPlayerState* state) {
     uint32_t min_ring = player_min_ring_frames(state);
     if (min_ring == 0)
         return lead;
-    /* Keep ahead + max_commit_frames <= min_ring so the next in-flight chunk
-     * cannot lap and overwrite unread frames at playback_read_frame. */
+    // Keep ahead + max_commit_frames <= min_ring so the next in-flight chunk
+    // cannot lap and overwrite unread frames at playback_read_frame.
     uint32_t lap_limit = (state->max_commit_frames < min_ring) ? (min_ring - state->max_commit_frames) : 1u;
     return u32_min(lead, u32_max(lap_limit, 1u));
 }
 
 static bool player_should_pace_locked(const EirPlayerState* state, uint32_t total) {
     if (state->committed_frames < state->seek_target_frame)
-        return false; /* unpaced fast-forward during seek */
+        return false; // unpaced fast-forward during seek
     if (total > 0 && state->committed_frames >= total)
-        return false; /* song complete */
+        return false; // song complete
     uint32_t eff_lead = player_effective_lead_locked(state);
     if (eff_lead == 0)
         return false;
@@ -210,7 +208,7 @@ static int player_host_commit_cb(void* ud, int32_t frames, int32_t* out_cancelle
     return 0;
 }
 
-/* ---- Player creation & gm.dls injection ---- */
+// ---- Player creation & gm.dls injection ----
 
 static void player_init_header_fields(EirPlayerState* state, Ember_Song* song) {
     state->song = song;
@@ -267,7 +265,7 @@ EirPlayerState* eir_player_create(Ember_Song* song) {
     if (player_commit_song_memory(state) != 0)
         goto fail;
 
-    if (eir_player_reset_and_seed_memory(state, /*zero_pages=*/0) != 0)
+    if (eir_player_reset_and_seed_memory(state, 0) != 0) // zero_pages=0
         goto fail;
 
     if (player_is_paced_mode(state)) {
@@ -330,7 +328,7 @@ i32 eir_player_set_gmdls_data(EirPlayerState* state, const u8* data, u32 size) {
     return rc;
 }
 
-/* ---- Background render thread & lifecycle ---- */
+// ---- Background render thread & lifecycle ----
 
 static EMBER_THREAD_RET eir_render_thread_func(void* arg) {
     EirPlayerState* state = (EirPlayerState*)arg;
@@ -355,8 +353,8 @@ static EMBER_THREAD_RET eir_render_thread_func(void* arg) {
     EMBER_THREAD_RETURN();
 }
 
-/* Spawn the background worker with `state->mu` held. Preserves any external
- * eir_player_cancel() request instead of silently clearing cancel_requested. */
+// Spawn the background worker with `state->mu` held. Preserves any external
+// eir_player_cancel() request instead of silently clearing cancel_requested.
 i32 eir_player_spawn_worker_locked(EirPlayerState* state, uint32_t initial_read_frame, uint32_t seek_target) {
     if (state->user_cancelled)
         return EIR_PLAYER_RC_CANCELLED;
@@ -366,7 +364,7 @@ i32 eir_player_spawn_worker_locked(EirPlayerState* state, uint32_t initial_read_
         ember_logf(EMBER_LOG_ERROR, "eir_player: cursor_va 0x%x overlaps private alloca arena", cursor_va);
         return -1;
     }
-    /* VAs >= mem_size land in the PROT_NONE guard band (ADR 0006 §4, test_eir_player_guard). */
+    // VAs >= mem_size land in the PROT_NONE guard band (ADR 0006 §4, test_eir_player_guard).
     memcpy(state->mem + (uint64_t)cursor_va, &output_va, 4);
 
     state->committed_frames = 0;
@@ -431,7 +429,7 @@ void eir_player_join(EirPlayerState* state) {
     ember_mutex_unlock(&state->mu);
 }
 
-/* ---- Full-song draining, pacing getters & teardown ---- */
+// ---- Full-song draining, pacing getters & teardown ----
 
 static i32 render_all_linear(EirPlayerState* state, f32* output, u32 total_frames) {
     i32 start_rc = eir_player_start(state);
@@ -488,8 +486,8 @@ static i32 render_all_ring(EirPlayerState* state, f32* output, u32 total_frames)
         return start_rc;
 
     u32 pos = render_all_drain_ring(state, output, total_frames);
-    /* If exiting early (eviction or cancellation), wake and unwind a worker
-     * that may be blocked in cv_pace before joining so join never deadlocks. */
+    // If exiting early (eviction or cancellation), wake and unwind a worker
+    // that may be blocked in cv_pace before joining so join never deadlocks.
     if (pos < total_frames)
         eir_player_cancel(state);
     eir_player_join(state);

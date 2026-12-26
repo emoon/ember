@@ -1,11 +1,9 @@
 #pragma once
 
-/*
- * eir_x64_retired_flags_test.h — parity tests for retired EIR_VAL_FLAG_NNAN
- * (fmin/fmax ±0.0 & NaN operand-order semantics) and forged EIR_MEM_INBOUNDS
- * (0xFFFFFFFF+1 and 0x00000000-1 32-bit wrap) on x86-64 JIT vs C interpreter.
- * Included by tests/test_eir_jit_x64.c after its ModB/FnB/run_parity helpers.
- */
+// eir_x64_retired_flags_test.h — parity tests for retired EIR_VAL_FLAG_NNAN
+// (fmin/fmax ±0.0 & NaN operand-order semantics) and forged EIR_MEM_INBOUNDS
+// (0xFFFFFFFF+1 and 0x00000000-1 32-bit wrap) on x86-64 JIT vs C interpreter.
+// Included by tests/test_eir_jit_x64.c after its ModB/FnB/run_parity helpers.
 
 static void em_minmax_flagged(FnB* f, EirOp op, EirType ty, unsigned dst, unsigned a, unsigned b, uint8_t flags) {
     buf_u8(&f->ops, (uint8_t)op);
@@ -27,18 +25,18 @@ static void em_mem_flagged(FnB* f, EirOp op, EirType ty, uint8_t flags, unsigned
 }
 
 static const uint64_t k_ret_d64[5] = {
-    UINT64_C(0x0000000000000000), /* +0.0 */
-    UINT64_C(0x8000000000000000), /* -0.0 */
-    UINT64_C(0x3ff8000000000000), /*  1.5 */
-    UINT64_C(0x7ff8000000001234), /* qNaN A */
-    UINT64_C(0x7ff8000000005678), /* qNaN B */
+    UINT64_C(0x0000000000000000), // +0.0
+    UINT64_C(0x8000000000000000), // -0.0
+    UINT64_C(0x3ff8000000000000), //  1.5
+    UINT64_C(0x7ff8000000001234), // qNaN A
+    UINT64_C(0x7ff8000000005678), // qNaN B
 };
 static const uint32_t k_ret_f32[5] = {
-    0x00000000u, /* +0.0f */
-    0x80000000u, /* -0.0f */
-    0x3fc00000u, /*  1.5f */
-    0x7fc01234u, /* qNaN A */
-    0x7fc05678u, /* qNaN B */
+    0x00000000u, // +0.0f
+    0x80000000u, // -0.0f
+    0x3fc00000u, //  1.5f
+    0x7fc01234u, // qNaN A
+    0x7fc05678u, // qNaN B
 };
 static const unsigned k_ret_pairs[6][2] = { { 1, 0 }, { 0, 1 }, { 3, 2 }, { 2, 3 }, { 3, 4 }, { 4, 3 } };
 
@@ -122,7 +120,7 @@ static void check_x64_retired_nnan_fmin_fmax_parity(void) {
 }
 
 static void check_x64_forged_mem_inbounds_wrap_hi(void) {
-    /* 0xFFFFFFFF + 1 wraps to 0x00000000 even with forged EIR_MEM_INBOUNDS. */
+    // 0xFFFFFFFF + 1 wraps to 0x00000000 even with forged EIR_MEM_INBOUNDS.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -155,7 +153,7 @@ static void check_x64_forged_mem_inbounds_wrap_hi(void) {
 }
 
 static void check_x64_forged_mem_inbounds_wrap_lo(void) {
-    /* 0x00000000 - 1 wraps to 0xFFFFFFFF (not base - 1) even with forged EIR_MEM_INBOUNDS. */
+    // 0x00000000 - 1 wraps to 0xFFFFFFFF (not base - 1) even with forged EIR_MEM_INBOUNDS.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -206,7 +204,7 @@ static void check_x64_forged_mem_inbounds_wrap_lo(void) {
 }
 
 static void check_x64_indexed_addr_wrap32(void) {
-    /* 32-bit wrapping for [base + idx<<scale + disp] and [idx<<scale + disp] across interp & x64 JIT. */
+    // 32-bit wrapping for [base + idx<<scale + disp] and [idx<<scale + disp] across interp & x64 JIT.
     ModB mb;
     mb_init(&mb);
     uint32_t sv = mb_sig(&mb, NULL, 0, NULL, 0);
@@ -217,7 +215,7 @@ static void check_x64_indexed_addr_wrap32(void) {
     em_mov_imm_i(f, EIR_T_I32, 3, 0x50607080);
     em_mov_imm_i(f, EIR_T_I32, 4, 0x90A0B0C0);
 
-    /* (uint32_t)(0x80000010 + (0x20000001 << 2) + 12) == 0x20 */
+    // (uint32_t)(0x80000010 + (0x20000001 << 2) + 12) == 0x20
     buf_u8(&f->ops, EIR_OP_STORE);
     buf_u8(&f->ops, EIR_T_I32);
     buf_u8(&f->ops, (uint8_t)(EIR_MEM_HAS_BASE | EIR_MEM_HAS_INDEX | (2u << EIR_MEM_SCALE_SHIFT)));
@@ -235,7 +233,7 @@ static void check_x64_indexed_addr_wrap32(void) {
     buf_sleb(&f->imms, 12);
     em_store_abs(f, EIR_T_I32, 5, 4);
 
-    /* (uint32_t)((0x40000002 << 2) + 16) == 0x18 */
+    // (uint32_t)((0x40000002 << 2) + 16) == 0x18
     em_mem_flagged(f, EIR_OP_STORE, EIR_T_I32, (uint8_t)(EIR_MEM_HAS_INDEX | (2u << EIR_MEM_SCALE_SHIFT)), 4, 2,
                    16);
     em_mem_flagged(f, EIR_OP_LOAD, EIR_T_I32, (uint8_t)(EIR_MEM_HAS_INDEX | (2u << EIR_MEM_SCALE_SHIFT)), 6, 2, 16);

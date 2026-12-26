@@ -17,7 +17,7 @@ typedef enum {
 } ValTypeRule;
 
 typedef struct {
-    uint8_t arity; /* 0 = variadic >= 1 (GEP) */
+    uint8_t arity; // 0 = variadic >= 1 (GEP)
     uint8_t type_rule;
 } ValOpRule;
 
@@ -70,8 +70,6 @@ static const ValOpRule s_val_rules[EIR_OP_COUNT] = {
     [EIR_OP_COPYSIGN] = { 2, VAL_TY_FP_OR_FVEC },
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_fp_width_cast(EirType rty, EirType aux, int is_ext) {
     int rvec = eir_type_is_vec(rty);
     unsigned rbits;
@@ -90,8 +88,6 @@ static int validate_fp_width_cast(EirType rty, EirType aux, int is_ext) {
     return is_ext ? (rbits > abits) : (rbits < abits);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_int_to_fp_cast(EirType rty, EirType aux) {
     int rvec = eir_type_is_vec(rty);
     if (rvec != eir_type_is_vec(aux)) {
@@ -102,8 +98,6 @@ static int validate_int_to_fp_cast(EirType rty, EirType aux) {
     }
     return eir_type_is_fp_or_fvec(rty) && eir_type_is_int_or_ivec(aux) && eir_vec_lanes(rty) == eir_vec_lanes(aux);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_fp_to_int_cast(EirType rty, EirType aux) {
     int rvec = eir_type_is_vec(rty);
@@ -116,43 +110,29 @@ static int validate_fp_to_int_cast(EirType rty, EirType aux) {
     return eir_type_is_int_or_ivec(rty) && eir_type_is_fp_or_fvec(aux) && eir_vec_lanes(rty) == eir_vec_lanes(aux);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_int_ext_cast(EirType rty, EirType aux) {
     return eir_type_is_int_scalar(rty) && eir_type_is_int_scalar(aux) && eir_type_bits(rty) > eir_type_bits(aux);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_int_trunc_cast(EirType rty, EirType aux) {
     return eir_type_is_int_scalar(rty) && eir_type_is_int_scalar(aux) && eir_type_bits(rty) < eir_type_bits(aux);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_fp_ext_cast(EirType rty, EirType aux) {
     return validate_fp_width_cast(rty, aux, 1);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_fp_trunc_cast(EirType rty, EirType aux) {
     return validate_fp_width_cast(rty, aux, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_bitcast(EirType rty, EirType aux) {
     return eir_type_bits(rty) != 0 && eir_type_bits(rty) == eir_type_bits(aux);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int validate_ptrtoint(EirType rty, EirType aux) {
     return aux == EIR_T_PTR && eir_type_is_int_scalar(rty);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_inttoptr(EirType rty, EirType aux) {
     return rty == EIR_T_PTR && eir_type_is_int_scalar(aux);
@@ -169,16 +149,12 @@ static const CastCheckFn s_cast_checks[EIR_OP_COUNT] = {
     [EIR_OP_PTRTOINT] = validate_ptrtoint,     [EIR_OP_INTTOPTR] = validate_inttoptr,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_rule_cast(EirValState* v, EirOp op, EirType rty, EirType aux) {
     CastCheckFn fn = s_cast_checks[op];
     if (!fn || !fn(rty, aux)) {
         eir_vfailf(v, "invalid %s types (%s -> %s)", eir_op_name(op), eir_type_name(aux), eir_type_name(rty));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_rule_fp_or_fvec(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)aux;
@@ -187,16 +163,12 @@ static void check_rule_fp_or_fvec(EirValState* v, EirOp op, EirType rty, EirType
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_rule_int_scalar(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)aux;
     if (!eir_type_is_int_scalar(rty)) {
         eir_vfailf(v, "%s requires scalar integer type", eir_op_name(op));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_rule_int_or_ivec(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)aux;
@@ -205,16 +177,12 @@ static void check_rule_int_or_ivec(EirValState* v, EirOp op, EirType rty, EirTyp
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_rule_bitwise(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)aux;
     if (!eir_type_is_int_scalar(rty) && !eir_type_is_vec(rty)) {
         eir_vfailf(v, "%s requires integer or vector type", eir_op_name(op));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static EirType select_cond_type(EirType rty) {
     if (!eir_type_is_vec(rty)) {
@@ -223,8 +191,6 @@ static EirType select_cond_type(EirType rty) {
     return (eir_vec_lanes(rty) == 2u) ? EIR_T_V2I64 : EIR_T_V4I32;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_rule_select(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)op;
     if (aux != rty && aux != select_cond_type(rty)) {
@@ -232,8 +198,6 @@ static void check_rule_select(EirValState* v, EirOp op, EirType rty, EirType aux
                  eir_type_name(rty));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_rule_gep(EirValState* v, EirOp op, EirType rty, EirType aux) {
     (void)op;
@@ -255,8 +219,6 @@ static const ValRuleCheckFn s_val_rule_checks[VAL_TY_COUNT] = {
     [VAL_TY_GEP] = check_rule_gep,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_val_arity(EirValState* v, EirOp op, ValOpRule rule, unsigned nsrc) {
     if (v->failed) {
         return;
@@ -272,8 +234,6 @@ static void check_val_arity(EirValState* v, EirOp op, ValOpRule rule, unsigned n
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_val_type_rule(EirValState* v, EirOp op, ValTypeRule rule, EirType rty, EirType aux) {
     if (v->failed || rule >= VAL_TY_COUNT) {
         return;
@@ -282,8 +242,6 @@ static void check_val_type_rule(EirValState* v, EirOp op, ValTypeRule rule, EirT
         s_val_rule_checks[rule](v, op, rty, aux);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_vec_select_imm(EirValState* v, EirType rty, EirType aux, int cond_imm, int val_imm) {
     if (cond_imm && aux != select_cond_type(rty)) {
@@ -294,8 +252,6 @@ static void check_vec_select_imm(EirValState* v, EirType rty, EirType aux, int c
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_scalar_select_imm(EirValState* v, EirType rty, EirType aux, int cond_imm, int val_imm) {
     if (cond_imm && eir_type_class(aux) != EIR_RC_INT) {
         eir_vfail(v, "scalar select immediate condition must be INT class");
@@ -304,8 +260,6 @@ static void check_scalar_select_imm(EirValState* v, EirType rty, EirType aux, in
         eir_vfail(v, "scalar select immediate value type must match result type");
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_select_imm_types(EirValState* v, EirType rty, EirType aux, uint8_t immmask_byte) {
     if (immmask_byte == 0) {
@@ -322,8 +276,6 @@ static void check_select_imm_types(EirValState* v, EirType rty, EirType aux, uin
         check_scalar_select_imm(v, rty, aux, cond_imm, val_imm);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_val_imm_types(EirValState* v, const EirInstr* ins, ValOpRule rule, uint8_t immmask_byte) {
     if (v->failed) {
@@ -348,8 +300,6 @@ static void check_val_imm_types(EirValState* v, const EirInstr* ins, ValOpRule r
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_val_flags(EirValState* v, EirOp op, uint8_t flags) {
     uint8_t allowed = 0;
     if (v->failed || flags == 0) {
@@ -364,8 +314,6 @@ static void check_val_flags(EirValState* v, EirOp op, uint8_t flags) {
         eir_vfailf(v, "invalid FMT_VAL flag bits 0x%02x for %s", (unsigned)flags, eir_op_name(op));
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_decode_fmt_val(EirValState* v, EirStreams* st, EirInstr* ins) {
     EirOp op = ins->op;
@@ -400,8 +348,6 @@ int eir_val_decode_fmt_val(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_cmp_pred_and_op(EirValState* v, const EirInstr* ins) {
     if (ins->op == EIR_OP_ICMP) {
         if (!eir_type_is_int_or_ivec(ins->aux) || !eir_pred_is_icmp(ins->pred)) {
@@ -413,8 +359,6 @@ static void check_cmp_pred_and_op(EirValState* v, const EirInstr* ins) {
         eir_vfail(v, "invalid fcmp operand type or predicate");
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void check_cmp_result_type(EirValState* v, const EirInstr* ins) {
     if (v->failed) {
@@ -430,8 +374,6 @@ static void check_cmp_result_type(EirValState* v, const EirInstr* ins) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void decode_cmp_operands(EirValState* v, EirStreams* st, EirInstr* ins) {
     EirRegClass cls = eir_type_class(ins->aux);
     ins->srcs[0] = eir_val_read_slot(v, &st->cr, cls);
@@ -443,8 +385,6 @@ static void decode_cmp_operands(EirValState* v, EirStreams* st, EirInstr* ins) {
         eir_val_cfg_use(v, cls, ins->srcs[1]);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_decode_fmt_cmp(EirValState* v, EirStreams* st, EirInstr* ins) {
     eir_val_decode_types(v, &st->co, &ins->rty, &ins->aux);
@@ -463,8 +403,6 @@ int eir_val_decode_fmt_cmp(EirValState* v, EirStreams* st, EirInstr* ins) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void check_brcmp_types(EirValState* v, const EirInstr* ins) {
     if (v->failed) {
         return;
@@ -479,8 +417,6 @@ static void check_brcmp_types(EirValState* v, const EirInstr* ins) {
         eir_vfail(v, "invalid br_icmp operand type or predicate");
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_val_decode_fmt_brcmp(EirValState* v, EirStreams* st, EirInstr* ins) {
     uint8_t tb = eir_vu8(v, &st->co);

@@ -12,15 +12,15 @@
 #include <stdint.h>
 #include <string.h>
 
-/* ---- Register role constants (System V AMD64) ---------------------------- */
+// ---- Register role constants (System V AMD64) ----------------------------
 
-#define X64_HB 15  /* r15: pinned flat-memory base */
-#define X64_S0G 11 /* r11: scratch GPR 0 */
-#define X64_S1G 1  /* rcx: scratch GPR 1 / shift count */
-#define X64_S2X 12 /* xmm12: scratch XMM 2 */
-#define X64_S3X 13 /* xmm13: scratch XMM 3 */
-#define X64_S0X 14 /* xmm14: scratch XMM 0 */
-#define X64_S1X 15 /* xmm15: scratch XMM 1 */
+#define X64_HB 15  // r15: pinned flat-memory base
+#define X64_S0G 11 // r11: scratch GPR 0
+#define X64_S1G 1  // rcx: scratch GPR 1 / shift count
+#define X64_S2X 12 // xmm12: scratch XMM 2
+#define X64_S3X 13 // xmm13: scratch XMM 3
+#define X64_S0X 14 // xmm14: scratch XMM 0
+#define X64_S1X 15 // xmm15: scratch XMM 1
 
 #define X64_NINT_REG 12u
 #define X64_NVEC_REG 12u
@@ -43,7 +43,7 @@ extern const int x64_int_slot[X64_NINT_REG];
 extern const uint8_t x64_fp_binop_opc[7];
 extern const int x64_shift_ext[3];
 
-/* ---- Fixup & compiler context types -------------------------------------- */
+// ---- Fixup & compiler context types --------------------------------------
 
 typedef struct {
     size_t at;
@@ -51,7 +51,7 @@ typedef struct {
 } X64Fixup;
 
 typedef struct {
-    size_t at; /* offset of rel32 field of call or tail-jmp */
+    size_t at; // offset of rel32 field of call or tail-jmp
     uint32_t func;
 } X64CallFixup;
 
@@ -78,7 +78,7 @@ typedef struct {
 #define X64_CMP_FUSE_SLOTS 256u
 
 typedef struct {
-    uint8_t kind; /* 0 = none, 1 = fcmp, 2 = icmp */
+    uint8_t kind; // 0 = none, 1 = fcmp, 2 = icmp
     uint8_t pred;
     uint8_t bits;
     uint8_t b_imm;
@@ -92,8 +92,8 @@ typedef struct {
 typedef struct {
     X64CmpItem c[2];
     uint32_t def;
-    uint8_t n;  /* 1 = single cmp, 2 = and/or of two fcmps */
-    uint8_t op; /* 0 = single, 1 = and, 2 = or */
+    uint8_t n;  // 1 = single cmp, 2 = and/or of two fcmps
+    uint8_t op; // 0 = single, 1 = and, 2 = or
 } X64CmpEnt;
 
 typedef struct {
@@ -118,7 +118,7 @@ typedef struct {
     const EirModule* m;
     X64Asm a;
 
-    /* Per-function metadata & tight frame layout. */
+    // Per-function metadata & tight frame layout.
     EirFuncEntry cur_fe;
     EirSigEntry cur_sig;
     unsigned cur_n_int_p, cur_n_vec_p;
@@ -153,7 +153,7 @@ typedef struct {
     X64JTab* jtabs;
     size_t njtabs, capjtabs;
 
-    /* Single-instruction EFLAGS / zext reuse windows. */
+    // Single-instruction EFLAGS / zext reuse windows.
     struct {
         int valid;
         unsigned bits;
@@ -178,7 +178,7 @@ typedef struct {
     uint64_t cur_narrow32;
     uint32_t call_idx;
 
-    /* Module-wide tables & fixups. */
+    // Module-wide tables & fixups.
     size_t* func_code;
     size_t parallel_tramp_off;
     size_t math_stub_off[X64_STUB_COUNT];
@@ -196,7 +196,7 @@ typedef struct {
     int failed;
 } X64Ctx;
 
-/* Bundled stream cursors & per-instruction lowering state. */
+// Bundled stream cursors & per-instruction lowering state.
 typedef struct {
     EirJitCur co;
     EirJitCur cr;
@@ -237,7 +237,7 @@ typedef struct {
     int commut;
 } X64VecBinop;
 
-/* ---- Inline utility helpers ---------------------------------------------- */
+// ---- Inline utility helpers ----------------------------------------------
 
 static inline void x64_load_sig(const EirModule* m, uint32_t si, EirSigEntry* out) {
     memcpy(out, m->sig_table + (size_t)si * sizeof(EirSigEntry), sizeof(EirSigEntry));
@@ -299,12 +299,12 @@ static inline int x64_cur_overrun(const X64LowerCur* lc) {
 
 static inline uint8_t x64_sse_mem_pfx(EirType ty) {
     if (eir_type_bits(ty) == 128u) {
-        return 0x00; /* movups */
+        return 0x00; // movups
     }
     if (ty == EIR_T_F32) {
-        return 0xF3; /* movss (zeroes hi 96 on load) */
+        return 0xF3; // movss (zeroes hi 96 on load)
     }
-    return 0xF2; /* movsd (f64 / v2f32; zeroes hi 64 on load) */
+    return 0xF2; // movsd (f64 / v2f32; zeroes hi 64 on load)
 }
 
 static inline uint64_t x64_v128_get_lane(EirJitV128 v, unsigned ebits, unsigned lane) {
@@ -329,7 +329,7 @@ static inline void x64_v128_put_lane(EirJitV128* v, unsigned ebits, unsigned lan
     *w = (*w & ~(UINT64_C(0xffffffff) << sh)) | ((bits & UINT64_C(0xffffffff)) << sh);
 }
 
-/* ---- Core context & codegen helpers (ember_eir_jit_x64.c) --------------- */
+// ---- Core context & codegen helpers (ember_eir_jit_x64.c) ---------------
 
 int x64_jit_host_has_sse41(void);
 int x64_jit_host_has_avx(void);
@@ -354,7 +354,7 @@ void x64_jit_emit_alloca_restore(X64Ctx* c);
 void x64_jit_emit_rel32_table_load(X64Ctx* c, size_t* lea_at, size_t* lea_end);
 void x64_jit_emit_call_abs(X64Ctx* c, void* fn);
 
-/* ---- Slot access, live masks & parallel copy (ember_eir_jit_x64_slots.c) */
+// ---- Slot access, live masks & parallel copy (ember_eir_jit_x64_slots.c)
 
 void x64_jit_load_int_slot(X64Ctx* c, int into, unsigned slot);
 void x64_jit_load_int_slot32(X64Ctx* c, int into, unsigned slot);
@@ -384,7 +384,7 @@ void x64_jit_emit_single_move(X64Ctx* c, const X64PcopyOp* mv, int tmp_g, int tm
 int x64_jit_emit_pcopy_moves(X64Ctx* c, const X64PcopyOp* mv, unsigned n);
 int x64_jit_lower_pcopy(X64Ctx* c, X64LowerCur* lc);
 
-/* ---- Scalar lowering (ember_eir_jit_x64_scalar.c & _cast.c) ------------- */
+// ---- Scalar lowering (ember_eir_jit_x64_scalar.c & _cast.c) -------------
 
 void x64_jit_emit_uitofp_u64(X64Ctx* c, int dst_x, int src_g, int is32);
 void x64_jit_emit_fptoui_scalar(X64Ctx* c, int dst_g, int src_x, int is32, unsigned wbits);
@@ -393,7 +393,7 @@ int x64_jit_lower_scalar_misc(X64Ctx* c, EirOp op, EirType rty, EirType aux, uns
                               const X64ScalarSrc* src);
 int x64_jit_lower_val(X64Ctx* c, X64LowerCur* lc);
 
-/* ---- Vector & lane lowering (ember_eir_jit_x64_vec.c & _lane.c) --------- */
+// ---- Vector & lane lowering (ember_eir_jit_x64_vec.c & _lane.c) ---------
 
 void x64_jit_emit_extract_int_lane_reg(X64Ctx* c, int dst_g, int sx, unsigned ebits, unsigned lane);
 void x64_jit_emit_sse2_insert_f32_lane(X64Ctx* c, int dst_x, int src_x, unsigned lane);
@@ -406,11 +406,11 @@ int x64_jit_lower_shuffle(X64Ctx* c, X64LowerCur* lc);
 int x64_jit_lower_insertelt(X64Ctx* c, X64LowerCur* lc);
 int x64_jit_lower_extractelt(X64Ctx* c, X64LowerCur* lc);
 
-/* ---- Memory, control-flow & dispatch (ember_eir_jit_x64_mem_ctrl.c) ----- */
+// ---- Memory, control-flow & dispatch (ember_eir_jit_x64_mem_ctrl.c) -----
 
 int x64_jit_lower_one(X64Ctx* c, X64LowerCur* lc);
 
-/* ---- Compare & conditional branch (ember_eir_jit_x64_cmp.c) ------------- */
+// ---- Compare & conditional branch (ember_eir_jit_x64_cmp.c) -------------
 
 int x64_jit_cmp_prepare_func(X64Ctx* c);
 void x64_jit_cmp_free(X64Ctx* c);
@@ -434,7 +434,7 @@ int x64_jit_emit_cond_cc(X64Ctx* c, unsigned slot, int scratch);
 int x64_jit_lower_cmp(X64Ctx* c, X64LowerCur* lc);
 int x64_jit_lower_br_cmp(X64Ctx* c, X64LowerCur* lc);
 
-/* ---- Calls & math callouts (ember_eir_jit_x64_call.c / _math.c) --------- */
+// ---- Calls & math callouts (ember_eir_jit_x64_call.c / _math.c) ---------
 
 void x64_jit_emit_unary_fp_scalar(X64Ctx* c, EirOp op, EirType rty, unsigned dst, const X64ScalarSrc* src);
 void x64_jit_emit_unary_fp_vec(X64Ctx* c, EirOp op, EirType rty, unsigned dst, const X64VecSrc* src);

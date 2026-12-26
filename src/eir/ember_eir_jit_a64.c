@@ -16,9 +16,7 @@
 #include <pthread.h>
 #endif
 
-/* ---- Error & dynamic table helpers --------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Error & dynamic table helpers ---------------------------------------
 
 int a64_jit_fail(A64Ctx* c, const char* msg) {
     if (c->err && c->errlen && !c->failed) {
@@ -27,8 +25,6 @@ int a64_jit_fail(A64Ctx* c, const char* msg) {
     c->failed = 1;
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int ctx_grow(A64Ctx* c, void** buf, size_t* cap, size_t len, size_t elem_sz, const char* what) {
     if (len < *cap) {
@@ -44,16 +40,12 @@ static int ctx_grow(A64Ctx* c, void** buf, size_t* cap, size_t len, size_t elem_
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void add_fixup(A64Ctx* c, int kind, int rt, size_t at, uint32_t blk) {
     if (ctx_grow(c, (void**)&c->fx, &c->capfx, c->nfx, sizeof(A64Fixup), "out of memory (branch fixups)") < 0) {
         return;
     }
     c->fx[c->nfx++] = (A64Fixup) { kind, rt, at, blk };
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void free_jtabs_from(A64Ctx* c, size_t from) {
     for (size_t i = from; i < c->njtabs; i++) {
@@ -63,8 +55,6 @@ static void free_jtabs_from(A64Ctx* c, size_t from) {
     c->njtabs = from;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_add_jtab(A64Ctx* c, size_t adrp_at, uint32_t count, uint32_t* targets) {
     if (ctx_grow(c, (void**)&c->jtabs, &c->capjtabs, c->njtabs, sizeof(A64JTab), "out of memory (jump tables)") < 0) {
         free(targets);
@@ -73,16 +63,12 @@ void a64_jit_add_jtab(A64Ctx* c, size_t adrp_at, uint32_t count, uint32_t* targe
     c->jtabs[c->njtabs++] = (A64JTab) { adrp_at, 0, count, targets, NULL };
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_add_call_fixup(A64Ctx* c, size_t at, uint32_t func, int is_tail) {
     if (ctx_grow(c, (void**)&c->cfx, &c->capcfx, c->ncfx, sizeof(A64CallFixup), "out of memory (call fixups)") < 0) {
         return;
     }
     c->cfx[c->ncfx++] = (A64CallFixup) { at, func, is_tail };
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_add_icall_fixup(A64Ctx* c, size_t adrp_at, uint32_t table_idx) {
     if (ctx_grow(c, (void**)&c->icfx, &c->capicfx, c->nicfx, sizeof(A64IcallFixup), "out of memory (icall fixups)")
@@ -91,8 +77,6 @@ void a64_jit_add_icall_fixup(A64Ctx* c, size_t adrp_at, uint32_t table_idx) {
     }
     c->icfx[c->nicfx++] = (A64IcallFixup) { adrp_at, table_idx };
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_pool_ldr(A64Ctx* c, int opc, int rt, EirJitV128 v) {
     uint32_t idx = 0;
@@ -112,9 +96,7 @@ void a64_jit_pool_ldr(A64Ctx* c, int opc, int rt, EirJitV128 v) {
     }
 }
 
-/* ---- Branch, trap, table & runtime call primitives ----------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Branch, trap, table & runtime call primitives -----------------------
 
 static int patch_adrp_add(A64Ctx* c, size_t adrp_at, size_t target, const char* what) {
     int64_t pages = ((int64_t)target >> 12) - ((int64_t)adrp_at >> 12);
@@ -128,23 +110,17 @@ static int patch_adrp_add(A64Ctx* c, size_t adrp_at, size_t target, const char* 
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_branch(A64Ctx* c, int kind, uint32_t blk) {
     size_t at = c->a.len;
     a64_e32(&c->a, 0);
     add_fixup(c, kind, 0, at, blk);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_reg_branch(A64Ctx* c, int kind, int rt, uint32_t blk) {
     size_t at = c->a.len;
     a64_e32(&c->a, 0);
     add_fixup(c, kind, rt, at, blk);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 typedef struct {
     int k_take;
@@ -163,21 +139,15 @@ static void emit_reg_branch_pair(A64Ctx* c, const A64BrSpec* sp, uint32_t t, uin
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_branch_pair(A64Ctx* c, int cc, uint32_t t, uint32_t fl, uint32_t cur) {
     A64BrSpec sp = { cc, cc ^ 1, 0 };
     emit_reg_branch_pair(c, &sp, t, fl, cur);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_tbz_branch_pair(A64Ctx* c, int rt, uint32_t t, uint32_t fl, uint32_t cur) {
     A64BrSpec sp = { A64_BR_TBNZ0, A64_BR_TBZ0, rt };
     emit_reg_branch_pair(c, &sp, t, fl, cur);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_emit_cbz_branch_pair(A64Ctx* c, int cbz_kind, int rt, uint32_t t, uint32_t fl, uint32_t cur) {
     int inv = (cbz_kind == A64_BR_CBZ32)    ? A64_BR_CBNZ32
@@ -188,14 +158,10 @@ void a64_jit_emit_cbz_branch_pair(A64Ctx* c, int cbz_kind, int rt, uint32_t t, u
     emit_reg_branch_pair(c, &sp, t, fl, cur);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_trap(A64Ctx* c, uint32_t kind) {
     a64_mov_ri(&c->a, 0, kind);
     a64_jit_emit_call_abs(c, (void*)eir_jit_rt_trap);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_emit_trap_unless(A64Ctx* c, int cc, uint32_t kind) {
     size_t skip = a64_hole(&c->a);
@@ -203,25 +169,19 @@ void a64_jit_emit_trap_unless(A64Ctx* c, int cc, uint32_t kind) {
     a64_patch_bcond(&c->a, skip, cc);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_rel32_table_load(A64Ctx* c, size_t* adrp_at) {
     *adrp_at = c->a.len;
-    a64_e32(&c->a, 0); /* adrp x17, table@PAGE */
-    a64_e32(&c->a, 0); /* add  x17, x17, table@PAGEOFF */
+    a64_e32(&c->a, 0); // adrp x17, table@PAGE
+    a64_e32(&c->a, 0); // add  x17, x17, table@PAGEOFF
     a64_gpr_set_zext(&c->a, A64_S1G, 0u);
     a64_ldrsw_reg_lsl2(&c->a, A64_S0G, A64_S1G, A64_S0G);
     a64_addsub_reg(&c->a, 1, 0, 0, A64_S0G, A64_S1G, A64_S0G, 0, 0);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 void a64_jit_emit_call_abs(A64Ctx* c, void* fn) {
     a64_mov_ri(&c->a, A64_S0G, (uint64_t)(uintptr_t)fn);
     a64_blr(&c->a, A64_S0G);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void a64_jit_emit_alloca_restore(A64Ctx* c) {
     a64_jit_ldr_sp(&c->a, A64_LDST_X, A64_S1G, c->alloca_ptr_off);
@@ -229,17 +189,13 @@ void a64_jit_emit_alloca_restore(A64Ctx* c) {
     a64_ldst_uimm(&c->a, 3, 0, 0, A64_S0G, A64_S1G, 0);
 }
 
-/* ---- Block scan & tight per-function frame sizing ------------------------ */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Block scan & tight per-function frame sizing ------------------------
 
 static void record_block_start(A64Ctx* c, uint32_t blk, const A64LowerCur* lc) {
     c->bstart[blk][0] = (uint32_t)(lc->co.p - c->m->ops);
     c->bstart[blk][1] = (uint32_t)(lc->cr.p - c->m->regs);
     c->bstart[blk][2] = (uint32_t)(lc->ci.p - c->m->imms);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int advance_block_if_term(A64Ctx* c, A64LowerCur* lc, uint32_t* blk) {
     if (!lc->is_term || lc->co.p >= lc->co.end) {
@@ -251,8 +207,6 @@ static int advance_block_if_term(A64Ctx* c, A64LowerCur* lc, uint32_t* blk) {
     record_block_start(c, ++(*blk), lc);
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int scan_blocks_loop(A64Ctx* c, A64LowerCur* lc) {
     uint32_t blk = 0;
@@ -278,8 +232,6 @@ static int scan_blocks_loop(A64Ctx* c, A64LowerCur* lc) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int scan_blocks(A64Ctx* c) {
     const EirFuncEntry* fe = &c->cur_fe;
     if (fe->bb_count == 0) {
@@ -296,8 +248,6 @@ static int scan_blocks(A64Ctx* c) {
     return scan_blocks_loop(c, &lc);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int32_t alloc_frame_slot(uint32_t* off, int needed, uint32_t bytes) {
     if (!needed) {
         return -1;
@@ -307,15 +257,11 @@ static int32_t alloc_frame_slot(uint32_t* off, int needed, uint32_t bytes) {
     return res;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void alloc_csave_slots(int32_t* offs, unsigned count, uint32_t mask, uint32_t stride, uint32_t* off) {
     for (unsigned s = 0; s < count; s++) {
         offs[s] = alloc_frame_slot(off, (int)((mask >> s) & 1u), stride);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void mark_prologue_csave_masks(A64Ctx* c) {
     if (c->cur_n_int_p > A64_NINT_REG || c->cur_n_vec_p > A64_NVEC_REG) {
@@ -329,13 +275,11 @@ static void mark_prologue_csave_masks(A64Ctx* c) {
     unsigned nvp = c->cur_n_vec_p < A64_NVEC_REG ? c->cur_n_vec_p : A64_NVEC_REG;
     uint32_t ipm = (nip == 0) ? 0u : (((1u << nip) - 1u) & A64_AAPCS_CALLER_INT_MASK);
     uint32_t vpm = (nvp == 0) ? 0u : ((1u << nvp) - 1u);
-    /* Incoming vector params in ABI regs 0..nvp-1 may be 128-bit before remap. */
+    // Incoming vector params in ABI regs 0..nvp-1 may be 128-bit before remap.
     c->cur_scalar_vec_hw_mask &= ~vpm;
     c->fn_csave_int_mask |= ipm;
     c->fn_csave_vec_mask |= vpm;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void alloc_vec_csave_group(A64Ctx* c, uint32_t mask, uint32_t stride, uint32_t align, uint32_t* off) {
     for (unsigned s = 0; s < A64_NVEC_REG; s++) {
@@ -413,9 +357,7 @@ static int compute_frame_layout(A64Ctx* c) {
     return 0;
 }
 
-/* ---- Per-function driver ------------------------------------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Per-function driver -------------------------------------------------
 
 static void emit_prologue_xfer_drain(A64Ctx* c) {
     if (c->cur_n_int_p <= A64_NINT_REG && c->cur_n_vec_p <= A64_NVEC_REG) {
@@ -460,8 +402,6 @@ static int emit_prologue_param_remap(A64Ctx* c) {
     return nmv ? a64_jit_emit_pcopy_moves(c, mv, nmv) : 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_prologue_runtime_init(A64Ctx* c) {
     if (!c->has_alloca && !c->need_xfer) {
         return;
@@ -484,8 +424,6 @@ static void emit_prologue_runtime_init(A64Ctx* c) {
     }
     a64_jit_restore_live_mask(c, ipm, vpm, 0, 0, 1);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_function_blocks(A64Ctx* c) {
     uint32_t ops_end = c->cur_fe.ops_off + c->cur_fe.ops_len;
@@ -511,8 +449,6 @@ static int emit_function_blocks(A64Ctx* c) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_one_jtab(A64Ctx* c, A64JTab* jt) {
     jt->target_code = (size_t*)malloc(jt->count * sizeof(size_t));
     if (!jt->target_code) {
@@ -528,8 +464,6 @@ static int resolve_one_jtab(A64Ctx* c, A64JTab* jt) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int resolve_function_jtabs(A64Ctx* c, size_t jtab_start) {
     for (size_t ti = jtab_start; ti < c->njtabs; ti++) {
         if (resolve_one_jtab(c, &c->jtabs[ti]) < 0) {
@@ -539,17 +473,13 @@ static int resolve_function_jtabs(A64Ctx* c, size_t jtab_start) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int patch_tbz_fixup(A64Ctx* c, const A64Fixup* fx, int64_t words) {
     if (!a64_fits_signed(words, 14)) {
-        return 1; /* retry function with b.cond fallback (+/-1 MiB range) */
+        return 1; // retry function with b.cond fallback (+/-1 MiB range)
     }
     a64_patch32(&c->a, fx->at, a64_enc_tbz0(fx->kind == A64_BR_TBNZ0, fx->rt, (int32_t)words));
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int patch_cond19_fixup(A64Ctx* c, const A64Fixup* fx, int64_t words) {
     if (!a64_fits_signed(words, 19)) {
@@ -584,8 +514,6 @@ static int patch_one_branch_fixup(A64Ctx* c, const A64Fixup* fx) {
     return patch_cond19_fixup(c, fx, words);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void reset_function_state(A64Ctx* c) {
     c->nfx = 0;
     c->no_tbz = 0;
@@ -599,8 +527,6 @@ static void reset_function_state(A64Ctx* c) {
     c->fn_csave_vec_mask = 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void count_cur_param_classes(A64Ctx* c) {
     c->cur_n_int_p = 0;
     c->cur_n_vec_p = 0;
@@ -613,8 +539,6 @@ static void count_cur_param_classes(A64Ctx* c) {
         }
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_function_epilogue(A64Ctx* c) {
     c->epilogue_at = c->a.len;
@@ -630,8 +554,6 @@ static void emit_function_epilogue(A64Ctx* c) {
     a64_adjust_sp(&c->a, 0, c->frame_bytes, A64_S3G);
     a64_ret(&c->a);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int finalize_function_fixups(A64Ctx* c, size_t jtab_start) {
     if (c->a.oom) {
@@ -652,21 +574,19 @@ static int finalize_function_fixups(A64Ctx* c, size_t jtab_start) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_stack_alloc_with_probe(A64Asm* a, uint32_t frame_bytes) {
     if (frame_bytes <= 4096u) {
         a64_adjust_sp(a, 1, frame_bytes, A64_S3G);
         return;
     }
-    /* Probe every 4 KiB page while growing sp downward so large frames
-     * (up to EIR_JIT_MAX_FRAME_BYTES) cannot skip an OS stack guard page. */
+    // Probe every 4 KiB page while growing sp downward so large frames
+    // (up to EIR_JIT_MAX_FRAME_BYTES) cannot skip an OS stack guard page.
     uint32_t pages = frame_bytes / 4096u;
     uint32_t rem = frame_bytes % 4096u;
     a64_mov_ri(a, A64_S3G, pages);
     size_t loop_at = a->len;
-    a64_addsub_imm(a, 1, 1, 0, A64_SP, A64_SP, 1u, 1); /* sub sp, sp, #4096 */
-    a64_ldst_uimm(a, 3, 0, 0, A64_ZR, A64_SP, 0);      /* str xzr, [sp] */
+    a64_addsub_imm(a, 1, 1, 0, A64_SP, A64_SP, 1u, 1); // sub sp, sp, #4096
+    a64_ldst_uimm(a, 3, 0, 0, A64_ZR, A64_SP, 0);      // str xzr, [sp]
     a64_addsub_imm(a, 1, 1, 1, A64_S3G, A64_S3G, 1u, 0);
     int32_t back = (int32_t)(((int64_t)loop_at - (int64_t)a->len) / 4);
     a64_e32(a, a64_enc_bcond(back, A64_CC_NE));
@@ -675,8 +595,6 @@ static void emit_stack_alloc_with_probe(A64Asm* a, uint32_t frame_bytes) {
         a64_ldst_uimm(a, 3, 0, 0, A64_ZR, A64_SP, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_function_body_pass(A64Ctx* c, uint32_t fi, size_t jtab_start) {
     c->func_code[fi] = c->a.len;
@@ -700,8 +618,6 @@ static int emit_function_body_pass(A64Ctx* c, uint32_t fi, size_t jtab_start) {
     emit_function_epilogue(c);
     return finalize_function_fixups(c, jtab_start);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int compile_function(A64Ctx* c, uint32_t fi) {
     a64_load_func(c->m, fi, &c->cur_fe);
@@ -739,7 +655,7 @@ static int compile_function(A64Ctx* c, uint32_t fi) {
 
     int rc = emit_function_body_pass(c, fi, jtab_start);
     if (rc == 1 && !c->no_tbz) {
-        /* Function exceeded TBZ/TBNZ +/-32 KiB displacement; rewind and re-emit using b.cond. */
+        // Function exceeded TBZ/TBNZ +/-32 KiB displacement; rewind and re-emit using b.cond.
         c->a.len = code_start;
         c->nfx = 0;
         c->ncfx = cfx_start;
@@ -752,9 +668,7 @@ static int compile_function(A64Ctx* c, uint32_t fi) {
     return rc;
 }
 
-/* ---- Module compiler finalization stages & entry point ------------------- */
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// ---- Module compiler finalization stages & entry point -------------------
 
 static void ctx_free(A64Ctx* c) {
     free(c->a.buf);
@@ -775,8 +689,6 @@ static void ctx_free(A64Ctx* c) {
     free(c->func_code);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_shim_callee_regs(A64Asm* a, int is_load) {
     for (int i = 0; i < 12; i += 2) {
         a64_ldp_stp64_sp(a, 0, is_load, 19 + i, 20 + i, i * 8);
@@ -786,10 +698,8 @@ static void emit_shim_callee_regs(A64Asm* a, int is_load) {
     }
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint16_t a64_fpcr_mask_hi16(uint8_t flags) {
-    /* High 16 bits of bits 31:16 of FPCR: FZ = bit 24 (0x0100), RMode=RZ = bits 23:22 (0x00C0). */
+    // High 16 bits of bits 31:16 of FPCR: FZ = bit 24 (0x0100), RMode=RZ = bits 23:22 (0x00C0).
     return (uint16_t)(((flags & EIR_FLAG_FTZ) ? 0x0100u : 0u) | ((flags & EIR_FLAG_RZ) ? 0x00C0u : 0u));
 }
 
@@ -800,13 +710,11 @@ static void emit_shim_prologue(A64Asm* a, uint16_t fpcr_hi16) {
     if (fpcr_hi16 != 0u) {
         a64_mrs_fpcr(a, A64_S0G);
         a64_jit_str_sp(a, A64_LDST_X, A64_S0G, 160);
-        a64_mov_wide(a, 1, 2, A64_S1G, fpcr_hi16, 1); /* FPCR.FZ (bit 24) | FPCR.RMode=RZ (bits 23:22) */
+        a64_mov_wide(a, 1, 2, A64_S1G, fpcr_hi16, 1); // FPCR.FZ (bit 24) | FPCR.RMode=RZ (bits 23:22)
         a64_logic_reg(a, 1, 1, A64_S0G, A64_S0G, A64_S1G);
         a64_msr_fpcr(a, A64_S0G);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void emit_shim_epilogue(A64Asm* a, uint16_t fpcr_hi16) {
     const uint32_t shim_frame = fpcr_hi16 ? 176u : 160u;
@@ -819,19 +727,16 @@ static void emit_shim_epilogue(A64Asm* a, uint16_t fpcr_hi16) {
     a64_ret(a);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void emit_entry_shim(A64Ctx* c) {
     A64Asm* a = &c->a;
     const uint16_t fpcr_hi16 = a64_fpcr_mask_hi16(c->m->flags);
     emit_shim_prologue(a, fpcr_hi16);
-    a64_mov_rr(a, 1, HB, 0); /* x28 = membase */
+    a64_mov_rr(a, 1, HB, 0); // x28 = membase
     a64_jit_add_call_fixup(c, a->len, c->m->entry_func, 0);
-    a64_e32(a, 0); /* bl entry_func */
+    a64_e32(a, 0); // bl entry_func
     emit_shim_epilogue(a, fpcr_hi16);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Host-ABI trampoline for HOST_PARALLEL_FOR workers:
 //   void parallel_tramp(x0=membase, x1=fn_addr, w2=item_idx, w3=ctx_va)
 
@@ -840,15 +745,13 @@ static void emit_parallel_tramp(A64Ctx* c) {
     const uint16_t fpcr_hi16 = a64_fpcr_mask_hi16(c->m->flags);
     c->parallel_tramp_off = a->len;
     emit_shim_prologue(a, fpcr_hi16);
-    a64_mov_rr(a, 1, HB, 0);              /* x28 = membase */
-    a64_mov_rr(a, 1, A64_S0G, 1);         /* x16 = fn_addr */
-    a64_mov_rr(a, 0, a64_int_slot[0], 2); /* w19 = item_idx (zext32) */
-    a64_mov_rr(a, 0, a64_int_slot[1], 3); /* w20 = ctx_va (zext32) */
-    a64_blr(a, A64_S0G);                  /* blr x16 */
+    a64_mov_rr(a, 1, HB, 0);              // x28 = membase
+    a64_mov_rr(a, 1, A64_S0G, 1);         // x16 = fn_addr
+    a64_mov_rr(a, 0, a64_int_slot[0], 2); // w19 = item_idx (zext32)
+    a64_mov_rr(a, 0, a64_int_slot[1], 3); // w20 = ctx_va (zext32)
+    a64_blr(a, A64_S0G);                  // blr x16
     emit_shim_epilogue(a, fpcr_hi16);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int patch_pool_fixup(A64Ctx* c, size_t pool_base, const A64PoolFixup* fx) {
     static const A64LdstKind k_pool_kind[3] = { A64_LDST_S, A64_LDST_D, A64_LDST_Q };
@@ -876,8 +779,6 @@ static int patch_pool_fixup(A64Ctx* c, size_t pool_base, const A64PoolFixup* fx)
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_const_pool(A64Ctx* c) {
     A64Asm* a = &c->a;
     while (a->len & 15u) {
@@ -899,8 +800,6 @@ static int emit_const_pool(A64Ctx* c) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_rel32_table(A64Ctx* c, const size_t* target_code, uint32_t count, size_t* out_tbl_off,
                             const char* range_msg) {
     A64Asm* a = &c->a;
@@ -915,8 +814,6 @@ static int emit_rel32_table(A64Ctx* c, const size_t* target_code, uint32_t count
     }
     return a->oom ? a64_jit_fail(c, "code buffer OOM") : 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int resolve_call_fixup_target(A64Ctx* c, uint32_t func, size_t* out_target) {
     uint32_t sid = 0xffffffffu - func;
@@ -947,8 +844,6 @@ static int patch_call_fixups(A64Ctx* c) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_one_icall_table(A64Ctx* c, uint32_t ti, size_t* out_off) {
     const EirModule* m = c->m;
     EirIcallTableEntry te;
@@ -969,8 +864,6 @@ static int emit_one_icall_table(A64Ctx* c, uint32_t ti, size_t* out_off) {
     free(targets);
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int emit_icall_tables(A64Ctx* c) {
     const EirModule* m = c->m;
@@ -993,8 +886,6 @@ static int emit_icall_tables(A64Ctx* c) {
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int emit_switch_jtabs(A64Ctx* c) {
     for (size_t ti = 0; ti < c->njtabs; ti++) {
         if (emit_rel32_table(c, c->jtabs[ti].target_code, c->jtabs[ti].count, &c->jtabs[ti].tbl_off,
@@ -1010,8 +901,6 @@ static int emit_switch_jtabs(A64Ctx* c) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int module_has_parallel_targets(const EirModule* m) {
     for (uint32_t ti = 0; ti < m->icall_table_count; ti++) {
         EirIcallTableEntry te;
@@ -1025,8 +914,6 @@ static int module_has_parallel_targets(const EirModule* m) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int populate_parallel_targets(A64Ctx* c, EirJitModule* out) {
     const EirModule* m = c->m;
@@ -1053,8 +940,6 @@ static int populate_parallel_targets(A64Ctx* c, EirJitModule* out) {
     out->parallel_target_count = m->icall_table_count;
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int finalize_wx_mapping(A64Ctx* c, size_t funcs_end, EirJitModule* out) {
     A64Asm* a = &c->a;
@@ -1095,8 +980,6 @@ static int finalize_wx_mapping(A64Ctx* c, size_t funcs_end, EirJitModule* out) {
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int compute_module_analyses(A64Ctx* c) {
     enum {
@@ -1189,15 +1072,11 @@ static int compile_module_body(A64Ctx* c, EirJitModule* out) {
     return finalize_wx_mapping(c, funcs_end, out);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void write_err_msg(char* err, size_t errlen, const char* msg) {
     if (err && errlen) {
         snprintf(err, errlen, "%s", msg);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int validate_compile_args(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
     if (!m || !out) {
@@ -1211,8 +1090,6 @@ static int validate_compile_args(const EirModule* m, EirJitModule* out, char* er
     }
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, size_t errlen) {
     if (validate_compile_args(m, out, err, errlen) < 0) {
@@ -1245,8 +1122,6 @@ int eir_jit_compile_module(const EirModule* m, EirJitModule* out, char* err, siz
     }
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_jit_module_free(EirJitModule* mod) {
     if (!mod) {

@@ -17,8 +17,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 typedef struct {
     EirOp op;
     EirType rty;
@@ -756,8 +754,6 @@ static const LicmFmtFn s_licm_fmt_fns[] = {
     [EIR_FMT_INSERTELT] = scan_fmt_insertelt, [EIR_FMT_EXTRACTELT] = scan_fmt_extractelt,
 };
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int scan_one_block(LicmCtx* c) {
     for (;;) {
         uint8_t opb = eir_jit_cur_u8(&c->co);
@@ -799,8 +795,6 @@ static int compute_loop_depths(const LicmCtx* c, uint32_t* out_weights) {
     free(blks);
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void note_param_narrow32(LicmCtx* c) {
     unsigned ii = 0;

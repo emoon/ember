@@ -25,8 +25,6 @@ typedef struct {
     uint32_t* depth;
 } LoopCfg;
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void loop_cfg_free(LoopCfg* g) {
     free(g->rpo_order);
     free(g->dfs_num);
@@ -195,8 +193,6 @@ static int compute_rpo(const EirJitCfgBlock* blocks, const uint32_t* edges, Loop
     return rc;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static void count_bb_preds(const EirJitCfgBlock* blocks, const uint32_t* edges, LoopCfg* g) {
     for (uint32_t i = 0; i < g->n_reach; i++) {
         uint32_t u = g->rpo_order[i];
@@ -332,8 +328,6 @@ static int compute_idom(LoopCfg* g, uint32_t* stk) {
     lt_free_state(&lt);
     return rc;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void build_dom_tree_children(const LoopCfg* g, uint32_t* dom_head, uint32_t* dom_next) {
     for (uint32_t b = 0; b < g->bb_count; b++) {

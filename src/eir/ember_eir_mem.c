@@ -11,9 +11,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-/* On Win32, VirtualAlloc(MEM_COMMIT) charges the system commit limit eagerly.
- * Small reservations (unit tests <= 64 MiB) commit upfront; full 3.75 GiB
- * player reservations commit only the song's active spans via eir_mem_commit(). */
+// On Win32, VirtualAlloc(MEM_COMMIT) charges the system commit limit eagerly.
+// Small reservations (unit tests <= 64 MiB) commit upfront; full 3.75 GiB
+// player reservations commit only the song's active spans via eir_mem_commit().
 #define EIR_WIN32_EAGER_COMMIT_CAP ((uint64_t)64 << 20)
 #else
 #include <sys/mman.h>
@@ -23,16 +23,12 @@
 #endif
 #endif
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static int mem_fail(char* err, size_t errlen, const char* msg) {
     if (err && errlen) {
         snprintf(err, errlen, "%s", msg);
     }
     return -1;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint64_t mem_page_size(void) {
 #if defined(_WIN32)
@@ -45,19 +41,13 @@ static uint64_t mem_page_size(void) {
 #endif
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t mem_align_up(uint64_t val, uint64_t pg) {
     return (val + pg - 1u) & ~(pg - 1u);
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 static uint64_t mem_align_down(uint64_t val, uint64_t pg) {
     return val & ~(pg - 1u);
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static int mem_range_valid(const EirMem* mem, uint64_t offset, uint64_t size) {
     if (!mem || !mem->base) {
@@ -65,8 +55,6 @@ static int mem_range_valid(const EirMem* mem, uint64_t offset, uint64_t size) {
     }
     return size <= mem->usable && offset <= mem->usable - size;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static void mem_align_span(const EirMem* mem, uint64_t offset, uint64_t size, uint64_t* out_lo, uint64_t* out_hi) {
     uint64_t pg = mem_page_size();
@@ -78,8 +66,6 @@ static void mem_align_span(const EirMem* mem, uint64_t offset, uint64_t size, ui
     *out_lo = lo;
     *out_hi = hi;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 static uint8_t* mem_os_reserve(uint64_t total, uint64_t rw, char* err, size_t errlen) {
 #if defined(_WIN32)
@@ -113,8 +99,6 @@ static uint8_t* mem_os_reserve(uint64_t total, uint64_t rw, char* err, size_t er
 #endif
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_mem_reserve(EirMem* mem, uint64_t usable, char* err, size_t errlen) {
     if (!mem) {
         return mem_fail(err, errlen, "NULL EirMem pointer");
@@ -145,8 +129,6 @@ int eir_mem_reserve(EirMem* mem, uint64_t usable, char* err, size_t errlen) {
     return 0;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 int eir_mem_commit(EirMem* mem, uint64_t offset, uint64_t size, char* err, size_t errlen) {
     if (!mem_range_valid(mem, offset, size)) {
         return mem_fail(err, errlen, "commit range exceeds usable flat memory");
@@ -166,8 +148,6 @@ int eir_mem_commit(EirMem* mem, uint64_t offset, uint64_t size, char* err, size_
 #endif
     return 0;
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 int eir_mem_reset(EirMem* mem, uint64_t offset, uint64_t size) {
     if (!mem_range_valid(mem, offset, size)) {
@@ -192,8 +172,6 @@ int eir_mem_reset(EirMem* mem, uint64_t offset, uint64_t size) {
     return (m == MAP_FAILED) ? -1 : 0;
 #endif
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void eir_mem_free(EirMem* mem) {
     if (!mem) {

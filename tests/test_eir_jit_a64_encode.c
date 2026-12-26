@@ -1,10 +1,8 @@
-/*
- * test_eir_jit_a64_encode.c — differential check of every hand-written
- * AArch64 / NEON instruction encoder in tools/ember_eir_a64_asm.h against
- * llvm-mc (ADR 0008, issue #136).
- *
- * Self-skips cleanly when llvm-mc / llvm-objcopy are absent.
- */
+// test_eir_jit_a64_encode.c — differential check of every hand-written
+// AArch64 / NEON instruction encoder in tools/ember_eir_a64_asm.h against
+// llvm-mc (ADR 0008, issue #136).
+//
+// Self-skips cleanly when llvm-mc / llvm-objcopy are absent.
 
 #include "ember_eir_a64_asm.h"
 
@@ -52,7 +50,7 @@ static void emit_shift32_and_bit_tests(A64Asm* a) {
 static void emit_all(void) {
     A64Asm* a = &A;
 
-    /* --- moves / arithmetic immediates --- */
+    // --- moves / arithmetic immediates ---
     T("movz x0, #5", a64_mov_wide(a, 1, 2, 0, 5, 0));
     T("movn x1, #3, lsl #16", a64_mov_wide(a, 1, 0, 1, 3, 1));
     T("movk x2, #7, lsl #32", a64_mov_wide(a, 1, 3, 2, 7, 2));
@@ -66,11 +64,11 @@ static void emit_all(void) {
     T("add sp, sp, #96", a64_addsub_imm(a, 1, 0, 0, A64_SP, A64_SP, 96, 0));
     T("sub sp, sp, x15", a64_addsub_sp_reg(a, 1, 15));
     T("add sp, sp, x15", a64_addsub_sp_reg(a, 0, 15));
-    /* Multi-instruction large SP adjustment (>4095 bytes). */
+    // Multi-instruction large SP adjustment (>4095 bytes).
     mn("sub sp, sp, #16, lsl #12");
     mn("sub sp, sp, #48");
     a64_adjust_sp(a, 1, 16u * 4096u + 48u, 15);
-    /* Multi-word a64_mov_ri cases (movz+movk and movn+movk). */
+    // Multi-word a64_mov_ri cases (movz+movk and movn+movk).
     mn("movz x4, #0x5678");
     mn("movk x4, #0x1234, lsl #16");
     a64_mov_ri(a, 4, UINT64_C(0x12345678));
@@ -83,7 +81,7 @@ static void emit_all(void) {
     mn("movk x6, #0xedcb, lsl #32");
     a64_mov_ri(a, 6, ~UINT64_C(0x0000123400005678));
 
-    /* --- arithmetic / logical registers --- */
+    // --- arithmetic / logical registers ---
     T("add x0, x1, x2", a64_addsub_reg(a, 1, 0, 0, 0, 1, 2, 0, 0));
     T("sub x3, x4, x5", a64_addsub_reg(a, 1, 1, 0, 3, 4, 5, 0, 0));
     T("add w6, w7, w8", a64_addsub_reg(a, 0, 0, 0, 6, 7, 8, 0, 0));
@@ -100,7 +98,7 @@ static void emit_all(void) {
     T("mov x19, x20", a64_mov_rr(a, 1, 19, 20));
     T("mov w21, w21", a64_mov_rr(a, 0, 21, 21));
 
-    /* --- bitfield / shifts / mul / div / csel --- */
+    // --- bitfield / shifts / mul / div / csel ---
     T("ubfx x0, x1, #0, #8", a64_ubfx_w(a, 0, 1, 8));
     T("ubfx x2, x3, #0, #1", a64_ubfx_w(a, 2, 3, 1));
     T("sbfx x6, x7, #0, #16", a64_sbfx_w(a, 6, 7, 16));
@@ -121,7 +119,7 @@ static void emit_all(void) {
     T("cset x5, mi", a64_cset(a, 5, A64_CC_MI));
     T("cset x6, ge", a64_cset(a, 6, A64_CC_GE));
 
-    /* --- branches / traps / FPCR --- */
+    // --- branches / traps / FPCR ---
     T("b .+12", a64_e32(a, a64_enc_b(3)));
     T("b .-8", a64_e32(a, a64_enc_b(-2)));
     T("bl .+16", a64_e32(a, a64_enc_bl(4)));
@@ -140,14 +138,14 @@ static void emit_all(void) {
     T("mrs x16, fpcr", a64_mrs_fpcr(a, 16));
     T("msr fpcr, x16", a64_msr_fpcr(a, 16));
 
-    /* --- load / store (SP, large-frame SP, UXTW, post-index, literal) --- */
+    // --- load / store (SP, large-frame SP, UXTW, post-index, literal) ---
     T("ldr x19, [sp, #16]", a64_ldst_sp(a, 3, 0, 1, 8u, 19, 16, 15));
     T("str x27, [sp, #2920]", a64_ldst_sp(a, 3, 0, 0, 8u, 27, 2920, 15));
-    /* Large-frame SP offset past scaled imm12 (8 * 4096 = 32768). */
+    // Large-frame SP offset past scaled imm12 (8 * 4096 = 32768).
     mn("add x15, sp, #10, lsl #12");
     mn("ldr x16, [x15, #24]");
     a64_ldst_sp(a, 3, 0, 1, 8u, 16, 10 * 4096 + 24, 15);
-    /* Unaligned / >16 MiB SP offset fallback (mov_ri + add tmp, sp, tmp, uxtx + ldr [tmp]). */
+    // Unaligned / >16 MiB SP offset fallback (mov_ri + add tmp, sp, tmp, uxtx + ldr [tmp]).
     mn("movz x15, #0x1004");
     mn("add x15, sp, x15, uxtx");
     mn("ldr x16, [x15]");
@@ -173,7 +171,7 @@ static void emit_all(void) {
     T("ldr d1, .+32", a64_e32(a, a64_enc_ldr_lit(1, 1, 1, 8)));
     T("ldr q28, .-16", a64_e32(a, a64_enc_ldr_lit(2, 1, 28, -4)));
 
-    /* --- scalar FP --- */
+    // --- scalar FP ---
     T("fadd d0, d1, d2", a64_fp2(a, A64_FP_D, A64_FP2_FADD, 0, 1, 2));
     T("fsub s3, s4, s5", a64_fp2(a, A64_FP_S, A64_FP2_FSUB, 3, 4, 5));
     T("fmul d20, d21, d22", a64_fp2(a, A64_FP_D, A64_FP2_FMUL, 20, 21, 22));
@@ -202,7 +200,7 @@ static void emit_all(void) {
     T("fmov s12, w13", a64_fmov_w_to_s(a, 12, 13));
     T("fmov w14, s15", a64_fmov_s_to_w(a, 14, 15));
 
-    /* --- NEON lane ops, permutes, integer/FP SIMD --- */
+    // --- NEON lane ops, permutes, integer/FP SIMD ---
     T("ins v20.s[2], v21.s[0]", a64_ins_elt(a, 32u, 20, 2, 21, 0));
     T("ins v22.d[1], v23.d[0]", a64_ins_elt(a, 64u, 22, 1, 23, 0));
     T("ins v24.s[3], w19", a64_ins_gpr(a, 32u, 24, 3, 19));
@@ -293,7 +291,7 @@ static void emit_all(void) {
     T("eor v28.16b, v28.16b, v28.16b", a64_vzero(a, 28));
     T("not v29.16b, v30.16b", a64_vnot(a, 1, 29, 30));
 
-    /* --- hole + patch round-trip --- */
+    // --- hole + patch round-trip ---
     {
         mn("b.ne .+12");
         size_t h = a64_hole(a);
@@ -480,7 +478,7 @@ static int bitmask_imm_exhaustive_pass(void) {
 
 static int fp_imm8_checks_pass(void) {
     uint8_t imm8 = 0;
-    /* Valid f32: 1.0, -0.5, 0.125, -31.0 */
+    // Valid f32: 1.0, -0.5, 0.125, -31.0
     if (!a64_try_encode_fp_imm8(0x3f800000u, 1, &imm8) || imm8 != 0x70)
         return 0;
     if (!a64_try_encode_fp_imm8(0xbf000000u, 1, &imm8) || imm8 != 0xE0)
@@ -489,7 +487,7 @@ static int fp_imm8_checks_pass(void) {
         return 0;
     if (!a64_try_encode_fp_imm8(0xc1f80000u, 1, &imm8) || imm8 != 0xBF)
         return 0;
-    /* Valid f64: 1.0, -0.5, 0.125, 31.0 */
+    // Valid f64: 1.0, -0.5, 0.125, 31.0
     if (!a64_try_encode_fp_imm8(UINT64_C(0x3ff0000000000000), 0, &imm8) || imm8 != 0x70)
         return 0;
     if (!a64_try_encode_fp_imm8(UINT64_C(0xbfe0000000000000), 0, &imm8) || imm8 != 0xE0)
@@ -498,7 +496,7 @@ static int fp_imm8_checks_pass(void) {
         return 0;
     if (!a64_try_encode_fp_imm8(UINT64_C(0x403f000000000000), 0, &imm8) || imm8 != 0x3F)
         return 0;
-    /* Invalid rejections: 0.0, -0.0, 0.1, 32.0, NaN, Inf */
+    // Invalid rejections: 0.0, -0.0, 0.1, 32.0, NaN, Inf
     static const uint32_t bad32[] = { 0x00000000u, 0x80000000u, 0x3dcccccdU, 0x42000000u, 0x7fc00000u, 0x7f800000u };
     for (size_t i = 0; i < sizeof(bad32) / sizeof(bad32[0]); i++) {
         if (a64_try_encode_fp_imm8(bad32[i], 1, &imm8))
@@ -536,7 +534,7 @@ static int oom_cap_guard_latches(void) {
     memset(&g, 0, sizeof(g));
     a64_reserve(&g, (size_t)EIR_JIT_MAX_CODE_BYTES + 4u);
     int ok = (g.oom == 1 && g.buf == NULL);
-    /* Subsequent reserve while oom is set must early-return without allocating. */
+    // Subsequent reserve while oom is set must early-return without allocating.
     a64_reserve(&g, 16u);
     ok &= (g.oom == 1 && g.buf == NULL);
     free(g.buf);
