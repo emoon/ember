@@ -1,5 +1,5 @@
 /*
- * ember_player_eir.c — Ember player backed by EIR v2 (JIT + C interpreter)
+ * ember_player_eir.c — Ember player backed by EIR (JIT + C interpreter)
  *
  * Manages guest flat-memory lifecycle, external gm.dls seeding (ADR 0007),
  * HOST_COMMIT(frames) paced streaming and cooperative cancellation (ADR 0009),
@@ -70,8 +70,8 @@ static uint64_t player_song_commit_end(const Ember_Song* song) {
 
 static int player_commit_song_memory(EirPlayerState* state) {
     char err[256] = { 0 };
-    if (eir2_mem_commit(&state->backend.flat_mem, 0, state->commit_low_end, err, sizeof(err)) != 0
-        || eir2_mem_commit(&state->backend.flat_mem, EIR_PLAYER_PROG_TOP, EIR_PLAYER_ALLOCA_ARENA, err, sizeof(err))
+    if (eir_mem_commit(&state->backend.flat_mem, 0, state->commit_low_end, err, sizeof(err)) != 0
+        || eir_mem_commit(&state->backend.flat_mem, EIR_PLAYER_PROG_TOP, EIR_PLAYER_ALLOCA_ARENA, err, sizeof(err))
                != 0) {
         ember_logf(EMBER_LOG_ERROR, "eir_player: flat memory commit failed (%s)", err);
         return -1;
@@ -84,11 +84,11 @@ static int player_remap_zero_pages(EirPlayerState* state) {
      * back to the OS as lazy zeros while leaving both guard bands intact
      * (ADR 0006 §4, ADR 0009). */
 #if defined(_WIN32)
-    int rc = eir2_mem_reset(&state->backend.flat_mem, 0, state->commit_low_end);
+    int rc = eir_mem_reset(&state->backend.flat_mem, 0, state->commit_low_end);
     if (rc == 0)
-        rc = eir2_mem_reset(&state->backend.flat_mem, EIR_PLAYER_PROG_TOP, EIR_PLAYER_ALLOCA_ARENA);
+        rc = eir_mem_reset(&state->backend.flat_mem, EIR_PLAYER_PROG_TOP, EIR_PLAYER_ALLOCA_ARENA);
 #else
-    int rc = eir2_mem_reset(&state->backend.flat_mem, 0, state->backend.mem_usable);
+    int rc = eir_mem_reset(&state->backend.flat_mem, 0, state->backend.mem_usable);
 #endif
     if (rc != 0) {
         ember_logf(EMBER_LOG_ERROR, "eir_player: flat memory reset failed");
@@ -194,7 +194,7 @@ static int player_host_commit_cb(void* ud, int32_t frames, int32_t* out_cancelle
     EirPlayerState* state = (EirPlayerState*)ud;
     if (!state || !out_cancelled)
         return -1;
-    if (frames < 0 || (uint32_t)frames > EIR2_MAX_HOST_COMMIT_FRAMES)
+    if (frames < 0 || (uint32_t)frames > EIR_MAX_HOST_COMMIT_FRAMES)
         return -1;
 
     uint32_t total = state->song->meta.total_samples;

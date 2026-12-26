@@ -286,14 +286,14 @@ typedef struct {
 
 // Per-file EIR header flags (Ember_EirHeader.flags).
 #define EMBER_EIR_FLAG_PROGRESSIVE (1u << 0) // entry commits frames incrementally via cursor_va or HOST_COMMIT
-#define EMBER_EIR_FLAG_HOST_COMMIT (1u << 1) // entry yields/publishes frames via EIR v2 HOST_COMMIT(frames)
+#define EMBER_EIR_FLAG_HOST_COMMIT (1u << 1) // entry yields/publishes frames via EIR HOST_COMMIT(frames)
 
 // Bounded ring-buffer capacity limits (ADR 0006 + ADR 0009).
 // Non-zero ring capacities must be powers of two within [MIN, MAX].
 #define EMBER_RING_MIN_FRAMES 64u
 #define EMBER_RING_MAX_FRAMES (1u << 20)
 // Default power-of-two ring capacities emitted by the ripper for progressive
-// EIR v2 streaming (~1.49s @ 44.1 kHz; <= 16 MiB total scopes even for 37-51ch).
+// EIR streaming (~1.49s @ 44.1 kHz; <= 16 MiB total scopes even for 37-51ch).
 #define EMBER_DEFAULT_MASTER_RING_FRAMES (1u << 16)
 #define EMBER_DEFAULT_SCOPE_RING_MAX_BYTES (16u * 1024u * 1024u)
 

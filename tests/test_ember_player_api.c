@@ -1,9 +1,9 @@
 // test_ember_player_api.c — self-contained public API tests for libember:
 // ember_load_memory(), log callbacks, pre-cancel render_all return code,
-// and end-to-end synthetic EIR v2 playback + seek on all platforms (JIT & interp).
+// and end-to-end synthetic EIR playback + seek on all platforms (JIT & interp).
 
 #include <ember/ember.h>
-#include "eir2_test_builder.h"
+#include "eir_test_builder.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -35,9 +35,9 @@ static void capture_log_cb(Ember_LogLevel level, const char* msg, void* ud) {
     snprintf(cap->last_msg, sizeof(cap->last_msg), "%s", msg ? msg : "");
 }
 
-/* Build a minimal valid EIR v2 payload that writes 16 stereo f32 frames
+/* Build a minimal valid EIR payload that writes 16 stereo f32 frames
  * (value = 0.25f, -0.25f) at output_va = 0x10000 and calls HOST_COMMIT(16). */
-static size_t build_test_eir2_payload(uint8_t* out, size_t out_cap) {
+static size_t build_test_eir_payload(uint8_t* out, size_t out_cap) {
     ModB mb;
     mb_init(&mb);
     uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0); /* sig 0: () -> () */
@@ -45,19 +45,19 @@ static size_t build_test_eir2_payload(uint8_t* out, size_t out_cap) {
     FnB* f = mb_fn(&mb, s0, 1, 4, 0);
 
     /* r0 = output_va (0x10000), r1 = 0x3e800000 (0.25f), r2 = 0xbe800000 (-0.25f) */
-    em_mov_imm_i(f, EIR2_T_I32, 0, 0x10000);
-    em_mov_imm_i(f, EIR2_T_I32, 1, 0x3e800000);
-    em_mov_imm_i(f, EIR2_T_I32, 2, (int32_t)0xbe800000u);
+    em_mov_imm_i(f, EIR_T_I32, 0, 0x10000);
+    em_mov_imm_i(f, EIR_T_I32, 1, 0x3e800000);
+    em_mov_imm_i(f, EIR_T_I32, 2, (int32_t)0xbe800000u);
 
     for (int i = 0; i < 16; i++) {
-        em_store(f, EIR2_T_I32, 1, 1, 0, i * 8);
-        em_store(f, EIR2_T_I32, 2, 1, 0, i * 8 + 4);
+        em_store(f, EIR_T_I32, 1, 1, 0, i * 8);
+        em_store(f, EIR_T_I32, 2, 1, 0, i * 8 + 4);
     }
 
     /* HOST_COMMIT(16) -> r3 */
-    em_mov_imm_i(f, EIR2_T_I32, 3, 16);
+    em_mov_imm_i(f, EIR_T_I32, 3, 16);
     unsigned arg_slots[1] = { 3 };
-    em_call_runtime(f, EIR2_INTRIN_HOST_COMMIT, 0, 0, 3, arg_slots, 1);
+    em_call_runtime(f, EIR_INTRIN_HOST_COMMIT, 0, 0, 3, arg_slots, 1);
     em_ret_void(f);
 
     Buf raw = mb_finish(&mb);
@@ -79,7 +79,7 @@ typedef struct {
 static EmrImage build_test_emr(int include_eir) {
     EmrImage img = { 0 };
     uint8_t eir_pay[2048];
-    size_t eir_pay_sz = include_eir ? build_test_eir2_payload(eir_pay, sizeof(eir_pay)) : 0;
+    size_t eir_pay_sz = include_eir ? build_test_eir_payload(eir_pay, sizeof(eir_pay)) : 0;
 
     Ember_Info info;
     memset(&info, 0, sizeof(info));

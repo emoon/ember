@@ -1,6 +1,6 @@
 /*
  * ember_player_seek.c — Forward, in-window, and backward-reset seeking for
- * paced ring-buffered and linear EIR v2 songs (ADR 0009).
+ * paced ring-buffered and linear EIR songs (ADR 0009).
  */
 
 #include "ember_player_state.h"

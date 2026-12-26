@@ -16,8 +16,8 @@ Ember replays software synthesizers extracted from PC 4k/8k/64k intros bit-for-b
 
 | Platform | Execution Engine |
 |---|---|
-| Linux x86-64 / AArch64 | Native EIR v2 JIT + C reference interpreter |
-| macOS Apple Silicon / x86-64 | Native EIR v2 JIT (`MAP_JIT`) + C reference interpreter |
+| Linux x86-64 / AArch64 | Native EIR JIT + C reference interpreter |
+| macOS Apple Silicon / x86-64 | Native EIR JIT (`MAP_JIT`) + C reference interpreter |
 | Windows x86-64 / ARM64 (MSVC / MinGW) | Portable C reference interpreter |
 | Other POSIX architectures | Portable C reference interpreter |
 

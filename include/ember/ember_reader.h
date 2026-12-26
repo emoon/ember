@@ -114,8 +114,8 @@ typedef struct {
 #define EMBER_MAX_SECTION_UNCOMP_BYTES (64u * 1024u * 1024u)
 #define EMBER_MAX_TOTAL_UNCOMP_BYTES (128u * 1024u * 1024u)
 
-// EIR v2 wire prefix (first 5 bytes of the EIR payload past Ember_EirHeader;
-// mirrors EIR2_MAGIC0..3 / EIR2_VERSION / EIR2_VERSION_PACKED in tools/ember_eir2.h).
+// EIR wire prefix (first 5 bytes of the EIR payload past Ember_EirHeader;
+// mirrors EIR_MAGIC0..3 / EIR_VERSION / EIR_VERSION_PACKED in tools/ember_eir.h).
 #define EMBER_EIR_WIRE_MAGIC0 'E'
 #define EMBER_EIR_WIRE_MAGIC1 'I'
 #define EMBER_EIR_WIRE_MAGIC2 'R'

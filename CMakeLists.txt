@@ -10,7 +10,7 @@ else()
 endif()
 
 option(EMBER_BUILD_TESTS "Build and register Ember player unit tests" ${_ember_is_top_level})
-option(EMBER_DISABLE_EIR_JIT "Disable native EIR v2 JIT and use the portable C interpreter" OFF)
+option(EMBER_DISABLE_EIR_JIT "Disable native EIR JIT and use the portable C interpreter" OFF)
 option(EMBER_ASAN "Enable AddressSanitizer on Ember targets (GCC/Clang)" OFF)
 option(EMBER_BUILD_A64_HELPERS "Always build AArch64 JIT helper library (for cross-ISA testing)" OFF)
 
@@ -36,11 +36,11 @@ if(NOT EMBER_DISABLE_EIR_JIT AND NOT WIN32 AND (EMBER_ARCH_X64 OR EMBER_ARCH_A64
 endif()
 
 if(EMBER_ENABLE_JIT AND EMBER_ARCH_A64)
-    message(STATUS "Ember EIR v2 backend: AArch64 native JIT + C interpreter")
+    message(STATUS "Ember EIR backend: AArch64 native JIT + C interpreter")
 elseif(EMBER_ENABLE_JIT AND EMBER_ARCH_X64)
-    message(STATUS "Ember EIR v2 backend: x86-64 native JIT + C interpreter")
+    message(STATUS "Ember EIR backend: x86-64 native JIT + C interpreter")
 else()
-    message(STATUS "Ember EIR v2 backend: portable C reference interpreter (JIT disabled)")
+    message(STATUS "Ember EIR backend: portable C reference interpreter (JIT disabled)")
 endif()
 
 # Vendored minimal zstd decompressor (zero external dependencies)
@@ -135,7 +135,7 @@ set(_ember_pub_inc
     $<INSTALL_INTERFACE:include>
 )
 set(_ember_src_inc ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(_ember_eir2_inc ${CMAKE_CURRENT_SOURCE_DIR}/src/eir2)
+set(_ember_eir_inc ${CMAKE_CURRENT_SOURCE_DIR}/src/eir)
 
 set(_ember_jit_defs "")
 if(NOT EMBER_ENABLE_JIT)
@@ -170,102 +170,102 @@ ember_player_add_lib(ember_reader
     SOURCES src/ember_reader.c
 )
 
-ember_player_add_lib(ember_eir2_validate
+ember_player_add_lib(ember_eir_validate
     ASAN_VARIANT
-    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
+    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
     PUBLIC_LIBS ember_zstd_decompress
     SOURCES
-        src/eir2/ember_eir2_validate.c
-        src/eir2/ember_eir2_validate_cfg.c
-        src/eir2/ember_eir2_validate_val.c
-        src/eir2/ember_eir2_validate_decode.c
-        src/eir2/ember_eir2_wire_hdr.c
-        src/eir2/ember_eir2_wire_unpack.c
+        src/eir/ember_eir_validate.c
+        src/eir/ember_eir_validate_cfg.c
+        src/eir/ember_eir_validate_val.c
+        src/eir/ember_eir_validate_decode.c
+        src/eir/ember_eir_wire_hdr.c
+        src/eir/ember_eir_wire_unpack.c
 )
 
-ember_player_add_lib(ember_eir2_mem
+ember_player_add_lib(ember_eir_mem
     ASAN_VARIANT
-    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
-    SOURCES src/eir2/ember_eir2_mem.c
+    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+    SOURCES src/eir/ember_eir_mem.c
 )
 
-ember_player_add_lib(ember_eir2_interp
+ember_player_add_lib(ember_eir_interp
     ASAN_VARIANT
-    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
-    PUBLIC_LIBS ember_eir2_validate ember_eir2_mem ember_gsm ${_ember_sys_libs}
+    PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+    PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
     COMPILE_OPTS ${_ember_math_opts}
     SOURCES
-        src/eir2/ember_eir2_interp.c
-        src/eir2/ember_eir2_interp_math.c
-        src/eir2/ember_eir2_interp_call.c
-        src/eir2/ember_eir2_interp_ops.c
+        src/eir/ember_eir_interp.c
+        src/eir/ember_eir_interp_math.c
+        src/eir/ember_eir_interp_call.c
+        src/eir/ember_eir_interp_ops.c
 )
 
-set(_ember_player_backend_libs ember_eir2_interp)
+set(_ember_player_backend_libs ember_eir_interp)
 
 if(EMBER_ENABLE_JIT OR EMBER_BUILD_A64_HELPERS)
     if(NOT MSVC)
-        set_source_files_properties(src/eir2/ember_eir2_jit_rt.c PROPERTIES
+        set_source_files_properties(src/eir/ember_eir_jit_rt.c PROPERTIES
             COMPILE_OPTIONS "-fno-builtin-fmod;-ffp-contract=off")
     endif()
-    ember_player_add_lib(ember_eir2_jit_rt
-        PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
-        PUBLIC_LIBS ember_eir2_validate ember_eir2_mem ember_gsm ${_ember_sys_libs}
+    ember_player_add_lib(ember_eir_jit_rt
+        PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+        PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
         SOURCES
-            src/eir2/ember_eir2_jit_rt.c
-            src/eir2/ember_eir2_jit_liveness.c
-            src/eir2/ember_eir2_jit_ipra.c
-            src/eir2/ember_eir2_jit_cfg.c
-            src/eir2/ember_eir2_jit_licm.c
-            src/eir2/ember_eir2_jit_regalloc.c
-            src/eir2/ember_eir2_jit_regalloc_scan.c
-            src/eir2/ember_eir2_jit_sched.c
-            src/eir2/ember_eir2_jit_parallel.c
+            src/eir/ember_eir_jit_rt.c
+            src/eir/ember_eir_jit_liveness.c
+            src/eir/ember_eir_jit_ipra.c
+            src/eir/ember_eir_jit_cfg.c
+            src/eir/ember_eir_jit_licm.c
+            src/eir/ember_eir_jit_regalloc.c
+            src/eir/ember_eir_jit_regalloc_scan.c
+            src/eir/ember_eir_jit_sched.c
+            src/eir/ember_eir_jit_parallel.c
     )
 endif()
 
 if(EMBER_BUILD_A64_HELPERS OR (EMBER_ENABLE_JIT AND EMBER_ARCH_A64))
-    ember_player_add_lib(ember_eir2_jit_a64_helpers
-        PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
+    ember_player_add_lib(ember_eir_jit_a64_helpers
+        PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
         SOURCES
-            src/eir2/ember_eir2_jit_a64_slots.c
-            src/eir2/ember_eir2_jit_a64_cmp.c
-            src/eir2/ember_eir2_jit_a64_scalar.c
-            src/eir2/ember_eir2_jit_a64_cast.c
-            src/eir2/ember_eir2_jit_a64_vec.c
-            src/eir2/ember_eir2_jit_a64_lane.c
-            src/eir2/ember_eir2_jit_a64_mem_ctrl.c
-            src/eir2/ember_eir2_jit_a64_call.c
-            src/eir2/ember_eir2_jit_a64_math.c
+            src/eir/ember_eir_jit_a64_slots.c
+            src/eir/ember_eir_jit_a64_cmp.c
+            src/eir/ember_eir_jit_a64_scalar.c
+            src/eir/ember_eir_jit_a64_cast.c
+            src/eir/ember_eir_jit_a64_vec.c
+            src/eir/ember_eir_jit_a64_lane.c
+            src/eir/ember_eir_jit_a64_mem_ctrl.c
+            src/eir/ember_eir_jit_a64_call.c
+            src/eir/ember_eir_jit_a64_math.c
     )
 endif()
 
 if(EMBER_ENABLE_JIT)
     if(EMBER_ARCH_A64)
-        ember_player_add_lib(ember_eir2_jit
-            PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
-            PUBLIC_LIBS ember_eir2_jit_a64_helpers ember_eir2_jit_rt
-            SOURCES src/eir2/ember_eir2_jit_a64.c
+        ember_player_add_lib(ember_eir_jit
+            PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+            PUBLIC_LIBS ember_eir_jit_a64_helpers ember_eir_jit_rt
+            SOURCES src/eir/ember_eir_jit_a64.c
         )
     elseif(EMBER_ARCH_X64)
-        ember_player_add_lib(ember_eir2_jit
-            PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir2_inc}
-            PUBLIC_LIBS ember_eir2_jit_rt
+        ember_player_add_lib(ember_eir_jit
+            PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
+            PUBLIC_LIBS ember_eir_jit_rt
             SOURCES
-                src/eir2/ember_eir2_jit_x64.c
-                src/eir2/ember_eir2_jit_x64_slots.c
-                src/eir2/ember_eir2_jit_x64_cmp.c
-                src/eir2/ember_eir2_jit_x64_scalar.c
-                src/eir2/ember_eir2_jit_x64_cast.c
-                src/eir2/ember_eir2_jit_x64_vec.c
-                src/eir2/ember_eir2_jit_x64_lane.c
-                src/eir2/ember_eir2_jit_x64_mem_ctrl.c
-                src/eir2/ember_eir2_jit_x64_call.c
-                src/eir2/ember_eir2_jit_x64_math.c
-                src/eir2/ember_eir2_jit_x64_stubs.c
+                src/eir/ember_eir_jit_x64.c
+                src/eir/ember_eir_jit_x64_slots.c
+                src/eir/ember_eir_jit_x64_cmp.c
+                src/eir/ember_eir_jit_x64_scalar.c
+                src/eir/ember_eir_jit_x64_cast.c
+                src/eir/ember_eir_jit_x64_vec.c
+                src/eir/ember_eir_jit_x64_lane.c
+                src/eir/ember_eir_jit_x64_mem_ctrl.c
+                src/eir/ember_eir_jit_x64_call.c
+                src/eir/ember_eir_jit_x64_math.c
+                src/eir/ember_eir_jit_x64_stubs.c
         )
     endif()
-    list(APPEND _ember_player_backend_libs ember_eir2_jit)
+    list(APPEND _ember_player_backend_libs ember_eir_jit)
 endif()
 
 ember_player_add_lib(ember_player_support
@@ -280,7 +280,7 @@ ember_player_add_lib(ember_player_support
 
 ember_player_add_lib(ember_player_eir
     PUBLIC_INCLUDES ${_ember_pub_inc}
-    PRIVATE_INCLUDES ${_ember_src_inc} ${_ember_eir2_inc}
+    PRIVATE_INCLUDES ${_ember_src_inc} ${_ember_eir_inc}
     PUBLIC_LIBS ember_player_support ${_ember_player_backend_libs} ${_ember_sys_libs}
     COMPILE_DEFS ${_ember_jit_defs}
     SOURCES
@@ -308,7 +308,7 @@ if(EMBER_BUILD_TESTS)
         endif()
         add_executable(${name} ${T_SOURCES})
         target_compile_features(${name} PRIVATE c_std_11)
-        target_include_directories(${name} PRIVATE ${_ember_pub_inc} ${_ember_eir2_inc} tests)
+        target_include_directories(${name} PRIVATE ${_ember_pub_inc} ${_ember_eir_inc} tests)
         if(EMBER_ASAN)
             set(_mapped "")
             foreach(_l IN LISTS T_LIBS)
@@ -326,33 +326,33 @@ if(EMBER_BUILD_TESTS)
     endfunction()
 
     ember_unit_test(test_gsm_decode LIBS ember_gsm)
-    ember_unit_test(test_eir2_decode
-        SOURCES tests/test_eir2_decode.c tests/test_eir2_decode_ext.c
-        LIBS ember_eir2_validate
+    ember_unit_test(test_eir_decode
+        SOURCES tests/test_eir_decode.c tests/test_eir_decode_ext.c
+        LIBS ember_eir_validate
     )
-    ember_unit_test(test_eir2_fuzz
-        LIBS ember_eir2_validate
-        ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eir2_fuzz_seed.eir2
+    ember_unit_test(test_eir_fuzz
+        LIBS ember_eir_validate
+        ARGS ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/eir_fuzz_seed.eir
     )
-    ember_unit_test(test_eir2_interp
-        SOURCES tests/test_eir2_interp.c tests/test_eir2_interp_ext.c
-        LIBS ember_eir2_interp
+    ember_unit_test(test_eir_interp
+        SOURCES tests/test_eir_interp.c tests/test_eir_interp_ext.c
+        LIBS ember_eir_interp
     )
     ember_unit_test(test_ember_player_api LIBS ember::ember)
     if(NOT WIN32)
-        ember_unit_test(test_eir2_jit_a64_encode LIBS "")
+        ember_unit_test(test_eir_jit_a64_encode LIBS "")
     endif()
 
     if(EMBER_ENABLE_JIT AND EMBER_ARCH_X64)
-        ember_unit_test(test_eir2_jit_x64 LIBS ember_eir2_jit ember_eir2_interp)
+        ember_unit_test(test_eir_jit_x64 LIBS ember_eir_jit ember_eir_interp)
     endif()
 
     if(EMBER_ASAN)
         # Guard-band tests intentionally fork a child that writes to PROT_NONE
         # memory and assert SIGSEGV; tell ASAN not to hijack SEGV into exit(1).
-        set_tests_properties(test_eir2_interp PROPERTIES ENVIRONMENT "ASAN_OPTIONS=handle_segv=0")
-        if(TARGET test_eir2_jit_x64)
-            set_tests_properties(test_eir2_jit_x64 PROPERTIES ENVIRONMENT "ASAN_OPTIONS=handle_segv=0")
+        set_tests_properties(test_eir_interp PROPERTIES ENVIRONMENT "ASAN_OPTIONS=handle_segv=0")
+        if(TARGET test_eir_jit_x64)
+            set_tests_properties(test_eir_jit_x64 PROPERTIES ENVIRONMENT "ASAN_OPTIONS=handle_segv=0")
         endif()
     endif()
 

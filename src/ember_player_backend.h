@@ -1,5 +1,5 @@
 /*
- * ember_player_backend.h — Internal EIR v2 execution backend for
+ * ember_player_backend.h — Internal EIR execution backend for
  * ember_player_eir.c.
  *
  * Encapsulates module parsing, 4 GiB OS guard-banded flat memory reservation,
@@ -11,8 +11,8 @@
 #ifndef EMBER_PLAYER_BACKEND_H
 #define EMBER_PLAYER_BACKEND_H
 
-#include "ember_eir2_interp.h"
-#include "ember_eir2_jit.h"
+#include "ember_eir_interp.h"
+#include "ember_eir_jit.h"
 
 #include <stdint.h>
 
@@ -33,7 +33,7 @@ typedef struct {
     const volatile int* cancel_flag;
     int uses_host_commit;
     void* runtime_ud;
-    Eir2HostCommitFn host_commit_cb;
+    EirHostCommitFn host_commit_cb;
 } EirBackendExecArgs;
 
 typedef struct {
@@ -42,12 +42,12 @@ typedef struct {
     int use_jit;
     uint8_t* mem;
     uint64_t mem_usable;
-    Eir2Module mod;
-    Eir2JitModule jit;
-    Eir2Mem flat_mem;
+    EirModule mod;
+    EirJitModule jit;
+    EirMem flat_mem;
 } EirBackendState;
 
-/* Parse EIR v2 payload, reserve 4 GiB guard-banded flat memory, and optionally
+/* Parse EIR payload, reserve 4 GiB guard-banded flat memory, and optionally
  * compile via the platform JIT (unless `args->force_interp` is non-zero).
  * Returns 0 on success (with `b->mem` and `b->mem_usable` populated), -1 on
  * error (all partial resources cleaned up). */

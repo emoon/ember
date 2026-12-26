@@ -1,8 +1,8 @@
 /*
- * ember_player_eir.h — Ember player backed by EIR v2 (JIT + C interpreter)
+ * ember_player_eir.h — Ember player backed by EIR (JIT + C interpreter)
  *
  * Loads the custom register-IR payload from the Ember EIR section (ADR 0008)
- * and executes it with the dependency-free EIR v2 engine (single-pass x64 /
+ * and executes it with the dependency-free EIR engine (single-pass x64 /
  * AArch64 JIT on Unix, portable C reference interpreter everywhere). Links
  * only the C runtime, vendored zstd_decompress, and libm/threads.
  */

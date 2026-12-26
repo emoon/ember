@@ -2,7 +2,7 @@
 
 /*
  * ember_gsm.h — Self-contained, zero-dependency pure-C MS-GSM 6.10 (WAV49)
- * decoder for the EIR v2 GSM_DECODE runtime intrinsic (ADR 0006 / ADR 0008).
+ * decoder for the EIR GSM_DECODE runtime intrinsic (ADR 0006 / ADR 0008).
  *
  * Decodes 65-byte MS-GSM 6.10 (WAV49, wFormatTag = 0x0031) dual-frame blocks
  * into 320 signed 16-bit PCM samples per block using exact ETSI GSM 06.10
