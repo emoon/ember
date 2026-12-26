@@ -167,12 +167,13 @@ static uint64_t meta_frame_bytes(const EmMeta* m) {
     return ch * ss;
 }
 
-// Validate META output dimensions so total_samples * frame_bytes cannot wrap
-// consumer allocations. Zero means "not applicable"; implausible nonzero
-// dimensions cause the optional META section to be ignored (song stays
-// readable-but-unrunnable).
+// Validate META output dimensions so native total_samples * frame_bytes fits
+// within 32-bit guest-memory addressing (callers allocating stereo float32
+// output should use 64-bit arithmetic). Zero means "not applicable";
+// implausible nonzero dimensions cause the optional META section to be ignored
+// (song stays readable-but-unrunnable).
 static int meta_dims_sane(const EmMeta* m) {
-    if (m->sample_rate > 768000 || m->num_channels > 8)
+    if (m->sample_rate > 768000 || m->num_channels > EMBER_MAX_OUTPUT_CHANNELS)
         return 0;
     if (m->output_sample_size != 0 && m->output_sample_size != 2 && m->output_sample_size != 4)
         return 0;

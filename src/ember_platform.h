@@ -128,10 +128,6 @@ static inline void ember_volatile_int_store_rel(volatile int* p, int v) {
     InterlockedExchange((volatile long*)p, (long)v);
 }
 
-static inline uint32_t ember_aligned_u32_load_rlx(const uint32_t* p) {
-    return *(const volatile uint32_t*)p;
-}
-
 static inline wchar_t* ember_utf8_to_wide(const char* utf8, wchar_t* stack_buf, size_t stack_cap) {
     int wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0);
     if (wlen <= 0) {
@@ -338,10 +334,6 @@ static inline int ember_volatile_int_load_rlx(const volatile int* p) {
 
 static inline void ember_volatile_int_store_rel(volatile int* p, int v) {
     __atomic_store_n(p, v, __ATOMIC_RELEASE);
-}
-
-static inline uint32_t ember_aligned_u32_load_rlx(const uint32_t* p) {
-    return __atomic_load_n(p, __ATOMIC_RELAXED);
 }
 
 static inline FILE* ember_fopen_rb(const char* path) {

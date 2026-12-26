@@ -51,7 +51,6 @@ struct EmPlayer {
     // Cached header layout for cross-thread reads.
     uint32_t output_va;
     uint32_t cursor_va;
-    uint32_t frame_bytes;
     uint32_t master_ring_frames;
     uint32_t scope_ring_frames;
     int uses_host_commit;

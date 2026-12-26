@@ -65,8 +65,8 @@ typedef struct {
     uint32_t generator_id; // EMBER_GEN_*
     uint32_t sample_rate;
     uint32_t total_samples;
-    uint32_t num_channels;
-    uint32_t file_size; // source .emr image size in bytes
+    uint32_t num_channels; // native synth channels (1 = mono, 2 = stereo); playback always outputs stereo
+    uint32_t file_size;    // source .emr image size in bytes
     bool has_tracker;
 } EmSongInfo;
 
@@ -96,7 +96,7 @@ typedef struct {
     bool has_tracker;       // tracker/pattern model available
     uint32_t channel_count; // per-channel scopes available; 0 = master only
     uint32_t channel_width; // samples per channel frame: 2 = stereo, 1 = mono; 0 if none
-    bool is_progressive;    // true = play-while-render; false = renders whole song first
+    bool is_progressive;    // true = paced play-while-render streaming; false = renders whole song first
     bool needs_gmdls;       // true = song reads samples from external gm.dls
     bool gmdls_loaded;      // true = gm.dls sample bank was loaded
     uint32_t gmdls_size;    // expected gm.dls byte size for ember_player_set_gmdls_data(); 0 if !needs_gmdls
@@ -104,7 +104,6 @@ typedef struct {
     uint32_t total_samples;
     uint32_t master_ring_frames; // power-of-two master ring capacity in frames; 0 = full-song buffer
     uint32_t scope_ring_frames;  // power-of-two scope ring capacity in frames; 0 = full-song buffer
-    bool uses_host_commit;       // true = paced streaming & cooperative cancel supported
 } EmPlaybackCaps;
 
 // Create a player for a loaded song (`song` must remain valid until
@@ -124,18 +123,17 @@ void ember_player_destroy(EmPlayer* player);
 // Start rendering on a background thread.
 // Returns 0 on success, EMBER_PLAYER_CANCELLED if already cancelled, or -1 on error.
 //
-// For paced songs (caps.uses_host_commit == true), concurrent reads and scope
-// peeks are synchronized via release/acquire commits and ring backpressure.
-// For legacy non-HOST_COMMIT songs (caps.uses_host_commit == false), wait until
-// ember_player_is_done() (or call ember_player_join()) for guaranteed memory
-// visibility before relying on audio or scope samples.
+// Concurrent ember_player_read() and scope queries are always synchronized:
+// progressive songs (caps.is_progressive == true) publish frames incrementally
+// with ring backpressure; whole-song renders (caps.is_progressive == false)
+// expose all frames once rendering completes.
 int32_t ember_player_start(EmPlayer* player);
 
 // Read up to `num_frames` audio frames starting at `frame_offset` into `out`
-// as interleaved float32 (`out` must hold `num_frames * EmSongInfo.num_channels`
-// floats). Int16 synth output is converted to float32 in [-1.0, 1.0] on the fly.
-// Does not block; returns the number of frames actually read (0 if unavailable
-// or evicted from the ring).
+// as interleaved stereo float32 (L, R; `out` must hold `num_frames * 2`
+// floats). Mono synths are upmixed to stereo and int16 output is converted to
+// float32 in [-1.0, 1.0] on the fly. Does not block; returns the number of
+// frames actually read (0 if unavailable or evicted from the ring).
 uint32_t ember_player_read(EmPlayer* player, uint32_t frame_offset, uint32_t num_frames, float* out);
 
 // Seek playback to `target_frame` (in [0, caps.total_samples]).
@@ -151,16 +149,17 @@ int32_t ember_player_seek(EmPlayer* player, uint32_t target_frame);
 void ember_player_cancel(EmPlayer* player);
 
 // Block until the background render worker has finished. No-op if not started.
-// Note: on paced songs (caps.uses_host_commit == true), the worker pauses once
-// render-ahead reaches ember_player_lead_frames(); drain via ember_player_read()
-// or call ember_player_cancel() before joining to avoid blocking indefinitely.
+// Note: on progressive songs (caps.is_progressive == true), the worker pauses
+// once render-ahead reaches ember_player_lead_frames(); drain via
+// ember_player_read() or call ember_player_cancel() before joining to avoid
+// blocking indefinitely.
 void ember_player_join(EmPlayer* player);
 
 // True once the background render worker has finished.
 bool ember_player_is_done(const EmPlayer* player);
 
-// Convenience: start, render, and read the full song into `out`
-// (`total_samples * EmSongInfo.num_channels` floats).
+// Convenience: start, render, and read the full song into `out` as interleaved
+// stereo float32 (`total_samples * 2` floats).
 // Returns 0 on success, EMBER_PLAYER_CANCELLED if cancelled, or -1 on error.
 int32_t ember_player_render_all(EmPlayer* player, float* out);
 
@@ -189,8 +188,8 @@ uint32_t ember_player_lead_frames(EmPlayer* player);
 
 // Master output scope: up to `window` already-rendered mixed frames in a
 // trailing window ending at `sample` (inclusive), clamped at frame 0 (partial
-// window near song start). Written as interleaved float32 (`out` must hold
-// `window * EmSongInfo.num_channels` floats). Returns frames written.
+// window near song start). Written as interleaved stereo float32 (`out` must
+// hold `window * 2` floats). Returns frames written.
 uint32_t ember_player_master_scope(EmPlayer* player, uint32_t sample, uint32_t window, float* out);
 
 // Per-channel scope: up to `window` already-rendered frames for channel `ch`

@@ -1,7 +1,8 @@
 // test_ember_player_api.c — self-contained public API tests for libember:
 // ember_load_memory() (aligned & unaligned), ember_song_info(),
-// ember_song_tracker(), ember_tracker_position(), multichannel read sizing,
-// caps.gmdls_size, log callbacks, pre-cancel render_all, and playback + seek.
+// ember_song_tracker(), ember_tracker_position(), mono->stereo upmix (float32
+// and int16), non-progressive whole-song isolation, caps.gmdls_size, log
+// callbacks, pre-cancel render_all, playback + seek, and UTF-8 paths.
 
 #if !defined(_WIN32) && !defined(__APPLE__) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -52,41 +53,16 @@ static void capture_log_cb(EmLogLevel level, const char* msg, void* ud) {
     snprintf(cap->last_msg, sizeof(cap->last_msg), "%s", msg ? msg : "");
 }
 
-// Build a minimal valid EIR payload that writes 16 frames of `num_channels`
-// float32 samples at output_va = 0x10000 and calls HOST_COMMIT(16).
-// Even channels get +0.25f, odd channels get -0.25f.
-static size_t build_test_eir_payload(uint8_t* out, size_t out_cap, uint32_t num_channels) {
-    ModB mb;
-    mb_init(&mb);
-    uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0);
+static const int16_t k_mono_i16_samples[16] = {
+    -32768, -24576, -16384, -8192, -4096, -1024, -1, 0, 1, 1024, 4096, 8192, 16384, 24576, 30000, 32767,
+};
 
-    FnB* f = mb_fn(&mb, s0, 1, 4, 0);
-    em_mov_imm_i(f, EIR_T_I32, 0, 0x10000);
-    em_mov_imm_i(f, EIR_T_I32, 1, 0x3e800000);
-    em_mov_imm_i(f, EIR_T_I32, 2, (int32_t)0xbe800000u);
+static float mono_f32_expected(uint32_t frame) {
+    return ((float)((int)frame - 7)) * 0.125f;
+}
 
-    for (uint32_t i = 0; i < 16u; i++) {
-        for (uint32_t ch = 0; ch < num_channels; ch++) {
-            uint32_t reg = (ch & 1u) ? 2u : 1u;
-            int64_t off = (int64_t)((i * num_channels + ch) * 4u);
-            em_store(f, EIR_T_I32, reg, 1, 0, off);
-        }
-    }
-
-    em_mov_imm_i(f, EIR_T_I32, 3, 16);
-    unsigned arg_slots[1] = { 3 };
-    em_call_runtime(f, EIR_INTRIN_HOST_COMMIT, 0, 0, 3, arg_slots, 1);
-    em_ret_void(f);
-
-    Buf raw = mb_finish(&mb);
-    mb_free(&mb);
-
-    size_t n = (raw.len <= out_cap) ? raw.len : 0;
-    if (n > 0) {
-        memcpy(out, raw.data, n);
-    }
-    buf_free(&raw);
-    return n;
+static float mono_i16_expected(uint32_t frame) {
+    return (float)k_mono_i16_samples[frame] * (1.0f / 32768.0f);
 }
 
 typedef struct {
@@ -98,8 +74,97 @@ typedef struct {
     int include_eir;
     int include_trak;
     uint32_t num_channels;
+    uint32_t output_sample_size; // 0 defaults to 4 (float32); 2 = int16
+    int no_host_commit;          // 1 = whole-song non-HOST_COMMIT with mid-render cursor advance
     uint32_t gmdls_size;
 } TestEmrSpec;
+
+static void emit_test_mono_f32_samples(FnB* f) {
+    for (uint32_t i = 0; i < 16u; i++) {
+        float v = mono_f32_expected(i);
+        uint32_t bits = 0;
+        memcpy(&bits, &v, sizeof(bits));
+        em_mov_imm_i(f, EIR_T_I32, 1, (int32_t)bits);
+        em_store(f, EIR_T_I32, 1, 1, 0, (int64_t)(i * 4u));
+    }
+}
+
+static void emit_test_mono_i16_samples(FnB* f) {
+    for (uint32_t i = 0; i < 16u; i++) {
+        em_mov_imm_i(f, EIR_T_I16, 1, k_mono_i16_samples[i]);
+        em_store(f, EIR_T_I16, 1, 1, 0, (int64_t)(i * 2u));
+    }
+}
+
+static void emit_test_stereo_f32_samples(FnB* f, uint32_t num_channels) {
+    em_mov_imm_i(f, EIR_T_I32, 1, 0x3e800000);
+    em_mov_imm_i(f, EIR_T_I32, 2, (int32_t)0xbe800000u);
+    for (uint32_t i = 0; i < 16u; i++) {
+        for (uint32_t ch = 0; ch < num_channels; ch++) {
+            uint32_t reg = (ch & 1u) ? 2u : 1u;
+            int64_t off = (int64_t)((i * num_channels + ch) * 4u);
+            em_store(f, EIR_T_I32, reg, 1, 0, off);
+        }
+    }
+}
+
+static void emit_host_commit_split(FnB* f) {
+    em_mov_imm_i(f, EIR_T_I32, 3, 8);
+    unsigned arg_slots[1] = { 3 };
+    em_call_runtime(f, EIR_INTRIN_HOST_COMMIT, 0, 0, 4, arg_slots, 1);
+    em_call_runtime(f, EIR_INTRIN_HOST_COMMIT, 0, 0, 4, arg_slots, 1);
+    em_ret_void(f);
+}
+
+static void emit_non_commit_cursor_and_delay(FnB* f, uint32_t total_bytes) {
+    // Advance cursor_va (0x1f004) past all 16 frames mid-render, then run a
+    // scratch memset loop (25k * 4 KiB) to open a sub-ms..few-ms polling window
+    // on both x64 JIT (rep stosb) and the C interpreter.
+    em_mov_imm_i(f, EIR_T_I32, 2, 0x1f004);
+    em_mov_imm_i(f, EIR_T_I32, 3, (int32_t)(0x10000u + total_bytes));
+    em_store(f, EIR_T_I32, 3, 1, 2, 0);
+    em_mov_imm_i(f, EIR_T_I32, 4, 25000);
+    em_br(f, 1u);
+    // BB1: scratch memset loop.
+    em_memset(f, 1, 0, 0x4000, 0, 4096u);
+    em_val2_ri(f, EIR_OP_SUB, EIR_T_I32, EIR_T_I32, 4, 4, 1);
+    em_br_cmp_i(f, EIR_T_I32, EIR_ICMP_NE, 4, 1, 0, 0, 1u, 2u);
+    // BB2: finish.
+    em_ret_void(f);
+}
+
+static size_t build_test_eir_payload(uint8_t* out, size_t out_cap, const TestEmrSpec* spec, uint32_t nch,
+                                     uint32_t sample_sz) {
+    ModB mb;
+    mb_init(&mb);
+    uint32_t s0 = mb_sig(&mb, NULL, 0, NULL, 0);
+
+    uint32_t bbs = spec->no_host_commit ? 3u : 1u;
+    FnB* f = mb_fn(&mb, s0, bbs, 5, 0);
+    em_mov_imm_i(f, EIR_T_I32, 0, 0x10000);
+    if (nch == 1u && sample_sz == 2u) {
+        emit_test_mono_i16_samples(f);
+    } else if (nch == 1u) {
+        emit_test_mono_f32_samples(f);
+    } else {
+        emit_test_stereo_f32_samples(f, nch);
+    }
+    if (spec->no_host_commit) {
+        emit_non_commit_cursor_and_delay(f, 16u * nch * sample_sz);
+    } else {
+        emit_host_commit_split(f);
+    }
+
+    Buf raw = mb_finish(&mb);
+    mb_free(&mb);
+
+    size_t n = (raw.len <= out_cap) ? raw.len : 0;
+    if (n > 0) {
+        memcpy(out, raw.data, n);
+    }
+    buf_free(&raw);
+    return n;
+}
 
 static size_t build_test_trak_section(uint8_t* out, size_t out_cap) {
     EmTrakHeader th = {
@@ -135,7 +200,7 @@ static void init_section_entry(EmSectionEntry* se, uint32_t type, size_t off, si
     se->uncompressed_size = (uint32_t)sz;
 }
 
-static EmEirHeader make_test_eir_header(uint32_t gmdls_size) {
+static EmEirHeader make_test_eir_header(const TestEmrSpec* spec) {
     EmEirHeader eh;
     memset(&eh, 0, sizeof(eh));
     eh.header_size = EMBER_EIR_HEADER_SIZE_V5;
@@ -144,23 +209,24 @@ static EmEirHeader make_test_eir_header(uint32_t gmdls_size) {
     eh.output_va = 0x10000;
     eh.initial_esp = 0x1f000;
     eh.cursor_va = 0x1f004;
-    eh.flags = EMBER_EIR_FLAG_PROGRESSIVE | EMBER_EIR_FLAG_HOST_COMMIT;
-    eh.master_ring_frames = 64;
-    if (gmdls_size > 0) {
+    eh.flags
+        = spec->no_host_commit ? EMBER_EIR_FLAG_PROGRESSIVE : (EMBER_EIR_FLAG_PROGRESSIVE | EMBER_EIR_FLAG_HOST_COMMIT);
+    eh.master_ring_frames = spec->no_host_commit ? 0u : 64u;
+    if (spec->gmdls_size > 0) {
         eh.gmdls_va = 0x18000;
-        eh.gmdls_size = gmdls_size;
+        eh.gmdls_size = spec->gmdls_size;
     }
     return eh;
 }
 
-static EmMeta make_test_meta(uint32_t nch) {
+static EmMeta make_test_meta(uint32_t nch, uint32_t sample_sz) {
     EmMeta meta;
     memset(&meta, 0, sizeof(meta));
     meta.generator_id = EMBER_GEN_4KLANG;
     meta.sample_rate = 44100;
     meta.total_samples = 16;
     meta.num_channels = nch;
-    meta.output_sample_size = 4;
+    meta.output_sample_size = sample_sz;
     return meta;
 }
 
@@ -178,17 +244,22 @@ static void write_section_bytes(uint8_t* dst, size_t off, const void* src, size_
     }
 }
 
+static uint32_t spec_or_default(uint32_t v, uint32_t def) {
+    return v ? v : def;
+}
+
 static EmrImage build_test_emr_spec(const TestEmrSpec* spec) {
     EmrImage img = { 0 };
-    uint32_t nch = spec->num_channels ? spec->num_channels : 2u;
+    uint32_t nch = spec_or_default(spec->num_channels, 2u);
+    uint32_t sample_sz = spec_or_default(spec->output_sample_size, 4u);
     uint8_t eir_pay[4096];
-    size_t eir_pay_sz = spec->include_eir ? build_test_eir_payload(eir_pay, sizeof(eir_pay), nch) : 0;
+    size_t eir_pay_sz = spec->include_eir ? build_test_eir_payload(eir_pay, sizeof(eir_pay), spec, nch, sample_sz) : 0;
     uint8_t trak_buf[128];
     size_t trak_sz = spec->include_trak ? build_test_trak_section(trak_buf, sizeof(trak_buf)) : 0;
 
     EmInfo info = make_test_info();
-    EmMeta meta = make_test_meta(nch);
-    EmEirHeader eh = make_test_eir_header(spec->gmdls_size);
+    EmMeta meta = make_test_meta(nch, sample_sz);
+    EmEirHeader eh = make_test_eir_header(spec);
 
     uint16_t nsect = (uint16_t)(2u + (spec->include_eir ? 1u : 0u) + (spec->include_trak ? 1u : 0u));
     size_t info_off = sizeof(EmFileHeader) + nsect * sizeof(EmSectionEntry);
@@ -325,38 +396,161 @@ static void test_unaligned_memory_and_tracker_accessors(void) {
     }
 }
 
-static void check_multichannel_read_bounds(void) {
-    TestEmrSpec spec = { .include_eir = 1, .include_trak = 0, .num_channels = 4u, .gmdls_size = 0u };
+static void check_stereo_ramp(const float* buf, uint32_t start_frame, uint32_t count, float (*expected_fn)(uint32_t),
+                              const char* label) {
+    for (uint32_t i = 0; i < count; i++) {
+        float exp = expected_fn(start_frame + i);
+        CHECK(fabsf(buf[i * 2u] - exp) < 1e-6f && fabsf(buf[i * 2u + 1u] - exp) < 1e-6f,
+              "%s frame %u expected (%f, %f), got (%f, %f)", label, start_frame + i, exp, exp, buf[i * 2u],
+              buf[i * 2u + 1u]);
+    }
+}
+
+static void verify_mono_player_stereo_output(EmPlayer* player, float (*expected_fn)(uint32_t), const char* label) {
+    float out[16 * 2 + 4];
+    for (int i = 0; i < 16 * 2 + 4; i++) {
+        out[i] = 9.0f;
+    }
+    CHECK(ember_player_render_all(player, out) == 0, "%s: render_all succeeded", label);
+    check_stereo_ramp(out, 0u, 16u, expected_fn, label);
+    CHECK(out[16 * 2] == 9.0f && out[16 * 2 + 3] == 9.0f, "%s: sentinel guard untouched past 16*2 floats", label);
+
+    // Partial read at non-zero offset with immediate sentinel guard.
+    float partial[5 * 2 + 2];
+    for (int i = 0; i < 5 * 2 + 2; i++) {
+        partial[i] = 7.0f;
+    }
+    CHECK(ember_player_read(player, 3u, 5u, partial) == 5u, "%s: partial read(3, 5) returned 5", label);
+    check_stereo_ramp(partial, 3u, 5u, expected_fn, label);
+    CHECK(partial[5 * 2] == 7.0f && partial[5 * 2 + 1] == 7.0f, "%s: partial read sentinel untouched", label);
+
+    // Master scope ending at frame 10 (frames 5..10 = 6 frames).
+    float scope[6 * 2 + 2];
+    for (int i = 0; i < 6 * 2 + 2; i++) {
+        scope[i] = 5.0f;
+    }
+    CHECK(ember_player_master_scope(player, 10u, 6u, scope) == 6u, "%s: master_scope(10, 6) returned 6", label);
+    check_stereo_ramp(scope, 5u, 6u, expected_fn, label);
+    CHECK(scope[6 * 2] == 5.0f && scope[6 * 2 + 1] == 5.0f, "%s: master_scope sentinel untouched", label);
+}
+
+static void run_mono_upmix_case(uint32_t sample_sz, float (*expected_fn)(uint32_t), const char* label) {
+    TestEmrSpec spec = { .include_eir = 1, .num_channels = 1u, .output_sample_size = sample_sz };
     EmrImage img = build_test_emr_spec(&spec);
-    CHECK(img.data != NULL, "4ch emr allocated");
+    CHECK(img.data != NULL, "%s: emr allocated", label);
     if (!img.data) {
         return;
     }
-
     EmLoadResult loaded = ember_load_memory(img.data, img.size);
     free(img.data);
-    CHECK(loaded.status == EMBER_LOAD_OK && loaded.song != NULL, "4ch song loaded");
+    CHECK(loaded.status == EMBER_LOAD_OK && loaded.song != NULL, "%s: song loaded", label);
     if (!loaded.song) {
         return;
     }
-
-    EmSongInfo info = ember_song_info(loaded.song);
-    CHECK(info.num_channels == 4u, "4ch EmSongInfo.num_channels == 4");
-
+    CHECK(ember_song_info(loaded.song).num_channels == 1u, "%s: EmSongInfo.num_channels == 1", label);
     EmPlayer* player = ember_player_create(loaded.song);
-    CHECK(player != NULL, "4ch player created");
+    CHECK(player != NULL, "%s: player created", label);
     if (player) {
-        float out[16 * 4 + 4];
-        for (int i = 0; i < 16 * 4 + 4; i++) {
-            out[i] = 9.0f;
-        }
-        CHECK(ember_player_render_all(player, out) == 0, "4ch render_all succeeded");
-        CHECK(fabsf(out[0] - 0.25f) < 1e-6f && fabsf(out[1] + 0.25f) < 1e-6f, "4ch ch0/1 exact");
-        CHECK(fabsf(out[2] - 0.25f) < 1e-6f && fabsf(out[3] + 0.25f) < 1e-6f, "4ch ch2/3 exact");
-        CHECK(out[16 * 4] == 9.0f && out[16 * 4 + 3] == 9.0f, "sentinel guard untouched past 16*4 floats");
+        verify_mono_player_stereo_output(player, expected_fn, label);
         ember_player_destroy(player);
     }
     ember_free(loaded.song);
+}
+
+static uint32_t poll_non_progressive_mid_render(EmPlayer* player) {
+    uint32_t mid_polls = 0;
+    float probe[16 * 2];
+    while (!ember_player_is_done(player)) {
+        uint32_t avail = ember_player_frames_available(player);
+        uint32_t rd = ember_player_read(player, 0u, 16u, probe);
+        uint32_t sc = ember_player_master_scope(player, 15u, 16u, probe);
+        if (!ember_player_is_done(player)) {
+            CHECK(avail == 0u && rd == 0u && sc == 0u,
+                  "non-progressive must expose 0 frames before render_done (avail=%u rd=%u sc=%u)", avail, rd, sc);
+            mid_polls++;
+        }
+    }
+    return mid_polls;
+}
+
+static uint32_t run_non_progressive_attempt(const EmSong* song) {
+    EmPlayer* player = ember_player_create(song);
+    CHECK(player != NULL, "non-progressive player created");
+    if (!player) {
+        return 0u;
+    }
+    EmPlaybackCaps caps = ember_player_caps(player);
+    CHECK(!caps.is_progressive && caps.master_ring_frames == 0u,
+          "non-HOST_COMMIT song must report is_progressive=false and ring=0");
+    int32_t start_rc = ember_player_start(player);
+    CHECK(start_rc == 0, "non-progressive start succeeded");
+    uint32_t mid_polls = 0;
+    if (start_rc == 0) {
+        mid_polls = poll_non_progressive_mid_render(player);
+
+        // Read all frames directly after is_done() without calling join() first.
+        float out[16 * 2 + 2];
+        out[16 * 2] = 3.0f;
+        out[16 * 2 + 1] = 3.0f;
+        CHECK(ember_player_frames_available(player) == 16u, "non-progressive exposes all 16 frames after done");
+        CHECK(ember_player_read(player, 0u, 16u, out) == 16u, "non-progressive read after done returned 16");
+        check_stereo_ramp(out, 0u, 16u, mono_i16_expected, "non-progressive mono i16");
+        CHECK(out[16 * 2] == 3.0f && out[16 * 2 + 1] == 3.0f, "non-progressive sentinel untouched");
+    }
+    ember_player_destroy(player);
+    return mid_polls;
+}
+
+static void check_non_progressive_isolation(void) {
+    TestEmrSpec spec = {
+        .include_eir = 1,
+        .num_channels = 1u,
+        .output_sample_size = 2u,
+        .no_host_commit = 1,
+    };
+    EmrImage img = build_test_emr_spec(&spec);
+    CHECK(img.data != NULL, "non-progressive emr allocated");
+    if (!img.data) {
+        return;
+    }
+    EmLoadResult loaded = ember_load_memory(img.data, img.size);
+    free(img.data);
+    CHECK(loaded.status == EMBER_LOAD_OK && loaded.song != NULL, "non-progressive song loaded");
+    if (!loaded.song) {
+        return;
+    }
+    // Retry bounded times in case heavy host load finishes the worker before
+    // the caller gets scheduled on a single attempt.
+    uint32_t mid_polls = 0;
+    for (int attempt = 0; attempt < 8 && mid_polls == 0u; attempt++) {
+        mid_polls = run_non_progressive_attempt(loaded.song);
+    }
+    CHECK(mid_polls > 0u, "observed worker in flight before completion across bounded retries");
+    ember_free(loaded.song);
+}
+
+static void check_reject_3ch_song(void) {
+    TestEmrSpec bad_spec = { .include_eir = 1, .include_trak = 0, .num_channels = 3u, .gmdls_size = 0u };
+    EmrImage bad_img = build_test_emr_spec(&bad_spec);
+    CHECK(bad_img.data != NULL, "3ch emr allocated");
+    if (!bad_img.data) {
+        return;
+    }
+    EmLoadResult bad_loaded = ember_load_memory(bad_img.data, bad_img.size);
+    free(bad_img.data);
+    CHECK(bad_loaded.song != NULL, "3ch song loads with ignored META");
+    if (bad_loaded.song) {
+        CHECK(ember_song_info(bad_loaded.song).num_channels == 0u, "3ch META rejected (num_channels == 0)");
+        CHECK(ember_player_create(bad_loaded.song) == NULL, "3ch song rejected by ember_player_create()");
+        ember_free(bad_loaded.song);
+    }
+}
+
+static void check_mono_upmix_and_channel_bounds(void) {
+    run_mono_upmix_case(4u, mono_f32_expected, "mono f32");
+    run_mono_upmix_case(2u, mono_i16_expected, "mono i16");
+    check_non_progressive_isolation();
+    check_reject_3ch_song();
 }
 
 static void check_render_and_seek(const EmSong* song) {
@@ -366,7 +560,7 @@ static void check_render_and_seek(const EmSong* song) {
         return;
     }
     EmPlaybackCaps caps = ember_player_caps(player);
-    CHECK(caps.is_progressive && caps.uses_host_commit, "caps progressive & host_commit");
+    CHECK(caps.is_progressive, "caps is_progressive");
     CHECK(caps.total_samples == 16 && caps.master_ring_frames == 64, "caps samples & ring");
 
     float out[32] = { 0 };
@@ -821,7 +1015,7 @@ int main(void) {
     test_load_memory_errors();
     test_load_memory_unrunnable();
     test_unaligned_memory_and_tracker_accessors();
-    check_multichannel_read_bounds();
+    check_mono_upmix_and_channel_bounds();
     test_playback_and_precancel();
     test_utf8_file_and_gmdls_paths();
     if (g_fails == 0) {

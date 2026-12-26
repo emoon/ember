@@ -26,7 +26,7 @@ static void wait_linear_target(EmPlayer* state, uint32_t target_frame) {
     }
 }
 
-// Fast path for legacy linear songs (no ring eviction).
+// Fast path for whole-song linear buffers (no ring eviction).
 static int32_t seek_linear_ensure_started(EmPlayer* state) {
     ember_mutex_lock(&state->mu);
     int32_t rc = 0;

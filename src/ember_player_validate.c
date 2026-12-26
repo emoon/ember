@@ -53,7 +53,7 @@ static bool validate_scope_ring(const EmSong* song) {
 }
 
 static bool output_format_supported(const EmMeta* meta) {
-    if (meta->num_channels == 0 || meta->num_channels > 8)
+    if (meta->num_channels == 0 || meta->num_channels > EMBER_MAX_OUTPUT_CHANNELS)
         return false;
     return meta->output_sample_size == 2 || meta->output_sample_size == 4;
 }

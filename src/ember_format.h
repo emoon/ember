@@ -23,14 +23,14 @@ extern "C" {
 #define EMBER_COMP_NONE 0u // stored uncompressed
 #define EMBER_COMP_ZSTD 1u // zstd frame (decompressed_size known up front)
 
-// Does this synth natively fill the output buffer as it renders (without a
-// chunked wrapper), so a player can consume audio before the render finishes?
-//
-// For v1/v2 EIR files, generator_id alone decides this: 4klang, Jingler, and
-// Sointu stream natively, while Oidos, Clinkster, .kklangzeug, and mentor_synth
-// render monolithically by default. Starting with v3 EIR headers, the ripper
-// can also set EMBER_EIR_FLAG_PROGRESSIVE in EmEirHeader.flags when wrapping
-// a causal monolithic synth in a chunked progressive scheduler.
+// Maximum native output channel count accepted by the reader/player (1 = mono,
+// 2 = stereo). Master playback always outputs interleaved stereo float32.
+#define EMBER_MAX_OUTPUT_CHANNELS 2u
+
+// Does this synth natively fill the output buffer incrementally (without a
+// chunked wrapper), so the ripper can insert paced HOST_COMMIT hooks?
+// Runtime streaming capability (EmPlaybackCaps.is_progressive) is determined
+// solely by EMBER_EIR_FLAG_HOST_COMMIT in EmEirHeader.flags.
 static inline int ember_gen_is_incremental(uint32_t generator_id) {
     return generator_id == EMBER_GEN_4KLANG || generator_id == EMBER_GEN_JINGLER || generator_id == EMBER_GEN_SOINTU;
 }
@@ -166,7 +166,8 @@ typedef struct {
 } EmEirHeader;
 
 // Per-file EIR header flags (EmEirHeader.flags).
-#define EMBER_EIR_FLAG_PROGRESSIVE (1u << 0) // entry commits frames incrementally via cursor_va or HOST_COMMIT
+#define EMBER_EIR_FLAG_PROGRESSIVE \
+    (1u << 0) // ripper hint: synth renders chronologically (streaming requires HOST_COMMIT)
 #define EMBER_EIR_FLAG_HOST_COMMIT (1u << 1) // entry yields/publishes frames via EIR HOST_COMMIT(frames)
 
 // Bounded ring-buffer capacity limits.

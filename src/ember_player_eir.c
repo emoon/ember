@@ -213,7 +213,6 @@ static void player_init_header_fields(EmPlayer* state, const EmSong* song) {
     state->song = song;
     state->output_va = song->eir_output_va;
     state->cursor_va = song->eir_cursor_va;
-    state->frame_bytes = song->meta.num_channels * song->meta.output_sample_size;
     state->master_ring_frames = song->eir_master_ring_frames;
     state->scope_ring_frames = song->eir_scope_ring_frames;
     state->uses_host_commit = (song->eir_flags & EMBER_EIR_FLAG_HOST_COMMIT) != 0;
@@ -465,13 +464,12 @@ static bool render_all_wait_avail(EmPlayer* state, uint32_t pos, uint32_t* out_a
 static uint32_t render_all_drain_ring(EmPlayer* state, float* output, uint32_t total_frames) {
     uint32_t pos = 0;
     uint32_t chunk = render_all_chunk_frames(state);
-    uint32_t nch = state->song->meta.num_channels;
     while (pos < total_frames) {
         uint32_t avail = 0;
         if (render_all_wait_avail(state, pos, &avail) || avail <= pos)
             break;
         uint32_t want = u32_min(avail - pos, chunk);
-        uint32_t got = ember_player_read(state, pos, want, output + (uint64_t)pos * nch);
+        uint32_t got = ember_player_read(state, pos, want, output + (uint64_t)pos * 2u);
         if (got == 0)
             break;
         pos += got;

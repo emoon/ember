@@ -14,6 +14,7 @@ typedef struct {
     uint32_t samples_per_frame;
     int clamp_evicted;
     int advance_cursor;
+    int upmix_mono_to_stereo;
 } PlayerRingRegion;
 
 static inline bool player_scope_args_valid(const EmPlayer* state, uint32_t window, const float* out) {
@@ -44,35 +45,14 @@ static void player_scope_window(uint32_t sample, uint32_t window, uint32_t* out_
     *out_end_excl = end_excl;
 }
 
-static uint32_t load_cursor_va_u32(const uint8_t* p) {
-    if (((uintptr_t)p & 3u) == 0u)
-        return ember_aligned_u32_load_rlx((const uint32_t*)p);
-    const volatile uint8_t* vp = (const volatile uint8_t*)p;
-    uint8_t bytes[4] = { vp[0], vp[1], vp[2], vp[3] };
-    uint32_t val = 0;
-    memcpy(&val, bytes, sizeof(val));
-    return val;
-}
-
-static uint32_t player_cursor_frames(const EmPlayer* state, uint32_t total) {
-    if (state->frame_bytes == 0 || state->cursor_va == 0)
-        return 0;
-    uint32_t current_va = load_cursor_va_u32(state->mem + state->cursor_va);
-    if (current_va < state->output_va)
-        return 0;
-    uint32_t frames = (current_va - state->output_va) / state->frame_bytes;
-    return (frames > total) ? total : frames;
-}
-
 uint32_t ember_player_frames_available(const EmPlayer* state) {
     if (!state || !state->mem)
         return 0;
     if (state->uses_host_commit)
         return ember_atomic_u32_load_acq(&state->committed_atomic);
-    uint32_t total = state->song->meta.total_samples;
     if (ember_atomic_bool_load_acq(&state->render_done))
-        return total;
-    return player_cursor_frames(state, total);
+        return state->song->meta.total_samples;
+    return 0;
 }
 
 static bool ring_read_args_valid(const EmPlayer* state, const PlayerRingRegion* r, uint32_t num_frames,
@@ -92,11 +72,45 @@ static bool ring_chunk_in_bounds(const PlayerRingRegion* r, uint64_t rel_off, ui
     return prog_range_valid(r->base_va + rel_off, read_bytes);
 }
 
-static void convert_i16_staged_to_f32(float* out, const uint8_t* raw_i16, uint32_t nsamp) {
-    for (uint32_t i = 0; i < nsamp; i++) {
+static void convert_i16_inplace_to_f32(float* out, uint32_t nsamp) {
+    const uint8_t* raw = (const uint8_t*)out;
+    for (uint32_t i = nsamp; i > 0; i--) {
         int16_t s = 0;
-        memcpy(&s, raw_i16 + (size_t)i * sizeof(int16_t), sizeof(s));
-        out[i] = (float)s * (1.0f / 32768.0f);
+        memcpy(&s, raw + (size_t)(i - 1u) * sizeof(int16_t), sizeof(s));
+        out[i - 1u] = (float)s * (1.0f / 32768.0f);
+    }
+}
+
+static void convert_mono_i16_inplace_to_stereo_f32(float* out, uint32_t frames) {
+    const uint8_t* raw = (const uint8_t*)out;
+    for (uint32_t i = frames; i > 0; i--) {
+        int16_t s = 0;
+        memcpy(&s, raw + (size_t)(i - 1u) * sizeof(int16_t), sizeof(s));
+        float f = (float)s * (1.0f / 32768.0f);
+        out[(size_t)(i - 1u) * 2u] = f;
+        out[(size_t)(i - 1u) * 2u + 1u] = f;
+    }
+}
+
+static void expand_mono_f32_inplace_to_stereo(float* out, uint32_t frames) {
+    for (uint32_t i = frames; i > 0; i--) {
+        float f = out[i - 1u];
+        out[(size_t)(i - 1u) * 2u] = f;
+        out[(size_t)(i - 1u) * 2u + 1u] = f;
+    }
+}
+
+static void finalize_ring_samples(float* out, uint32_t done, const PlayerRingRegion* r) {
+    if (done == 0)
+        return;
+    int upmix = r->upmix_mono_to_stereo && r->samples_per_frame == 1u;
+    if (r->sample_size == 2u) {
+        if (upmix)
+            convert_mono_i16_inplace_to_stereo_f32(out, done);
+        else
+            convert_i16_inplace_to_f32(out, done * r->samples_per_frame);
+    } else if (upmix) {
+        expand_mono_f32_inplace_to_stereo(out, done);
     }
 }
 
@@ -157,7 +171,6 @@ typedef struct {
     uint32_t offset;
     uint32_t num_frames;
     float* out;
-    uint8_t* staged_i16;
 } RingReadReq;
 
 static uint32_t ring_read_raw_locked(EmPlayer* state, const PlayerRingRegion* r, RingReadReq* req) {
@@ -166,14 +179,6 @@ static uint32_t ring_read_raw_locked(EmPlayer* state, const PlayerRingRegion* r,
     if (req->offset >= req->available)
         return 0;
     uint32_t can_read = u32_min(req->available - req->offset, req->num_frames);
-    if (r->sample_size == 2) {
-        // Stage raw int16 bytes in the upper half of `out` while holding state->mu,
-        // then convert int16 -> float in-place after releasing the lock.
-        uint8_t* raw = (uint8_t*)req->out + (size_t)can_read * r->samples_per_frame * sizeof(int16_t);
-        req->staged_i16 = raw;
-        return ring_copy_raw_chunks(state, r, req->offset, can_read, raw);
-    }
-    req->staged_i16 = NULL;
     return ring_copy_raw_chunks(state, r, req->offset, can_read, (uint8_t*)req->out);
 }
 
@@ -193,7 +198,6 @@ static uint32_t player_read_ring_region(EmPlayer* state, const PlayerRingRegion*
         .offset = frame_offset,
         .num_frames = num_frames,
         .out = out,
-        .staged_i16 = NULL,
     };
     uint32_t done = ring_read_raw_locked(state, r, &req);
     if (lock_for_ring) {
@@ -201,8 +205,7 @@ static uint32_t player_read_ring_region(EmPlayer* state, const PlayerRingRegion*
             ring_advance_cursor_locked(state, req.offset + done);
         ember_mutex_unlock(&state->mu);
     }
-    if (req.staged_i16 && done > 0)
-        convert_i16_staged_to_f32(out, req.staged_i16, done * r->samples_per_frame);
+    finalize_ring_samples(out, done, r);
     return done;
 }
 
@@ -215,6 +218,7 @@ static PlayerRingRegion player_master_region(const EmPlayer* state, int clamp_ev
         .samples_per_frame = state->song->meta.num_channels,
         .clamp_evicted = clamp_evicted,
         .advance_cursor = advance_cursor,
+        .upmix_mono_to_stereo = 1,
     };
     return r;
 }
@@ -232,8 +236,7 @@ EmPlaybackCaps ember_player_caps(const EmPlayer* state) {
         return caps;
 
     const EmMeta* meta = &state->song->meta;
-    caps.is_progressive = ((state->song->eir_flags & (EMBER_EIR_FLAG_PROGRESSIVE | EMBER_EIR_FLAG_HOST_COMMIT)) != 0)
-                          || (ember_gen_is_incremental(meta->generator_id) != 0);
+    caps.is_progressive = state->uses_host_commit != 0;
     caps.has_tracker = state->song->has_tracker != 0;
     caps.channel_count = state->song->eir_scope_channel_count;
     caps.channel_width = state->song->eir_scope_channel_width;
@@ -244,7 +247,6 @@ EmPlaybackCaps ember_player_caps(const EmPlayer* state) {
     caps.total_samples = meta->total_samples;
     caps.master_ring_frames = state->master_ring_frames;
     caps.scope_ring_frames = state->scope_ring_frames;
-    caps.uses_host_commit = state->uses_host_commit != 0;
     return caps;
 }
 
