@@ -467,7 +467,8 @@ static void test_guard_reservation_and_validation_gate(void) {
     }
     int status = 0;
     CHECK(pid > 0 && waitpid(pid, &status, 0) == pid, "waitpid failed");
-    CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV, "expected SIGSEGV on guard band");
+    int sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+    CHECK(sig == SIGSEGV || sig == SIGBUS, "expected SIGSEGV/SIGBUS on guard band (status=0x%x)", status);
 #endif
 
     // Validation gate: reject def-before-use violation before execution.

@@ -362,6 +362,9 @@ if(EMBER_BUILD_TESTS)
 
     if(_ember_jit_active AND EMBER_ARCH_X64)
         ember_unit_test(test_eir_jit_x64 LIBS ember_eir_jit ember_eir_interp)
+        if(_ember_math_opts)
+            target_compile_options(test_eir_jit_x64 PRIVATE ${_ember_math_opts})
+        endif()
     endif()
 
     if(EMBER_ASAN)
