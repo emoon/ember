@@ -2,7 +2,7 @@
 
 All notable changes to Ember will be documented in this file.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-29
 
 ### Added
 - Standalone, zero-dependency C11 player library for `.emr` demoscene softsynth music files (`#include <ember/ember.h>`, CMake target `ember::ember`).
