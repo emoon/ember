@@ -27,7 +27,7 @@ jobs:
           - name: gcc-interp-only
             cc: gcc
             cxx: g++
-            extra_flags: "-DEMBER_DISABLE_EIR_JIT=ON"
+            extra_flags: "-DEMBER_JIT_ENABLE=OFF"
     steps:
       - uses: actions/checkout@v4
       - name: Configure

@@ -25,10 +25,14 @@ extern "C" {
 
 // Native JIT backends target System V AMD64 and AAPCS64 (Unix ABI).
 // Windows and unsupported architectures use the portable C interpreter.
-#if !defined(EMBER_DISABLE_EIR_JIT) && !defined(_WIN32) && defined(__x86_64__)
+#ifndef EMBER_JIT_ENABLE
+#define EMBER_JIT_ENABLE 1
+#endif
+
+#if EMBER_JIT_ENABLE && !defined(_WIN32) && defined(__x86_64__)
 #define EMBER_HAVE_EIR_JIT 1
 #define EMBER_EIR_JIT_ARCH "x64"
-#elif !defined(EMBER_DISABLE_EIR_JIT) && !defined(_WIN32) && defined(__aarch64__)
+#elif EMBER_JIT_ENABLE && !defined(_WIN32) && defined(__aarch64__)
 #define EMBER_HAVE_EIR_JIT 1
 #define EMBER_EIR_JIT_ARCH "a64"
 #else

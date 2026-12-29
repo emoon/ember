@@ -8,21 +8,15 @@
 #include <stdio.h>
 #include <string.h>
 
-static int eir_backend_compile(EirBackendState* b, char* err, size_t err_cap, double* out_ms, size_t* out_bytes) {
 #if defined(EMBER_HAVE_EIR_JIT)
+static int eir_backend_compile(EirBackendState* b, char* err, size_t err_cap, double* out_ms, size_t* out_bytes) {
     if (eir_jit_compile_module(&b->mod, &b->jit, err, err_cap) != 0)
         return -1;
     *out_ms = b->jit.compile_ms;
     *out_bytes = b->jit.code_size;
     return 0;
-#else
-    (void)b;
-    (void)out_ms;
-    (void)out_bytes;
-    snprintf(err, err_cap, "no EIR JIT on this architecture");
-    return -1;
-#endif
 }
+#endif
 
 static void eir_backend_try_compile(EirBackendState* b, int force_interp) {
     if (force_interp) {

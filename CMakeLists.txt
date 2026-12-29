@@ -10,7 +10,7 @@ else()
 endif()
 
 option(EMBER_BUILD_TESTS "Build and register Ember player unit tests" ${_ember_is_top_level})
-option(EMBER_DISABLE_EIR_JIT "Disable native EIR JIT and use the portable C interpreter" OFF)
+option(EMBER_JIT_ENABLE "Enable native EIR JIT on supported platforms (OFF uses the portable C interpreter)" ON)
 option(EMBER_ASAN "Enable AddressSanitizer on Ember targets (GCC/Clang)" OFF)
 option(EMBER_BUILD_A64_HELPERS "Always build AArch64 JIT helper library (for cross-ISA testing)" OFF)
 
@@ -30,14 +30,14 @@ endif()
 
 # Native JIT targets System V AMD64 and AAPCS64 (Unix). Windows and other
 # architectures automatically use the portable C reference interpreter.
-set(EMBER_ENABLE_JIT OFF)
-if(NOT EMBER_DISABLE_EIR_JIT AND NOT WIN32 AND (EMBER_ARCH_X64 OR EMBER_ARCH_A64))
-    set(EMBER_ENABLE_JIT ON)
+set(_ember_jit_active OFF)
+if(EMBER_JIT_ENABLE AND NOT WIN32 AND (EMBER_ARCH_X64 OR EMBER_ARCH_A64))
+    set(_ember_jit_active ON)
 endif()
 
-if(EMBER_ENABLE_JIT AND EMBER_ARCH_A64)
+if(_ember_jit_active AND EMBER_ARCH_A64)
     message(STATUS "Ember EIR backend: AArch64 native JIT + C interpreter")
-elseif(EMBER_ENABLE_JIT AND EMBER_ARCH_X64)
+elseif(_ember_jit_active AND EMBER_ARCH_X64)
     message(STATUS "Ember EIR backend: x86-64 native JIT + C interpreter")
 else()
     message(STATUS "Ember EIR backend: portable C reference interpreter (JIT disabled)")
@@ -137,8 +137,8 @@ set(_ember_src_inc ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set(_ember_eir_inc ${CMAKE_CURRENT_SOURCE_DIR}/src/eir)
 
 set(_ember_jit_defs "")
-if(NOT EMBER_ENABLE_JIT)
-    list(APPEND _ember_jit_defs EMBER_DISABLE_EIR_JIT=1)
+if(NOT _ember_jit_active)
+    list(APPEND _ember_jit_defs EMBER_JIT_ENABLE=0)
 endif()
 
 set(_ember_math_opts "")
@@ -214,7 +214,7 @@ ember_player_add_lib(ember_eir_interp
 
 set(_ember_player_backend_libs ember_eir_interp)
 
-if(EMBER_ENABLE_JIT OR EMBER_BUILD_A64_HELPERS)
+if(_ember_jit_active OR EMBER_BUILD_A64_HELPERS)
     if(NOT MSVC)
         set_source_files_properties(src/eir/ember_eir_jit_rt.c PROPERTIES
             COMPILE_OPTIONS "-fno-builtin-fmod;-ffp-contract=off")
@@ -236,7 +236,7 @@ if(EMBER_ENABLE_JIT OR EMBER_BUILD_A64_HELPERS)
     )
 endif()
 
-if(EMBER_BUILD_A64_HELPERS OR (EMBER_ENABLE_JIT AND EMBER_ARCH_A64))
+if(EMBER_BUILD_A64_HELPERS OR (_ember_jit_active AND EMBER_ARCH_A64))
     ember_player_add_lib(ember_eir_jit_a64_helpers
         PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
         SOURCES
@@ -252,7 +252,7 @@ if(EMBER_BUILD_A64_HELPERS OR (EMBER_ENABLE_JIT AND EMBER_ARCH_A64))
     )
 endif()
 
-if(EMBER_ENABLE_JIT)
+if(_ember_jit_active)
     if(EMBER_ARCH_A64)
         ember_player_add_lib(ember_eir_jit
             PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
@@ -353,14 +353,14 @@ if(EMBER_BUILD_TESTS)
     )
     ember_unit_test(test_ember_player_api LIBS ember::ember)
     ember_unit_test(test_ember_bench_thread LIBS ember::ember ember_eir_interp)
-    if(NOT EMBER_ENABLE_JIT)
-        target_compile_definitions(test_ember_bench_thread PRIVATE EMBER_DISABLE_EIR_JIT=1)
+    if(NOT _ember_jit_active)
+        target_compile_definitions(test_ember_bench_thread PRIVATE EMBER_JIT_ENABLE=0)
     endif()
     if(NOT WIN32)
         ember_unit_test(test_eir_jit_a64_encode LIBS "")
     endif()
 
-    if(EMBER_ENABLE_JIT AND EMBER_ARCH_X64)
+    if(_ember_jit_active AND EMBER_ARCH_X64)
         ember_unit_test(test_eir_jit_x64 LIBS ember_eir_jit ember_eir_interp)
     endif()
 

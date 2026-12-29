@@ -1197,11 +1197,6 @@ static void test_scalar_ops_control_flow_and_math(void) {
         { EIR_MATH_POW, d_2_5, d_3, 2, 22 },     { EIR_MATH_FMOD, d_9, d_2_5, 2, 23 },
         { EIR_MATH_ATAN2, d_1, d_1, 2, 24 },
     };
-    uint64_t int_keep = (UINT64_C(1) << 2) | (UINT64_C(1) << 3) | (UINT64_C(1) << 4) | (UINT64_C(1) << 7)
-                        | (UINT64_C(1) << 8) | (UINT64_C(1) << 9) | (UINT64_C(1) << 13) | (UINT64_C(1) << 14)
-                        | (UINT64_C(1) << 16) | (UINT64_C(1) << 17) | (UINT64_C(1) << 18) | (UINT64_C(1) << 19)
-                        | (UINT64_C(1) << 20);
-    uint64_t vec_keep = (UINT64_C(1) << 3) | (UINT64_C(1) << 4) | (UINT64_C(1) << 6);
     for (int k = 0; k < 15; k++) {
         buf_u8(&f->ops, (uint8_t)EIR_OP_CALL_MATH);
         buf_u8(&f->ops, (uint8_t)math_cases[k].callee);
@@ -1212,7 +1207,6 @@ static void test_scalar_ops_control_flow_and_math(void) {
         buf_uleb(&f->imms, math_cases[k].a_idx);
         if (math_cases[k].nsrc == 2)
             buf_uleb(&f->imms, math_cases[k].b_idx);
-        vec_keep |= (UINT64_C(1) << math_cases[k].dst);
     }
 
     emit_store_abs(f, EIR_T_I32, 2, 0);
@@ -1710,12 +1704,6 @@ static void test_all_scalar_ops_and_f32_math(void) {
         { EIR_MATH_POW, f_2_5, f_3, 2, 25 },     { EIR_MATH_FMOD, f_9, f_2_5, 2, 26 },
         { EIR_MATH_ATAN2, f_1, f_1, 2, 27 },
     };
-    uint64_t int_keep = 0;
-    for (unsigned r = 2; r <= 35; r++)
-        if (r != 7 && r != 8 && r != 11 && r != 13 && r != 16 && r != 21 && r != 22)
-            int_keep |= (UINT64_C(1) << r);
-    uint64_t vec_keep = (UINT64_C(1) << 2) | (UINT64_C(1) << 3) | (UINT64_C(1) << 4) | (UINT64_C(1) << 6)
-                        | (UINT64_C(1) << 7) | (UINT64_C(1) << 8) | (UINT64_C(1) << 10) | (UINT64_C(1) << 12);
     for (int k = 0; k < 15; k++) {
         buf_u8(&f->ops, (uint8_t)EIR_OP_CALL_MATH);
         buf_u8(&f->ops, (uint8_t)f32_math[k].callee);
@@ -1726,7 +1714,6 @@ static void test_all_scalar_ops_and_f32_math(void) {
         buf_uleb(&f->imms, f32_math[k].a_idx);
         if (f32_math[k].nsrc == 2)
             buf_uleb(&f->imms, f32_math[k].b_idx);
-        vec_keep |= (UINT64_C(1) << f32_math[k].dst);
     }
 
     emit_store_abs(f, EIR_T_I32, 2, 0);
