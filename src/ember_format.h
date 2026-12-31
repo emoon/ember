@@ -13,11 +13,13 @@ extern "C" {
 #define EMBER_MAGIC 0x52424D45u // "EMBR" little-endian
 // v4: EIR is the sole code section and carries the runtime layout header.
 // v5: engine_id is reserved-must-be-zero.
-#define EMBER_VERSION 5u
+// v6: adds optional PDTS (sparse player data chunks) and variable-length INFO.
+#define EMBER_VERSION 6u
 
 // The container is forward-compatible: a reader accepts any version up to its
 // own and skips section types it does not know. Only a newer file is rejected.
 #define EMBER_VERSION_ENGINE_ID_RESERVED 5u
+#define EMBER_VERSION_PDTS 6u
 
 // Per-section compression algorithms (EmSectionEntry.compression).
 #define EMBER_COMP_NONE 0u // stored uncompressed
@@ -38,7 +40,8 @@ static inline int ember_gen_is_incremental(uint32_t generator_id) {
 // Section type FourCCs (stored as uint32_t little-endian)
 #define EMBER_SECT_INFO 0x4F464E49u // "INFO"
 #define EMBER_SECT_META 0x4154454Du // "META"
-#define EMBER_SECT_PDAT 0x54414450u // "PDAT"
+#define EMBER_SECT_PDAT 0x54414450u // "PDAT" — contiguous player data blob
+#define EMBER_SECT_PDTS 0x53544450u // "PDTS" — sparse player data chunks
 #define EMBER_SECT_TRAK 0x4B415254u // "TRAK" — decoded tracker model (optional)
 #define EMBER_SECT_TRKX 0x584B5254u // "TRKX" — optional extended tracker metadata & planar streams
 #define EMBER_SECT_EIR 0x30524945u  // "EIR0" — custom register IR code payload
@@ -60,13 +63,27 @@ typedef struct {
     uint32_t uncompressed_size; // logical size after decompression (== size when compression == NONE)
 } EmSectionEntry;
 
-// INFO section (optional metadata)
+// INFO section (optional variable-length UTF-8 metadata)
+//
+// On-disk layout: EmInfoHeader, immediately followed by `title_len` bytes of
+// UTF-8 title, `author_len` bytes of UTF-8 author, and `comment_len` bytes of
+// UTF-8 comment (no NUL terminators on disk). Total uncompressed size must
+// equal sizeof(EmInfoHeader) + title_len + author_len + comment_len and be
+// <= EMBER_MAX_INFO_BYTES.
+#define EMBER_MAX_INFO_BYTES 65536u
 
+typedef struct {
+    uint16_t title_len;
+    uint16_t author_len;
+    uint16_t comment_len;
+} EmInfoHeader;
+
+// Legacy v5 fixed-size INFO layout (kept for reading v0.1.0 files).
 typedef struct {
     char title[64];
     char author[64];
     char comment[128];
-} EmInfo;
+} EmInfoV5;
 
 // META section
 
@@ -90,12 +107,29 @@ typedef struct {
     uint32_t va_buf_ofs;  // buf_ofs VA (buffer = va_buf_ofs + 4)
 } EmMeta;
 
-// PDAT section — generic player data blob
+// PDAT section — contiguous player data blob
 
 typedef struct {
     uint32_t data_size;    // total blob size in bytes
     uint32_t data_base_va; // original VA base (for debugging/reference)
 } EmPdatHeader;
+
+// PDTS section — sparse player data chunks
+//
+// On-disk layout: EmPdtsHeader, followed by `chunk_count` back-to-back
+// (EmPdtsChunkHeader, uint8_t data[size]) records. Avoids materializing large
+// interior zero gaps from PE32 images.
+#define EMBER_MAX_PDTS_CHUNKS 65536u
+
+typedef struct {
+    uint32_t chunk_count;
+    uint32_t reserved; // must be 0
+} EmPdtsHeader;
+
+typedef struct {
+    uint32_t va;   // virtual address of chunk start
+    uint32_t size; // byte length of chunk payload immediately following
+} EmPdtsChunkHeader;
 
 // TRAK section — decoded tracker model (optional)
 //

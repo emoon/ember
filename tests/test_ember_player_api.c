@@ -230,12 +230,27 @@ static EmMeta make_test_meta(uint32_t nch, uint32_t sample_sz) {
     return meta;
 }
 
-static EmInfo make_test_info(void) {
-    EmInfo info;
-    memset(&info, 0, sizeof(info));
-    snprintf(info.title, sizeof(info.title), "Unit Test Song");
-    snprintf(info.author, sizeof(info.author), "Ember");
-    return info;
+static size_t build_test_info_section(uint8_t* dst, const char* title, const char* author, const char* comment) {
+    uint16_t tlen = (uint16_t)strlen(title);
+    uint16_t alen = (uint16_t)strlen(author);
+    uint16_t clen = (uint16_t)strlen(comment);
+    EmInfoHeader hdr = { tlen, alen, clen };
+    size_t pos = 0;
+    memcpy(dst + pos, &hdr, sizeof(hdr));
+    pos += sizeof(hdr);
+    if (tlen > 0) {
+        memcpy(dst + pos, title, tlen);
+        pos += tlen;
+    }
+    if (alen > 0) {
+        memcpy(dst + pos, author, alen);
+        pos += alen;
+    }
+    if (clen > 0) {
+        memcpy(dst + pos, comment, clen);
+        pos += clen;
+    }
+    return pos;
 }
 
 static void write_section_bytes(uint8_t* dst, size_t off, const void* src, size_t sz) {
@@ -257,13 +272,14 @@ static EmrImage build_test_emr_spec(const TestEmrSpec* spec) {
     uint8_t trak_buf[128];
     size_t trak_sz = spec->include_trak ? build_test_trak_section(trak_buf, sizeof(trak_buf)) : 0;
 
-    EmInfo info = make_test_info();
+    uint8_t info_buf[256];
+    size_t info_sz = build_test_info_section(info_buf, "Unit Test Song", "Ember", "");
     EmMeta meta = make_test_meta(nch, sample_sz);
     EmEirHeader eh = make_test_eir_header(spec);
 
     uint16_t nsect = (uint16_t)(2u + (spec->include_eir ? 1u : 0u) + (spec->include_trak ? 1u : 0u));
     size_t info_off = sizeof(EmFileHeader) + nsect * sizeof(EmSectionEntry);
-    size_t meta_off = info_off + sizeof(info);
+    size_t meta_off = info_off + info_sz;
     size_t eir_off = meta_off + sizeof(meta);
     size_t eir_sec_sz = spec->include_eir ? (sizeof(eh) + eir_pay_sz) : 0;
     size_t trak_off = eir_off + eir_sec_sz;
@@ -278,7 +294,7 @@ static EmrImage build_test_emr_spec(const TestEmrSpec* spec) {
     EmSectionEntry sects[4];
     memset(sects, 0, sizeof(sects));
     uint16_t si = 0;
-    init_section_entry(&sects[si++], EMBER_SECT_INFO, info_off, sizeof(info));
+    init_section_entry(&sects[si++], EMBER_SECT_INFO, info_off, info_sz);
     init_section_entry(&sects[si++], EMBER_SECT_META, meta_off, sizeof(meta));
     if (spec->include_eir) {
         init_section_entry(&sects[si++], EMBER_SECT_EIR, eir_off, eir_sec_sz);
@@ -289,7 +305,7 @@ static EmrImage build_test_emr_spec(const TestEmrSpec* spec) {
 
     memcpy(buf, &fh, sizeof(fh));
     memcpy(buf + sizeof(fh), sects, nsect * sizeof(EmSectionEntry));
-    memcpy(buf + info_off, &info, sizeof(info));
+    memcpy(buf + info_off, info_buf, info_sz);
     memcpy(buf + meta_off, &meta, sizeof(meta));
     write_section_bytes(buf, eir_off, &eh, spec->include_eir ? sizeof(eh) : 0);
     write_section_bytes(buf, eir_off + sizeof(eh), eir_pay, eir_pay_sz);
@@ -1010,6 +1026,217 @@ static void test_utf8_file_and_gmdls_paths(void) {
     cleanup_utf8_fixture(&fx);
 }
 
+static EmrImage build_pdts_test_emr(const uint8_t* pdts_bytes, uint32_t pdts_size, int also_add_pdat) {
+    // Tiny EIR function: load f32 from VA 0x401000 and VA 0x501000, store stereo
+    // frame 0 at output_va (0x600000).
+    const uint32_t va_a = 0x401000u;
+    const uint32_t va_b = 0x501000u;
+    const uint32_t out_va = 0x600000u;
+    const uint32_t cur_va = 0x601000u;
+
+    ModB m;
+    mb_init(&m);
+    uint32_t sig = mb_sig(&m, NULL, 0, NULL, 0);
+    FnB* f = mb_fn(&m, sig, 1, 4, 4);
+    em_mov_imm_i(f, EIR_T_PTR, 0, (int64_t)va_a);
+    em_mov_imm_i(f, EIR_T_PTR, 1, (int64_t)va_b);
+    em_mov_imm_i(f, EIR_T_PTR, 2, (int64_t)out_va);
+    em_load(f, EIR_T_F32, 0, 1, 0, 0);
+    em_load(f, EIR_T_F32, 1, 1, 1, 0);
+    em_store(f, EIR_T_F32, 0, 1, 2, 0);
+    em_store(f, EIR_T_F32, 1, 1, 2, 4);
+    em_ret_void(f);
+    Buf eir_raw = mb_finish(&m);
+
+    EmMeta meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.generator_id = EMBER_GEN_4KLANG;
+    meta.sample_rate = 44100u;
+    meta.total_samples = 1u;
+    meta.num_channels = 2u;
+    meta.output_sample_size = 4u;
+
+    EmEirHeader eh;
+    memset(&eh, 0, sizeof(eh));
+    eh.header_size = (uint32_t)sizeof(eh);
+    eh.flat_base_va = 0x400000u;
+    eh.flat_region_size = 0x210000u;
+    eh.output_va = out_va;
+    eh.initial_esp = 0x608000u;
+    eh.cursor_va = cur_va;
+
+    uint32_t eir_sec_sz = (uint32_t)sizeof(eh) + (uint32_t)eir_raw.len;
+    EmPdatHeader empty_pdat = { 0u, 0x400000u };
+    uint16_t nsec = also_add_pdat ? 4u : 3u;
+    uint32_t off = (uint32_t)sizeof(EmFileHeader) + (uint32_t)nsec * (uint32_t)sizeof(EmSectionEntry);
+    uint32_t total = off + (uint32_t)sizeof(meta) + pdts_size + eir_sec_sz
+                     + (also_add_pdat ? (uint32_t)sizeof(empty_pdat) : 0u);
+
+    uint8_t* buf = (uint8_t*)calloc(1, total);
+    EmrImage img = { buf, total };
+    if (!buf) {
+        buf_free(&eir_raw);
+        mb_free(&m);
+        return img;
+    }
+
+    EmFileHeader fh = { EMBER_MAGIC, EMBER_VERSION, 0u, nsec };
+    memcpy(buf, &fh, sizeof(fh));
+    EmSectionEntry* se = (EmSectionEntry*)(buf + sizeof(fh));
+    uint32_t idx = 0;
+
+    se[idx++] = (EmSectionEntry) { EMBER_SECT_META, off, (uint32_t)sizeof(meta), EMBER_COMP_NONE,
+                                   (uint32_t)sizeof(meta) };
+    memcpy(buf + off, &meta, sizeof(meta));
+    off += (uint32_t)sizeof(meta);
+
+    se[idx++] = (EmSectionEntry) { EMBER_SECT_PDTS, off, pdts_size, EMBER_COMP_NONE, pdts_size };
+    if (pdts_size > 0u) {
+        memcpy(buf + off, pdts_bytes, pdts_size);
+    }
+    off += pdts_size;
+
+    if (also_add_pdat) {
+        se[idx++] = (EmSectionEntry) { EMBER_SECT_PDAT, off, (uint32_t)sizeof(empty_pdat), EMBER_COMP_NONE,
+                                       (uint32_t)sizeof(empty_pdat) };
+        memcpy(buf + off, &empty_pdat, sizeof(empty_pdat));
+        off += (uint32_t)sizeof(empty_pdat);
+    }
+
+    se[idx++] = (EmSectionEntry) { EMBER_SECT_EIR, off, eir_sec_sz, EMBER_COMP_NONE, eir_sec_sz };
+    memcpy(buf + off, &eh, sizeof(eh));
+    memcpy(buf + off + sizeof(eh), eir_raw.data, eir_raw.len);
+
+    buf_free(&eir_raw);
+    mb_free(&m);
+    return img;
+}
+
+static void test_sparse_pdts_section(void) {
+    // 1. Valid 2-chunk PDTS: 0.25f at 0x401000 and -0.75f at 0x501000.
+    uint8_t pdts[sizeof(EmPdtsHeader) + 2u * (sizeof(EmPdtsChunkHeader) + 4u)];
+    EmPdtsHeader hdr = { 2u, 0u };
+    EmPdtsChunkHeader c0 = { 0x401000u, 4u };
+    EmPdtsChunkHeader c1 = { 0x501000u, 4u };
+    float v0 = 0.25f;
+    float v1 = -0.75f;
+    size_t pos = 0;
+    memcpy(pdts + pos, &hdr, sizeof(hdr));
+    pos += sizeof(hdr);
+    memcpy(pdts + pos, &c0, sizeof(c0));
+    pos += sizeof(c0);
+    memcpy(pdts + pos, &v0, 4u);
+    pos += 4u;
+    memcpy(pdts + pos, &c1, sizeof(c1));
+    pos += sizeof(c1);
+    memcpy(pdts + pos, &v1, 4u);
+    pos += 4u;
+
+    EmrImage ok_img = build_pdts_test_emr(pdts, (uint32_t)pos, 0);
+    EmLoadResult loaded = ember_load_memory(ok_img.data, ok_img.size);
+    CHECK(loaded.status == EMBER_LOAD_OK && loaded.song != NULL, "PDTS 2-chunk song loads cleanly");
+    if (loaded.song) {
+        EmPlayer* p = ember_player_create(loaded.song);
+        CHECK(p != NULL, "ember_player_create() succeeds on PDTS song");
+        if (p) {
+            float pcm[2] = { 0.0f, 0.0f };
+            CHECK(ember_player_render_all(p, pcm) == 0, "ember_player_render_all() succeeds on PDTS song");
+            CHECK(pcm[0] == 0.25f && pcm[1] == -0.75f, "PDTS chunks seeded accurately (got %.3f, %.3f)", pcm[0],
+                  pcm[1]);
+            ember_player_destroy(p);
+        }
+        ember_free(loaded.song);
+    }
+    free(ok_img.data);
+
+    // 2. Both PDAT and PDTS in the same file -> rejected.
+    EmrImage dup_img = build_pdts_test_emr(pdts, (uint32_t)pos, 1);
+    EmLoadResult dup_res = ember_load_memory(dup_img.data, dup_img.size);
+    CHECK(dup_res.status == EMBER_LOAD_ERROR && dup_res.song == NULL, "PDAT+PDTS together rejected");
+    free(dup_img.data);
+
+    // 3. Non-zero reserved field -> rejected.
+    uint8_t bad_res[sizeof(pdts)];
+    memcpy(bad_res, pdts, sizeof(pdts));
+    EmPdtsHeader bh = { 2u, 1u };
+    memcpy(bad_res, &bh, sizeof(bh));
+    EmrImage br_img = build_pdts_test_emr(bad_res, (uint32_t)sizeof(bad_res), 0);
+    EmLoadResult br_res = ember_load_memory(br_img.data, br_img.size);
+    CHECK(br_res.status == EMBER_LOAD_ERROR && br_res.song == NULL, "PDTS non-zero reserved rejected");
+    free(br_img.data);
+
+    // 4. Truncated chunk payload -> rejected.
+    EmrImage tr_img = build_pdts_test_emr(pdts, (uint32_t)(pos - 2u), 0);
+    EmLoadResult tr_res = ember_load_memory(tr_img.data, tr_img.size);
+    CHECK(tr_res.status == EMBER_LOAD_ERROR && tr_res.song == NULL, "truncated PDTS chunk rejected");
+    free(tr_img.data);
+
+    // 5. Out-of-bounds chunk VA -> ember_player_create() rejects.
+    uint8_t oob_pdts[sizeof(EmPdtsHeader) + sizeof(EmPdtsChunkHeader) + 4u];
+    EmPdtsHeader oh = { 1u, 0u };
+    EmPdtsChunkHeader oc = { 0xFF000000u, 4u };
+    memcpy(oob_pdts, &oh, sizeof(oh));
+    memcpy(oob_pdts + sizeof(oh), &oc, sizeof(oc));
+    memcpy(oob_pdts + sizeof(oh) + sizeof(oc), &v0, 4u);
+    EmrImage oob_img = build_pdts_test_emr(oob_pdts, (uint32_t)sizeof(oob_pdts), 0);
+    EmLoadResult oob_res = ember_load_memory(oob_img.data, oob_img.size);
+    CHECK(oob_res.status == EMBER_LOAD_OK && oob_res.song != NULL, "OOB PDTS loads container");
+    if (oob_res.song) {
+        EmPlayer* p = ember_player_create(oob_res.song);
+        CHECK(p == NULL, "ember_player_create() rejects OOB PDTS chunk VA");
+        ember_player_destroy(p);
+        ember_free(oob_res.song);
+    }
+    free(oob_img.data);
+
+    // 6. Trailing bytes after declared chunks -> rejected.
+    uint8_t trail_pdts[sizeof(pdts) + 4u];
+    memcpy(trail_pdts, pdts, sizeof(pdts));
+    memset(trail_pdts + sizeof(pdts), 0, 4u);
+    EmrImage trl_img = build_pdts_test_emr(trail_pdts, (uint32_t)sizeof(trail_pdts), 0);
+    EmLoadResult trl_res = ember_load_memory(trl_img.data, trl_img.size);
+    CHECK(trl_res.status == EMBER_LOAD_ERROR && trl_res.song == NULL, "PDTS trailing bytes rejected");
+    free(trl_img.data);
+
+    // 7. Section shorter than EmPdtsHeader -> rejected.
+    EmrImage sh_img = build_pdts_test_emr(pdts, (uint32_t)(sizeof(EmPdtsHeader) - 1u), 0);
+    EmLoadResult sh_res = ember_load_memory(sh_img.data, sh_img.size);
+    CHECK(sh_res.status == EMBER_LOAD_ERROR && sh_res.song == NULL, "PDTS truncated header rejected");
+    free(sh_img.data);
+
+    // 8. chunk_count > EMBER_MAX_PDTS_CHUNKS -> rejected.
+    EmPdtsHeader big_hdr = { EMBER_MAX_PDTS_CHUNKS + 1u, 0u };
+    EmrImage bg_img = build_pdts_test_emr((const uint8_t*)&big_hdr, (uint32_t)sizeof(big_hdr), 0);
+    EmLoadResult bg_res = ember_load_memory(bg_img.data, bg_img.size);
+    CHECK(bg_res.status == EMBER_LOAD_ERROR && bg_res.song == NULL, "PDTS excessive chunk_count rejected");
+    free(bg_img.data);
+
+    // 9. Truncated chunk header mid-stream -> rejected.
+    EmrImage tch_img = build_pdts_test_emr(pdts, (uint32_t)(sizeof(EmPdtsHeader) + 4u), 0);
+    EmLoadResult tch_res = ember_load_memory(tch_img.data, tch_img.size);
+    CHECK(tch_res.status == EMBER_LOAD_ERROR && tch_res.song == NULL, "PDTS truncated chunk header rejected");
+    free(tch_img.data);
+
+    // 10. chunk_count == 0 and zero-size chunk -> accepted cleanly.
+    EmPdtsHeader empty_hdr = { 0u, 0u };
+    EmrImage emp_img = build_pdts_test_emr((const uint8_t*)&empty_hdr, (uint32_t)sizeof(empty_hdr), 0);
+    EmLoadResult emp_res = ember_load_memory(emp_img.data, emp_img.size);
+    CHECK(emp_res.status == EMBER_LOAD_OK && emp_res.song != NULL, "PDTS chunk_count=0 accepted");
+    ember_free(emp_res.song);
+    free(emp_img.data);
+
+    uint8_t zchunk[sizeof(EmPdtsHeader) + sizeof(EmPdtsChunkHeader)];
+    EmPdtsHeader zh = { 1u, 0u };
+    EmPdtsChunkHeader zc = { 0x401000u, 0u };
+    memcpy(zchunk, &zh, sizeof(zh));
+    memcpy(zchunk + sizeof(zh), &zc, sizeof(zc));
+    EmrImage zc_img = build_pdts_test_emr(zchunk, (uint32_t)sizeof(zchunk), 0);
+    EmLoadResult zc_res = ember_load_memory(zc_img.data, zc_img.size);
+    CHECK(zc_res.status == EMBER_LOAD_OK && zc_res.song != NULL, "PDTS zero-size chunk accepted");
+    ember_free(zc_res.song);
+    free(zc_img.data);
+}
+
 int main(void) {
     test_log_callback();
     test_load_memory_errors();
@@ -1018,6 +1245,7 @@ int main(void) {
     check_mono_upmix_and_channel_bounds();
     test_playback_and_precancel();
     test_utf8_file_and_gmdls_paths();
+    test_sparse_pdts_section();
     if (g_fails == 0) {
         printf("PASS: test_ember_player_api\n");
     }

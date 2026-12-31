@@ -113,11 +113,15 @@ static bool validate_song_scope_window(const EmSong* song) {
 }
 
 static bool validate_song_pdat_window(const EmSong* song) {
-    if (!song->player_data || song->player_data_size == 0)
-        return true;
-    if (!prog_range_valid(song->player_data_base_va, song->player_data_size)) {
-        ember_logf(EMBER_LOG_ERROR, "ember_player: PDAT window exceeds program memory");
-        return false;
+    for (uint32_t i = 0; i < song->pdat_chunk_count; i++) {
+        const EmPdatChunk* c = &song->pdat_chunks[i];
+        if (!c->data || c->size == 0)
+            continue;
+        if (!prog_range_valid(c->va, c->size)) {
+            ember_logf(EMBER_LOG_ERROR, "ember_player: PDAT chunk %u [0x%x + %u) exceeds program memory", i, c->va,
+                       c->size);
+            return false;
+        }
     }
     return true;
 }

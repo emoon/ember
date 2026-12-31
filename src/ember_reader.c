@@ -280,19 +280,104 @@ static int32_t validate_header_and_sections(const uint8_t* d, int32_t file_size)
     return validate_section_extents(d, file_size, hdr.section_count);
 }
 
-// INFO (optional). The on-disk fields are fixed-size and need not be
-// NUL-terminated, so a fully-populated title[64] would leave song->title
-// unterminated for the first thing that printed it.
-static void load_info_section(EmSong* song, const uint8_t* d) {
-    const EmInfo* info = (const EmInfo*)sect_find(d, EMBER_SECT_INFO, sizeof(EmInfo));
-    if (!info)
+static void store_info_strings(EmSong* song, const uint8_t* t_src, uint32_t t_len, const uint8_t* a_src, uint32_t a_len,
+                               const uint8_t* c_src, uint32_t c_len) {
+    char* buf = (char*)malloc((size_t)t_len + (size_t)a_len + (size_t)c_len + 3u);
+    if (!buf)
         return;
-    memcpy(song->title, info->title, sizeof(song->title));
-    memcpy(song->author, info->author, sizeof(song->author));
-    memcpy(song->comment, info->comment, sizeof(song->comment));
-    song->title[sizeof(song->title) - 1] = 0;
-    song->author[sizeof(song->author) - 1] = 0;
-    song->comment[sizeof(song->comment) - 1] = 0;
+    char* dst = buf;
+    song->info_buf = buf;
+
+    song->title = dst;
+    if (t_len > 0)
+        memcpy(dst, t_src, t_len);
+    dst[t_len] = '\0';
+    dst += t_len + 1u;
+
+    song->author = dst;
+    if (a_len > 0)
+        memcpy(dst, a_src, a_len);
+    dst[a_len] = '\0';
+    dst += a_len + 1u;
+
+    song->comment = dst;
+    if (c_len > 0)
+        memcpy(dst, c_src, c_len);
+    dst[c_len] = '\0';
+}
+
+static uint32_t bounded_strnlen(const char* s, uint32_t cap) {
+    uint32_t n = 0;
+    while (n < cap && s[n] != '\0')
+        n++;
+    return n;
+}
+
+static uint32_t sect_logical_size(const EmSectionEntry* ent) {
+    return (ent->compression == EMBER_COMP_NONE) ? ent->size : ent->uncompressed_size;
+}
+
+static void load_info_v5(EmSong* song, const uint8_t* d, const EmSectionEntry* ent, uint64_t* total_uncomp) {
+    uint32_t logical_size = sect_logical_size(ent);
+    if (logical_size != sizeof(EmInfoV5)) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: legacy v5 INFO size invalid (%u bytes), ignoring", logical_size);
+        return;
+    }
+    uint32_t sec_size = 0;
+    uint8_t* sec = sect_materialize(d, EMBER_SECT_INFO, &sec_size, total_uncomp);
+    if (!sec || sec_size != sizeof(EmInfoV5)) {
+        free(sec);
+        return;
+    }
+    EmInfoV5 v5;
+    memcpy(&v5, sec, sizeof(v5));
+    uint32_t t_len = bounded_strnlen(v5.title, (uint32_t)sizeof(v5.title) - 1u);
+    uint32_t a_len = bounded_strnlen(v5.author, (uint32_t)sizeof(v5.author) - 1u);
+    uint32_t c_len = bounded_strnlen(v5.comment, (uint32_t)sizeof(v5.comment) - 1u);
+    store_info_strings(song, (const uint8_t*)v5.title, t_len, (const uint8_t*)v5.author, a_len,
+                       (const uint8_t*)v5.comment, c_len);
+    free(sec);
+}
+
+// INFO (optional). v6+ uses variable-length UTF-8 strings prefixed by
+// EmInfoHeader; v5 and earlier use fixed 64/64/128-byte EmInfoV5.
+// Pre-check logical size before materializing so an oversized optional INFO
+// never allocates up to 64 MiB or drains total_uncomp.
+static void load_info_section(EmSong* song, const uint8_t* d, uint8_t file_version, uint64_t* total_uncomp) {
+    EmSectionEntry ent;
+    if (!sect_entry(d, EMBER_SECT_INFO, &ent))
+        return;
+    if (file_version < EMBER_VERSION_PDTS) {
+        load_info_v5(song, d, &ent, total_uncomp);
+        return;
+    }
+    uint32_t logical_size = sect_logical_size(&ent);
+    if (logical_size < sizeof(EmInfoHeader) || logical_size > EMBER_MAX_INFO_BYTES) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: INFO section size invalid (%u bytes), ignoring", logical_size);
+        return;
+    }
+    uint32_t sec_size = 0;
+    uint8_t* sec = sect_materialize(d, EMBER_SECT_INFO, &sec_size, total_uncomp);
+    if (!sec)
+        return;
+    if (sec_size < sizeof(EmInfoHeader) || sec_size > EMBER_MAX_INFO_BYTES) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: INFO section size invalid (%u bytes), ignoring", sec_size);
+        free(sec);
+        return;
+    }
+    EmInfoHeader hdr;
+    memcpy(&hdr, sec, sizeof(hdr));
+    uint64_t str_total = (uint64_t)hdr.title_len + (uint64_t)hdr.author_len + (uint64_t)hdr.comment_len;
+    if (sizeof(EmInfoHeader) + str_total != (uint64_t)sec_size) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: INFO field lengths (%llu) do not match section size (%u), ignoring",
+                   (unsigned long long)str_total, sec_size);
+        free(sec);
+        return;
+    }
+    const uint8_t* src = sec + sizeof(EmInfoHeader);
+    store_info_strings(song, src, hdr.title_len, src + hdr.title_len, hdr.author_len,
+                       src + hdr.title_len + hdr.author_len, hdr.comment_len);
+    free(sec);
 }
 
 // META (optional) — copy via memcpy since section offset need not be aligned.
@@ -311,11 +396,96 @@ static void load_meta_section(EmSong* song, const uint8_t* d) {
                meta_val.sample_rate, meta_val.total_samples, meta_val.num_channels, meta_val.output_sample_size);
 }
 
-// PDAT — player data blob (allocate writable copy — programs may use data region as scratch).
-// Absence is allowed (minimal synthetic files), but a present PDAT that fails
-// decompression, trips a bomb cap, or is truncated must fail ember_load().
-static int32_t load_pdat_section(EmSong* song, const uint8_t* d, uint64_t* total_uncomp) {
-    if (!sect_entry(d, EMBER_SECT_PDAT, NULL))
+// PDAT / PDTS — player data (contiguous blob or sparse chunk list).
+// Absence is allowed (minimal synthetic files), but a present PDAT/PDTS that
+// fails decompression, trips a bomb cap, or is truncated must fail ember_load().
+static int32_t load_pdts_section(EmSong* song, const uint8_t* d, uint64_t* total_uncomp) {
+    uint32_t sec_size = 0;
+    uint8_t* raw = sect_materialize(d, EMBER_SECT_PDTS, &sec_size, total_uncomp);
+    if (!raw || sec_size < sizeof(EmPdtsHeader)) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: PDTS section corrupt or truncated (size %u)", sec_size);
+        free(raw);
+        return -1;
+    }
+    EmPdtsHeader hdr;
+    memcpy(&hdr, raw, sizeof(hdr));
+    uint64_t min_chunks_bytes = (uint64_t)hdr.chunk_count * sizeof(EmPdtsChunkHeader);
+    if (hdr.reserved != 0u || hdr.chunk_count > EMBER_MAX_PDTS_CHUNKS
+        || min_chunks_bytes > (uint64_t)(sec_size - sizeof(EmPdtsHeader))) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: PDTS invalid header (chunks=%u, reserved=%u, size=%u)", hdr.chunk_count,
+                   hdr.reserved, sec_size);
+        free(raw);
+        return -1;
+    }
+    EmPdatChunk* chunks = NULL;
+    if (hdr.chunk_count > 0u) {
+        chunks = (EmPdatChunk*)calloc(hdr.chunk_count, sizeof(EmPdatChunk));
+        if (!chunks) {
+            free(raw);
+            return -1;
+        }
+    }
+    uint32_t pos = (uint32_t)sizeof(EmPdtsHeader);
+    uint32_t kept = 0u;
+    for (uint32_t i = 0; i < hdr.chunk_count; i++) {
+        if (pos > sec_size || sec_size - pos < sizeof(EmPdtsChunkHeader)) {
+            ember_logf(EMBER_LOG_ERROR, "Ember: PDTS truncated at chunk %u header", i);
+            free(chunks);
+            free(raw);
+            return -1;
+        }
+        EmPdtsChunkHeader ch;
+        memcpy(&ch, raw + pos, sizeof(ch));
+        pos += (uint32_t)sizeof(EmPdtsChunkHeader);
+        if (ch.size > sec_size - pos) {
+            ember_logf(EMBER_LOG_ERROR, "Ember: PDTS chunk %u size %u exceeds remaining %u", i, ch.size,
+                       sec_size - pos);
+            free(chunks);
+            free(raw);
+            return -1;
+        }
+        if (ch.size > 0u) {
+            chunks[kept].data = raw + pos;
+            chunks[kept].va = ch.va;
+            chunks[kept].size = ch.size;
+            kept++;
+        }
+        pos += ch.size;
+    }
+    if (pos != sec_size) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: PDTS has %u trailing bytes after %u chunks", sec_size - pos,
+                   hdr.chunk_count);
+        free(chunks);
+        free(raw);
+        return -1;
+    }
+    song->pdat_section = raw;
+    song->pdat_chunks = chunks;
+    song->pdat_chunk_count = kept;
+    if (kept == 1u) {
+        song->player_data = (uint8_t*)chunks[0].data;
+        song->player_data_size = chunks[0].size;
+        song->player_data_base_va = chunks[0].va;
+    }
+    return 0;
+}
+
+static int32_t load_pdat_section(EmSong* song, const uint8_t* d, uint8_t file_version, uint64_t* total_uncomp) {
+    int has_pdat = sect_entry(d, EMBER_SECT_PDAT, NULL) != 0;
+    int has_pdts = sect_entry(d, EMBER_SECT_PDTS, NULL) != 0;
+    if (has_pdat && has_pdts) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: file contains both PDAT and PDTS sections");
+        return -1;
+    }
+    if (has_pdts) {
+        if (file_version < EMBER_VERSION_PDTS) {
+            ember_logf(EMBER_LOG_ERROR, "Ember: PDTS section requires format v%u+ (got v%u)", EMBER_VERSION_PDTS,
+                       file_version);
+            return -1;
+        }
+        return load_pdts_section(song, d, total_uncomp);
+    }
+    if (!has_pdat)
         return 0;
     uint32_t pdat_size = 0;
     uint8_t* pdat = sect_materialize(d, EMBER_SECT_PDAT, &pdat_size, total_uncomp);
@@ -332,10 +502,23 @@ static int32_t load_pdat_section(EmSong* song, const uint8_t* d, uint64_t* total
         free(pdat);
         return -1;
     }
+    EmPdatChunk* chunk = NULL;
+    if (ph.data_size > 0u) {
+        chunk = (EmPdatChunk*)malloc(sizeof(EmPdatChunk));
+        if (!chunk) {
+            free(pdat);
+            return -1;
+        }
+        chunk->data = pdat + sizeof(EmPdatHeader);
+        chunk->va = ph.data_base_va;
+        chunk->size = ph.data_size;
+    }
     song->pdat_section = pdat;
     song->player_data = pdat + sizeof(EmPdatHeader);
     song->player_data_size = ph.data_size;
     song->player_data_base_va = ph.data_base_va;
+    song->pdat_chunks = chunk;
+    song->pdat_chunk_count = chunk ? 1u : 0u;
     return 0;
 }
 
@@ -774,10 +957,12 @@ static EmLoadStatus parse_ember_buffer(EmSong* song, const uint8_t* d, int32_t s
     if (validate_header_and_sections(d, size) != 0)
         return EMBER_LOAD_ERROR;
 
+    EmFileHeader hdr;
+    memcpy(&hdr, d, sizeof(hdr));
     uint64_t total_uncomp = 0;
-    load_info_section(song, d);
+    load_info_section(song, d, hdr.version, &total_uncomp);
     load_meta_section(song, d);
-    if (load_pdat_section(song, d, &total_uncomp) != 0)
+    if (load_pdat_section(song, d, hdr.version, &total_uncomp) != 0)
         return EMBER_LOAD_ERROR;
 
     int eir_ok = load_eir_section(song, d, &total_uncomp);
@@ -833,6 +1018,8 @@ EmLoadResult ember_load_memory(const void* data, uint64_t size) {
 void ember_free(EmSong* song) {
     if (!song)
         return;
+    free(song->info_buf);
+    free(song->pdat_chunks);
     free(song->pdat_section);
     free(song->eir_section);
     free(song->trak_section);
@@ -847,9 +1034,9 @@ EmSongInfo ember_song_info(const EmSong* song) {
         return empty;
     }
     EmSongInfo info = {
-        .title = song->title,
-        .author = song->author,
-        .comment = song->comment,
+        .title = song->title ? song->title : "",
+        .author = song->author ? song->author : "",
+        .comment = song->comment ? song->comment : "",
         .generator_id = song->meta.generator_id,
         .sample_rate = song->meta.sample_rate,
         .total_samples = song->meta.total_samples,

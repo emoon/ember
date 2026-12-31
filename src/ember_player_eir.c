@@ -46,8 +46,11 @@ static uint64_t player_song_commit_end(const EmSong* song) {
     uint64_t end = 0;
     if (song->eir_flat_region_size)
         end = u64_max(end, (uint64_t)song->eir_flat_base_va + song->eir_flat_region_size);
-    if (song->player_data && song->player_data_size)
-        end = u64_max(end, (uint64_t)song->player_data_base_va + song->player_data_size);
+    for (uint32_t i = 0; i < song->pdat_chunk_count; i++) {
+        const EmPdatChunk* c = &song->pdat_chunks[i];
+        if (c->data && c->size)
+            end = u64_max(end, (uint64_t)c->va + c->size);
+    }
     uint64_t frame_bytes = (uint64_t)song->meta.num_channels * song->meta.output_sample_size;
     uint64_t out_frames
         = song->eir_master_ring_frames ? (uint64_t)song->eir_master_ring_frames : (uint64_t)song->meta.total_samples;
@@ -127,9 +130,12 @@ int ember_player_reset_and_seed_memory(EmPlayer* state, int zero_pages) {
     if (zero_pages && player_remap_zero_pages(state) != 0)
         return -1;
 
-    // Seed PDAT and buf_ofs BEFORE injecting gm.dls so PDAT cannot clobber it.
-    if (song->player_data && song->player_data_size)
-        memcpy(state->mem + song->player_data_base_va, song->player_data, song->player_data_size);
+    // Seed PDAT/PDTS and buf_ofs BEFORE injecting gm.dls so PDAT cannot clobber it.
+    for (uint32_t i = 0; i < song->pdat_chunk_count; i++) {
+        const EmPdatChunk* c = &song->pdat_chunks[i];
+        if (c->data && c->size)
+            memcpy(state->mem + c->va, c->data, c->size);
+    }
     if (song->meta.va_buf_ofs && prog_range_valid(song->meta.va_buf_ofs, 4u)) {
         uint32_t buf_va = song->meta.va_buf_ofs + 4u;
         memcpy(state->mem + song->meta.va_buf_ofs, &buf_va, 4);

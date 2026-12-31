@@ -23,20 +23,29 @@ extern "C" {
 #define EMBER_EIR_WIRE_VERSION_V7 7u
 #define EMBER_EIR_WIRE_PREFIX_SIZE 5u
 
+typedef struct {
+    const uint8_t* data;
+    uint32_t va;
+    uint32_t size;
+} EmPdatChunk;
+
 struct EmSong {
-    // Info (optional, always NUL-terminated)
-    char title[64];
-    char author[64];
-    char comment[128];
+    // Info (optional; owned info_buf holds NUL-terminated UTF-8 strings)
+    char* info_buf;
+    const char* title;
+    const char* author;
+    const char* comment;
 
     // Metadata
     EmMeta meta;
 
-    // Player data (writable view into owned pdat_section; freed by ember_free)
+    // Player data (owned pdat_section; pdat_chunks covers both PDAT and PDTS)
     uint8_t* pdat_section;
     uint8_t* player_data;
     uint32_t player_data_size;
     uint32_t player_data_base_va;
+    EmPdatChunk* pdat_chunks;
+    uint32_t pdat_chunk_count;
 
     // EIR — custom register-IR code payload (EIR0 section).
     uint8_t* eir_section;
