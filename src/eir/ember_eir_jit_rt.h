@@ -39,6 +39,7 @@ double eir_jit_call_cos_f64_sse41(double a);
 
 int32_t eir_jit_rt_host_commit(int32_t frames);
 int32_t eir_jit_rt_gsm_decode(uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples);
+int32_t eir_jit_rt_pulsejet_decode(uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples);
 void eir_jit_rt_parallel_for(uint32_t table_idx, int32_t count, uint32_t ctx_va);
 
 // ---- Internal runtime state shared between jit_rt and jit_parallel -------

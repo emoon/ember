@@ -1,9 +1,39 @@
 # Third-Party Notices
 
-Ember embeds the following third-party component:
+Ember embeds or derives from the following third-party components:
 
 ## Zstandard (`external/zstd/`)
 
 - **Scope:** Minimal Zstandard decompression subset
 - **License:** BSD-3-Clause
 - **License text:** See [`external/zstd/LICENSE`](external/zstd/LICENSE)
+
+## Pulsejet (`src/ember_pulsejet.h`, `src/ember_pulsejet.c`)
+
+- **Upstream:** [logicomacorp/pulsejet](https://github.com/logicomacorp/pulsejet)
+- **Scope:** Wire format and perceptual codec algorithm (ported to pure C11)
+- **License:** MIT
+
+```text
+MIT License
+
+Copyright (c) 2021 Logicoma
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

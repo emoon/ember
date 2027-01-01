@@ -7,6 +7,7 @@
 
 #include "ember_eir_interp_internal.h"
 #include "ember_gsm.h"
+#include "ember_pulsejet.h"
 #include "ember_thread.h"
 
 #include <string.h>
@@ -298,6 +299,25 @@ static int exec_runtime_gsm_decode(EirStepCtx* s, const CallDecoded* dec, int32_
     return 0;
 }
 
+static int exec_runtime_pulsejet_decode(EirStepCtx* s, const CallDecoded* dec, int32_t* out_ret) {
+    uint32_t dst_va = (uint32_t)dec->arg_i[0];
+    uint32_t src_va = (uint32_t)dec->arg_i[1];
+    int32_t src_bytes = (int32_t)(uint32_t)dec->arg_i[2];
+    int32_t dst_samples = (int32_t)(uint32_t)dec->arg_i[3];
+    if (src_bytes < 0 || dst_samples < 0) {
+        return eir_ifail(s->err, s->errlen, "pulsejet_decode negative length argument");
+    }
+    if (!mem_ok(s->ctx, src_va, (uint64_t)(uint32_t)src_bytes)
+        || !mem_ok(s->ctx, dst_va, (uint64_t)(uint32_t)dst_samples * sizeof(float))) {
+        return eir_ifail(s->err, s->errlen, "pulsejet_decode guest span out of bounds");
+    }
+    EmPulsejetGuestReq req = { s->ctx->mem, s->ctx->mem_size, dst_va, src_va, src_bytes, dst_samples };
+    if (ember_pulsejet_decode_guest(&req, out_ret) != 0) {
+        return eir_ifail(s->err, s->errlen, "pulsejet_decode invalid or truncated Pulsejet input");
+    }
+    return 0;
+}
+
 static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, const CallDecoded* dec, int32_t* out_ret) {
     if (cs->target_id == EIR_INTRIN_HOST_COMMIT) {
         return exec_runtime_host_commit(s, dec, out_ret);
@@ -307,6 +327,9 @@ static int dispatch_runtime_intrinsic(EirStepCtx* s, const CallExecSpec* cs, con
     }
     if (cs->target_id == EIR_INTRIN_HOST_PARALLEL_FOR) {
         return exec_runtime_parallel_for(s, dec);
+    }
+    if (cs->target_id == EIR_INTRIN_PULSEJET_DECODE) {
+        return exec_runtime_pulsejet_decode(s, dec, out_ret);
     }
     return eir_ifailf(s->err, s->errlen, "unknown runtime intrinsic id %llu", (unsigned long long)cs->target_id);
 }

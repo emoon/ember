@@ -7,6 +7,7 @@
 
 #include "ember_eir_jit_rt.h"
 #include "ember_gsm.h"
+#include "ember_pulsejet.h"
 
 #include <math.h>
 #include <setjmp.h>
@@ -378,6 +379,22 @@ int32_t eir_jit_rt_gsm_decode(uint32_t dst_va, uint32_t src_va, int32_t src_byte
     EmGsmGuestReq req = { s_tls_rt.mem, s_tls_rt.mem_size, dst_va, src_va, src_bytes, dst_samples };
     if (ember_gsm_decode_guest(&req, &decoded) != 0) {
         eir_jit_rt_abort("gsm_decode invalid or truncated MS-GSM 6.10 input");
+    }
+    return decoded;
+}
+
+int32_t eir_jit_rt_pulsejet_decode(uint32_t dst_va, uint32_t src_va, int32_t src_bytes, int32_t dst_samples) {
+    int32_t decoded = 0;
+    if (src_bytes < 0 || dst_samples < 0) {
+        eir_jit_rt_abort("pulsejet_decode negative length argument");
+    }
+    if (!rt_mem_ok(s_tls_rt.mem_size, src_va, (uint64_t)(uint32_t)src_bytes)
+        || !rt_mem_ok(s_tls_rt.mem_size, dst_va, (uint64_t)(uint32_t)dst_samples * sizeof(float))) {
+        eir_jit_rt_abort("pulsejet_decode guest span out of bounds");
+    }
+    EmPulsejetGuestReq req = { s_tls_rt.mem, s_tls_rt.mem_size, dst_va, src_va, src_bytes, dst_samples };
+    if (ember_pulsejet_decode_guest(&req, &decoded) != 0) {
+        eir_jit_rt_abort("pulsejet_decode invalid or truncated Pulsejet input");
     }
     return decoded;
 }

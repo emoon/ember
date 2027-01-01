@@ -21,6 +21,7 @@ static const uint16_t k_intrin_weights[EIR_INTRIN_COUNT] = {
     [EIR_INTRIN_HOST_COMMIT] = 4u,
     [EIR_INTRIN_GSM_DECODE] = 400u,
     [EIR_INTRIN_HOST_PARALLEL_FOR] = 16u,
+    [EIR_INTRIN_PULSEJET_DECODE] = 800u,
 };
 
 static const uint8_t k_op_weights[EIR_OP_COUNT] = {

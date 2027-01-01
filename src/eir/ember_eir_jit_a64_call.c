@@ -248,6 +248,7 @@ static void* runtime_intrin_fn(uint64_t target_id) {
         [EIR_INTRIN_HOST_COMMIT] = (void*)eir_jit_rt_host_commit,
         [EIR_INTRIN_GSM_DECODE] = (void*)eir_jit_rt_gsm_decode,
         [EIR_INTRIN_HOST_PARALLEL_FOR] = (void*)eir_jit_rt_parallel_for,
+        [EIR_INTRIN_PULSEJET_DECODE] = (void*)eir_jit_rt_pulsejet_decode,
     };
     return (target_id < (uint64_t)EIR_INTRIN_COUNT) ? k_fns[target_id] : NULL;
 }

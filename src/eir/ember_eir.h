@@ -751,6 +751,8 @@ typedef enum {
     EIR_INTRIN_GSM_DECODE = 1,
     // host_parallel_for(i32 icall_table_idx, i32 count, i32 ctx_va) -> ()
     EIR_INTRIN_HOST_PARALLEL_FOR = 2,
+    // pulsejet_decode(ptr dst_va, ptr src_va, i32 src_bytes, i32 dst_samples) -> (i32 decoded_samples)
+    EIR_INTRIN_PULSEJET_DECODE = 3,
     EIR_INTRIN_COUNT
 } EirIntrinsic;
 
@@ -784,6 +786,13 @@ static inline const EirIntrinsicSig* eir_intrinsic_sig(uint64_t id) {
             0,
             { EIR_T_I32, EIR_T_I32, EIR_T_I32 },
             { EIR_T_VOID },
+        },
+        {
+            "pulsejet_decode",
+            4,
+            1,
+            { EIR_T_PTR, EIR_T_PTR, EIR_T_I32, EIR_T_I32 },
+            { EIR_T_I32 },
         },
     };
     if (id >= EIR_INTRIN_COUNT)

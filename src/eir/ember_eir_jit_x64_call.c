@@ -279,6 +279,9 @@ static void* runtime_intrin_fn(uint64_t target_id) {
     if (target_id == EIR_INTRIN_HOST_PARALLEL_FOR) {
         return (void*)eir_jit_rt_parallel_for;
     }
+    if (target_id == EIR_INTRIN_PULSEJET_DECODE) {
+        return (void*)eir_jit_rt_pulsejet_decode;
+    }
     return NULL;
 }
 

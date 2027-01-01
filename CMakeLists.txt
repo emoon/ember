@@ -170,6 +170,15 @@ ember_player_add_lib(ember_gsm
     SOURCES src/ember_gsm.c
 )
 
+ember_player_add_lib(ember_pulsejet
+    ASAN_VARIANT
+    PUBLIC_INCLUDES ${_ember_pub_inc}
+    PRIVATE_INCLUDES ${_ember_src_inc}
+    PRIVATE_LIBS ${_ember_sys_libs}
+    COMPILE_OPTS ${_ember_math_opts}
+    SOURCES src/ember_pulsejet.c
+)
+
 ember_player_add_lib(ember_reader
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc}
@@ -203,7 +212,7 @@ ember_player_add_lib(ember_eir_interp
     ASAN_VARIANT
     PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
     PRIVATE_INCLUDES ${_ember_src_inc}
-    PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ${_ember_sys_libs}
+    PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ember_pulsejet ${_ember_sys_libs}
     COMPILE_OPTS ${_ember_math_opts}
     SOURCES
         src/eir/ember_eir_interp.c
@@ -222,7 +231,7 @@ if(_ember_jit_active OR EMBER_BUILD_A64_HELPERS)
     ember_player_add_lib(ember_eir_jit_rt
         PUBLIC_INCLUDES ${_ember_pub_inc} ${_ember_eir_inc}
         PRIVATE_INCLUDES ${_ember_src_inc}
-        PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ember_thread ${_ember_sys_libs}
+        PUBLIC_LIBS ember_eir_validate ember_eir_mem ember_gsm ember_pulsejet ember_thread ${_ember_sys_libs}
         SOURCES
             src/eir/ember_eir_jit_rt.c
             src/eir/ember_eir_jit_liveness.c
@@ -339,6 +348,7 @@ if(EMBER_BUILD_TESTS)
     endfunction()
 
     ember_unit_test(test_gsm_decode LIBS ember_gsm)
+    ember_unit_test(test_pulsejet_decode LIBS ember_pulsejet)
     ember_unit_test(test_eir_decode
         SOURCES tests/test_eir_decode.c tests/test_eir_decode_ext.c
         LIBS ember_eir_validate
