@@ -39,6 +39,13 @@ struct EmSong {
     // Metadata
     EmMeta meta;
 
+    // Musical metadata (optional MUSC section)
+    uint16_t music_bpm;
+    uint8_t music_key;
+    uint8_t music_flags;
+    int16_t music_rg_db_x100;
+    uint32_t music_rg_peak_x1000000;
+
     // Player data (owned pdat_section; pdat_chunks covers both PDAT and PDTS)
     uint8_t* pdat_section;
     uint8_t* player_data;

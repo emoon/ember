@@ -40,6 +40,7 @@ static inline int ember_gen_is_incremental(uint32_t generator_id) {
 // Section type FourCCs (stored as uint32_t little-endian)
 #define EMBER_SECT_INFO 0x4F464E49u // "INFO"
 #define EMBER_SECT_META 0x4154454Du // "META"
+#define EMBER_SECT_MUSC 0x4353554Du // "MUSC" — optional musical metadata (BPM, key)
 #define EMBER_SECT_PDAT 0x54414450u // "PDAT" — contiguous player data blob
 #define EMBER_SECT_PDTS 0x53544450u // "PDTS" — sparse player data chunks
 #define EMBER_SECT_TRAK 0x4B415254u // "TRAK" — decoded tracker model (optional)
@@ -106,6 +107,28 @@ typedef struct {
     uint32_t va_base_ptr; // workspace start VA
     uint32_t va_buf_ofs;  // buf_ofs VA (buffer = va_buf_ofs + 4)
 } EmMeta;
+
+// MUSC section — optional musical metadata (BPM, key, ReplayGain 2.0)
+//
+// On-disk layout: EmMuscHeader (header_size bytes, 4-byte aligned).
+// Readers accept header_size >= EMBER_MUSC_HEADER_SIZE_V1 and ignore any
+// trailing fields from newer writers; unknown section types are skipped by
+// older readers, so emitting MUSC does not require bumping EMBER_VERSION.
+#define EMBER_MUSC_HEADER_SIZE_V1 16u
+#define EMBER_MUSC_MAX_BYTES 4096u
+#define EMBER_MUSC_MAX_BPM 999u
+#define EMBER_MUSC_MAX_RG_DB_X100 6000 // +/-60.00 dB
+#define EMBER_MUSIC_FLAGS_KNOWN (EMBER_MUSIC_BPM_VARIES | EMBER_MUSIC_KEY_VARIES | EMBER_MUSIC_HAS_REPLAYGAIN)
+
+typedef struct {
+    uint32_t header_size;              // >= EMBER_MUSC_HEADER_SIZE_V1, 4-byte aligned
+    uint16_t bpm;                      // dominant integer BPM (0 = unknown/beatless)
+    uint8_t key;                       // EMBER_KEY_* (0 = unknown, 1..24)
+    uint8_t flags;                     // EMBER_MUSIC_* bitmask
+    int16_t replaygain_db_x100;        // ReplayGain 2.0 track gain in 0.01 dB (-18 LUFS ref)
+    uint16_t reserved;                 // reserved, must be 0
+    uint32_t replaygain_peak_x1000000; // sample peak * 1e6 (1000000 == 1.0 full scale; 0 = unknown)
+} EmMuscHeader;
 
 // PDAT section — contiguous player data blob
 

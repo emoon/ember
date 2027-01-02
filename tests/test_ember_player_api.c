@@ -1069,8 +1069,8 @@ static EmrImage build_pdts_test_emr(const uint8_t* pdts_bytes, uint32_t pdts_siz
     EmPdatHeader empty_pdat = { 0u, 0x400000u };
     uint16_t nsec = also_add_pdat ? 4u : 3u;
     uint32_t off = (uint32_t)sizeof(EmFileHeader) + (uint32_t)nsec * (uint32_t)sizeof(EmSectionEntry);
-    uint32_t total = off + (uint32_t)sizeof(meta) + pdts_size + eir_sec_sz
-                     + (also_add_pdat ? (uint32_t)sizeof(empty_pdat) : 0u);
+    uint32_t total
+        = off + (uint32_t)sizeof(meta) + pdts_size + eir_sec_sz + (also_add_pdat ? (uint32_t)sizeof(empty_pdat) : 0u);
 
     uint8_t* buf = (uint8_t*)calloc(1, total);
     EmrImage img = { buf, total };
@@ -1085,8 +1085,8 @@ static EmrImage build_pdts_test_emr(const uint8_t* pdts_bytes, uint32_t pdts_siz
     EmSectionEntry* se = (EmSectionEntry*)(buf + sizeof(fh));
     uint32_t idx = 0;
 
-    se[idx++] = (EmSectionEntry) { EMBER_SECT_META, off, (uint32_t)sizeof(meta), EMBER_COMP_NONE,
-                                   (uint32_t)sizeof(meta) };
+    se[idx++]
+        = (EmSectionEntry) { EMBER_SECT_META, off, (uint32_t)sizeof(meta), EMBER_COMP_NONE, (uint32_t)sizeof(meta) };
     memcpy(buf + off, &meta, sizeof(meta));
     off += (uint32_t)sizeof(meta);
 
@@ -1237,6 +1237,126 @@ static void test_sparse_pdts_section(void) {
     free(zc_img.data);
 }
 
+static EmrImage build_musc_test_emr(const uint8_t* musc_bytes, uint32_t musc_size) {
+    EmMeta meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.generator_id = EMBER_GEN_4KLANG;
+    meta.sample_rate = 44100u;
+    meta.total_samples = 64u;
+    meta.num_channels = 2u;
+    meta.output_sample_size = 4u;
+
+    uint16_t nsec = musc_bytes ? 2u : 1u;
+    uint32_t off = (uint32_t)sizeof(EmFileHeader) + (uint32_t)nsec * (uint32_t)sizeof(EmSectionEntry);
+    uint32_t total = off + (uint32_t)sizeof(meta) + (musc_bytes ? musc_size : 0u);
+
+    uint8_t* buf = (uint8_t*)calloc(1, total);
+    EmrImage img = { buf, total };
+    if (!buf) {
+        return img;
+    }
+
+    EmFileHeader fh = { EMBER_MAGIC, EMBER_VERSION, 0u, nsec };
+    memcpy(buf, &fh, sizeof(fh));
+    EmSectionEntry* se = (EmSectionEntry*)(buf + sizeof(fh));
+    uint32_t idx = 0;
+
+    se[idx++]
+        = (EmSectionEntry) { EMBER_SECT_META, off, (uint32_t)sizeof(meta), EMBER_COMP_NONE, (uint32_t)sizeof(meta) };
+    memcpy(buf + off, &meta, sizeof(meta));
+    off += (uint32_t)sizeof(meta);
+
+    if (musc_bytes) {
+        se[idx++] = (EmSectionEntry) { EMBER_SECT_MUSC, off, musc_size, EMBER_COMP_NONE, musc_size };
+        if (musc_size > 0u) {
+            memcpy(buf + off, musc_bytes, musc_size);
+        }
+    }
+    return img;
+}
+
+typedef struct {
+    uint16_t bpm;
+    uint8_t key;
+    uint8_t flags;
+    float rg_db;
+    float rg_peak;
+} MuscExpect;
+
+static void check_musc_case(const uint8_t* payload, uint32_t size, MuscExpect exp, const char* label) {
+    EmrImage img = build_musc_test_emr(payload, size);
+    EmLoadResult res = ember_load_memory(img.data, img.size);
+    CHECK(res.status == EMBER_LOAD_UNRUNNABLE && res.song != NULL, "%s: loads", label);
+    if (res.song) {
+        EmSongInfo si = ember_song_info(res.song);
+        CHECK(si.bpm == exp.bpm && si.key == exp.key && si.musical_flags == exp.flags, "%s: bpm=%u key=%u flags=0x%x",
+              label, si.bpm, si.key, si.musical_flags);
+        CHECK(fabsf(si.replaygain_db - exp.rg_db) < 1e-4f && fabsf(si.replaygain_peak - exp.rg_peak) < 1e-6f,
+              "%s: rg_db=%.2f peak=%.6f", label, si.replaygain_db, si.replaygain_peak);
+        ember_free(res.song);
+    }
+    free(img.data);
+}
+
+static void test_musc_key_helpers(void) {
+    CHECK(strcmp(ember_key_name(EMBER_KEY_UNKNOWN), "") == 0, "key_name(UNKNOWN) is empty");
+    CHECK(strcmp(ember_key_camelot(EMBER_KEY_UNKNOWN), "") == 0, "key_camelot(UNKNOWN) is empty");
+    CHECK(strcmp(ember_key_name(EMBER_KEY_C_MAJOR), "C") == 0, "key_name(C_MAJOR) == C");
+    CHECK(strcmp(ember_key_camelot(EMBER_KEY_C_MAJOR), "8B") == 0, "key_camelot(C_MAJOR) == 8B");
+    CHECK(strcmp(ember_key_name(EMBER_KEY_FS_MINOR), "F#m") == 0, "key_name(FS_MINOR) == F#m");
+    CHECK(strcmp(ember_key_camelot(EMBER_KEY_FS_MINOR), "11A") == 0, "key_camelot(FS_MINOR) == 11A");
+    CHECK(strcmp(ember_key_name(EMBER_KEY_B_MINOR), "Bm") == 0, "key_name(B_MINOR) == Bm");
+    CHECK(strcmp(ember_key_camelot(EMBER_KEY_B_MINOR), "10A") == 0, "key_camelot(B_MINOR) == 10A");
+    CHECK(strcmp(ember_key_name(25u), "") == 0, "key_name(25) is empty");
+    CHECK(strcmp(ember_key_camelot(255u), "") == 0, "key_camelot(255) is empty");
+}
+
+static void test_musc_section(void) {
+    const MuscExpect zero = { 0u, EMBER_KEY_UNKNOWN, 0u, 0.0f, 0.0f };
+    check_musc_case(NULL, 0u, zero, "absent MUSC");
+
+    const uint8_t all_flags = (uint8_t)(EMBER_MUSIC_BPM_VARIES | EMBER_MUSIC_KEY_VARIES | EMBER_MUSIC_HAS_REPLAYGAIN);
+    EmMuscHeader mh = {
+        .header_size = EMBER_MUSC_HEADER_SIZE_V1,
+        .bpm = 136u,
+        .key = EMBER_KEY_F_MINOR,
+        .flags = all_flags,
+        .replaygain_db_x100 = -770,
+        .reserved = 0u,
+        .replaygain_peak_x1000000 = 999969u,
+    };
+    check_musc_case((const uint8_t*)&mh, (uint32_t)sizeof(mh),
+                    (MuscExpect) { 136u, EMBER_KEY_F_MINOR, all_flags, -7.70f, 0.999969f }, "valid MUSC");
+
+    // Forward-compatible extended MUSC header (> V1, 4-byte aligned) + unknown flag bits masked;
+    // without HAS_REPLAYGAIN, replaygain_db/peak are reported as 0.0f.
+    uint8_t ext_buf[24];
+    memset(ext_buf, 0xAB, sizeof(ext_buf));
+    EmMuscHeader ext_hdr
+        = { 24u, 128u, EMBER_KEY_A_MINOR, (uint8_t)(EMBER_MUSIC_KEY_VARIES | 0x80u), 325, 0u, 500000u };
+    memcpy(ext_buf, &ext_hdr, sizeof(ext_hdr));
+    check_musc_case(ext_buf, (uint32_t)sizeof(ext_buf),
+                    (MuscExpect) { 128u, EMBER_KEY_A_MINOR, EMBER_MUSIC_KEY_VARIES, 0.0f, 0.0f }, "extended MUSC");
+
+    // Malformed MUSC sections are ignored cleanly.
+    const EmMuscHeader bad_cases[] = {
+        { 8u, 120u, EMBER_KEY_C_MAJOR, 0u, 0, 0u, 0u },
+        { 18u, 120u, EMBER_KEY_C_MAJOR, 0u, 0, 0u, 0u },
+        { 24u, 120u, EMBER_KEY_C_MAJOR, 0u, 0, 0u, 0u },
+        { 16u, 120u, EMBER_KEY_MAX + 1u, 0u, 0, 0u, 0u },
+        { 16u, EMBER_MUSC_MAX_BPM + 1u, 1u, 0u, 0, 0u, 0u },
+        { 16u, 120u, 1u, 0u, 0, 1u, 0u },
+        { 16u, 120u, 1u, EMBER_MUSIC_HAS_REPLAYGAIN, EMBER_MUSC_MAX_RG_DB_X100 + 1, 0u, 0u },
+        { 16u, 120u, 1u, EMBER_MUSIC_HAS_REPLAYGAIN, -(EMBER_MUSC_MAX_RG_DB_X100 + 1), 0u, 0u },
+    };
+    for (size_t i = 0; i < sizeof(bad_cases) / sizeof(bad_cases[0]); i++) {
+        check_musc_case((const uint8_t*)&bad_cases[i], (uint32_t)sizeof(bad_cases[i]), zero, "bad MUSC");
+    }
+
+    uint8_t trunc[8] = { 16u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };
+    check_musc_case(trunc, (uint32_t)sizeof(trunc), zero, "truncated MUSC");
+}
+
 int main(void) {
     test_log_callback();
     test_load_memory_errors();
@@ -1246,6 +1366,8 @@ int main(void) {
     test_playback_and_precancel();
     test_utf8_file_and_gmdls_paths();
     test_sparse_pdts_section();
+    test_musc_key_helpers();
+    test_musc_section();
     if (g_fails == 0) {
         printf("PASS: test_ember_player_api\n");
     }

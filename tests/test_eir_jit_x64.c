@@ -4808,6 +4808,83 @@ static void test_phase3_regalloc(void) {
 #include "eir_x64_retired_flags_test.h"
 #include "eir_x64_sincos_stub_test.h"
 
+static void em_icall_void(FnB* f, uint32_t tidx, uint32_t sig_idx, unsigned idx_slot) {
+    buf_u8(&f->ops, EIR_OP_CALL_INDIRECT);
+    buf_u8(&f->ops, 0);
+    buf_uleb(&f->imms, tidx);
+    buf_uleb(&f->imms, sig_idx);
+    buf_slot(&f->regs, idx_slot);
+}
+
+static void test_icall_cg_dedup(void) {
+    printf("  Call-graph icall edge dedup (regalloc + IPRA fallback) ... ");
+    fflush(stdout);
+    ModB mb;
+    mb_init(&mb);
+    uint32_t s_v = mb_sig(&mb, NULL, 0, NULL, 0);
+
+    // 4 funcs: f0 (entry) calls f1 + t0 twice + t1 once; f1 calls t0 once; f2 & f3 are leaves.
+    uint32_t t0_entries[16];
+    for (unsigned i = 0; i < 16u; i++) {
+        t0_entries[i] = (i & 1u) ? 3u : 2u;
+    }
+    uint32_t t0 = mb_icall(&mb, s_v, t0_entries, 16u);
+    uint32_t t1_entries[4] = { 2u, 2u, 2u, 2u };
+    uint32_t t1 = mb_icall(&mb, s_v, t1_entries, 4u);
+
+    FnB* f0 = mb_fn(&mb, s_v, 1, 2, 0);
+    em_mov_imm_i(f0, EIR_T_I32, 0, 0);
+    em_call_int_simple(f0, 1u, NULL, 0, NULL, 0);
+    em_icall_void(f0, t0, s_v, 0u);
+    em_icall_void(f0, t0, s_v, 0u);
+    em_icall_void(f0, t1, s_v, 0u);
+    em_ret_void(f0);
+
+    FnB* f1 = mb_fn(&mb, s_v, 1, 2, 0);
+    em_mov_imm_i(f1, EIR_T_I32, 0, 0);
+    em_icall_void(f1, t0, s_v, 0u);
+    em_ret_void(f1);
+
+    FnB* f2 = mb_fn(&mb, s_v, 1, 4, 0);
+    em_mov_imm_i(f2, EIR_T_I32, 2, 11);
+    em_ret_void(f2);
+
+    FnB* f3 = mb_fn(&mb, s_v, 1, 4, 0);
+    em_mov_imm_i(f3, EIR_T_I32, 3, 22);
+    em_ret_void(f3);
+
+    Buf pay = mb_finish(&mb);
+    EirModule m;
+    char err[128] = { 0 };
+    CHECK(eir_module_parse(pay.data, pay.len, &m, err, sizeof(err)) == 0, "parse icall dedup mod: %s", err);
+
+    EirJitRegallocAbi rabi = { 12u, 12u, 0x1DDu, 0xFFFu, 0xFFFu, 0 };
+    EirJitModuleRegalloc ra = { 0 };
+    CHECK(eir_jit_compute_regalloc(&m, &rabi, &ra) == 0, "regalloc icall dedup failed");
+    CHECK(ra.cg_nodes != NULL && ra.cg_nodes[0].edge_count == 3u, "f0 expected 3 unique callees, got %u",
+          ra.cg_nodes ? ra.cg_nodes[0].edge_count : 0u);
+    CHECK(ra.cg_nodes != NULL && ra.cg_nodes[1].edge_count == 2u, "f1 expected 2 unique callees, got %u",
+          ra.cg_nodes ? ra.cg_nodes[1].edge_count : 0u);
+    eir_jit_regalloc_free(&ra);
+
+    // Fallback IPRA path (ra == NULL) exercises add_icall_edges / add_call_edge dedup too.
+    EirJitIpraAbi iabi = { 12u, 12u, 0x1DDu, 0xFFFu, 0xFFFu, 0 };
+    EirJitIpra ipra = { 0 };
+    CHECK(eir_jit_compute_ipra(&m, &iabi, NULL, NULL, &ipra) == 0, "IPRA fallback icall dedup failed");
+    CHECK((ipra.funcs[1].int_clobber & ((UINT64_C(1) << 2) | (UINT64_C(1) << 3)))
+              == ((UINT64_C(1) << 2) | (UINT64_C(1) << 3)),
+          "f1 IPRA clobber missing f2/f3 via deduped icall");
+    CHECK((ipra.funcs[0].int_clobber & ((UINT64_C(1) << 2) | (UINT64_C(1) << 3)))
+              == ((UINT64_C(1) << 2) | (UINT64_C(1) << 3)),
+          "f0 IPRA clobber missing f2/f3 via deduped icall");
+    eir_jit_ipra_free(&ipra);
+
+    eir_module_free(&m);
+    buf_free(&pay);
+    mb_free(&mb);
+    printf("ok\n");
+}
+
 int main(void) {
     printf("test_eir_jit_x64:\n");
     test_high_slot_pressure();
@@ -4830,6 +4907,7 @@ int main(void) {
     test_phase3_ipra();
     test_phase3_licm();
     test_phase3_regalloc();
+    test_icall_cg_dedup();
     test_retired_nnan_and_mem_inbounds_parity();
     test_x64_exp2_stub_parity_and_analyses();
     test_x64_sincos_stub_parity_and_analyses();

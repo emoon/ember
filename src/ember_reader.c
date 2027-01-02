@@ -5,8 +5,9 @@
 #include <string.h>
 #include <zstd.h>
 
-_Static_assert(sizeof(EmEirHeader) == EMBER_EIR_HEADER_SIZE_V6,
-               "EmEirHeader size must match EMBER_EIR_HEADER_SIZE_V6");
+_Static_assert(sizeof(EmEirHeader) == EMBER_EIR_HEADER_SIZE_V6, "EmEirHeader size must match EMBER_EIR_HEADER_SIZE_V6");
+_Static_assert(sizeof(EmMuscHeader) == EMBER_MUSC_HEADER_SIZE_V1,
+               "EmMuscHeader size must match EMBER_MUSC_HEADER_SIZE_V1");
 
 // Largest decompressed:on-disk ratio a section may claim (see sect_materialize).
 // 4096 accommodates zero-pruned 64k-intro PE32 PDAT sections with multi-MB
@@ -394,6 +395,55 @@ static void load_meta_section(EmSong* song, const uint8_t* d) {
     ember_logf(EMBER_LOG_ERROR,
                "Ember: META dimensions implausible (%u Hz, %u samples, %u ch, %u bytes/sample), ignoring",
                meta_val.sample_rate, meta_val.total_samples, meta_val.num_channels, meta_val.output_sample_size);
+}
+
+static int musc_header_valid(const EmMuscHeader* hdr, uint32_t sec_size) {
+    if (hdr->header_size < EMBER_MUSC_HEADER_SIZE_V1 || (hdr->header_size & 3u) != 0u)
+        return 0;
+    if (hdr->header_size > sec_size || hdr->reserved != 0u)
+        return 0;
+    if (hdr->bpm > EMBER_MUSC_MAX_BPM || hdr->key > EMBER_KEY_MAX)
+        return 0;
+    return hdr->replaygain_db_x100 >= -EMBER_MUSC_MAX_RG_DB_X100
+           && hdr->replaygain_db_x100 <= EMBER_MUSC_MAX_RG_DB_X100;
+}
+
+// MUSC (optional) — musical metadata (dominant BPM, key, variation flags).
+// Pre-check logical size before materializing so an oversized optional MUSC
+// never drains total_uncomp.
+static void load_musc_section(EmSong* song, const uint8_t* d, uint64_t* total_uncomp) {
+    EmSectionEntry ent;
+    if (!sect_entry(d, EMBER_SECT_MUSC, &ent))
+        return;
+    uint32_t logical_size = sect_logical_size(&ent);
+    if (logical_size < EMBER_MUSC_HEADER_SIZE_V1 || logical_size > EMBER_MUSC_MAX_BYTES) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: MUSC section size invalid (%u bytes), ignoring", logical_size);
+        return;
+    }
+    uint32_t sec_size = 0;
+    uint8_t* sec = sect_materialize(d, EMBER_SECT_MUSC, &sec_size, total_uncomp);
+    if (!sec)
+        return;
+    if (sec_size < EMBER_MUSC_HEADER_SIZE_V1 || sec_size > EMBER_MUSC_MAX_BYTES) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: MUSC section size invalid (%u bytes), ignoring", sec_size);
+        free(sec);
+        return;
+    }
+    EmMuscHeader hdr;
+    memcpy(&hdr, sec, sizeof(hdr));
+    free(sec);
+    if (!musc_header_valid(&hdr, sec_size)) {
+        ember_logf(EMBER_LOG_ERROR, "Ember: MUSC header invalid (hdr=%u, size=%u, bpm=%u, key=%u), ignoring",
+                   hdr.header_size, sec_size, hdr.bpm, hdr.key);
+        return;
+    }
+    song->music_bpm = hdr.bpm;
+    song->music_key = hdr.key;
+    song->music_flags = (uint8_t)(hdr.flags & EMBER_MUSIC_FLAGS_KNOWN);
+    if (song->music_flags & EMBER_MUSIC_HAS_REPLAYGAIN) {
+        song->music_rg_db_x100 = hdr.replaygain_db_x100;
+        song->music_rg_peak_x1000000 = hdr.replaygain_peak_x1000000;
+    }
 }
 
 // PDAT / PDTS — player data (contiguous blob or sparse chunk list).
@@ -962,6 +1012,7 @@ static EmLoadStatus parse_ember_buffer(EmSong* song, const uint8_t* d, int32_t s
     uint64_t total_uncomp = 0;
     load_info_section(song, d, hdr.version, &total_uncomp);
     load_meta_section(song, d);
+    load_musc_section(song, d, &total_uncomp);
     if (load_pdat_section(song, d, hdr.version, &total_uncomp) != 0)
         return EMBER_LOAD_ERROR;
 
@@ -1033,6 +1084,7 @@ EmSongInfo ember_song_info(const EmSong* song) {
         EmSongInfo empty = { .title = "", .author = "", .comment = "" };
         return empty;
     }
+    bool has_rg = (song->music_flags & EMBER_MUSIC_HAS_REPLAYGAIN) != 0u;
     EmSongInfo info = {
         .title = song->title ? song->title : "",
         .author = song->author ? song->author : "",
@@ -1043,6 +1095,11 @@ EmSongInfo ember_song_info(const EmSong* song) {
         .num_channels = song->meta.num_channels,
         .file_size = (song->file_size > 0) ? (uint32_t)song->file_size : 0u,
         .has_tracker = song->has_tracker != 0,
+        .bpm = song->music_bpm,
+        .key = song->music_key,
+        .musical_flags = song->music_flags,
+        .replaygain_db = has_rg ? ((float)song->music_rg_db_x100 / 100.0f) : 0.0f,
+        .replaygain_peak = has_rg ? ((float)song->music_rg_peak_x1000000 / 1000000.0f) : 0.0f,
     };
     return info;
 }

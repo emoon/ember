@@ -25,10 +25,13 @@ typedef struct {
     uint64_t def_v;
     int need_c_call;
     uint32_t* edges;
+    uint32_t* seen;
+    uint32_t* icall_seen;
     size_t edge_len;
     size_t edge_cap;
     EirJitCfgBlock* fn_edges;
     uint32_t cur_fi;
+    uint32_t gen;
     EirSigEntry cur_sig;
     const EirJitModuleRegalloc* ra;
     const EirJitFuncRegalloc* cur_ra;
@@ -109,13 +112,18 @@ static int counts_exceed_hw(const EirJitIpraAbi* abi, unsigned n_int, unsigned n
 }
 
 static void add_call_edge(IpraCtx* c, uint32_t callee) {
-    if (ipra_overrun(c) || callee >= c->m->func_count || c->edge_len >= EIR_IPRA_MAX_EDGES) {
+    if (ipra_overrun(c) || callee >= c->m->func_count) {
         c->failed = 1;
         return;
     }
-    if (callee == c->cur_fi) {
+    if (callee == c->cur_fi || c->seen[callee] == c->gen) {
         return;
     }
+    if (c->edge_len >= EIR_IPRA_MAX_EDGES) {
+        c->failed = 1;
+        return;
+    }
+    c->seen[callee] = c->gen;
     if (c->edge_len == c->edge_cap) {
         size_t ncap = c->edge_cap ? c->edge_cap * 2u : 64u;
         uint32_t* g
@@ -136,12 +144,16 @@ static void add_icall_edges(IpraCtx* c, uint64_t table_idx) {
         c->failed = 1;
         return;
     }
+    if (c->icall_seen[table_idx] == c->gen) {
+        return;
+    }
     EirIcallTableEntry te;
     memcpy(&te, c->m->icall_tables + (size_t)table_idx * sizeof(te), sizeof(te));
     if ((uint64_t)te.entries_off + te.entry_count > c->m->icall_entry_count) {
         c->failed = 1;
         return;
     }
+    c->icall_seen[table_idx] = c->gen;
     for (uint32_t i = 0; i < te.entry_count && !ipra_overrun(c); i++) {
         uint32_t target = c->m->icall_entries[te.entries_off + i];
         add_call_edge(c, target);
@@ -708,10 +720,18 @@ static void populate_ipra_from_ra(const EirJitIpraAbi* abi, const EirJitModuleRe
 
 static int scan_all_ipra_funcs(IpraCtx* c, EirJitFuncClobber* funcs) {
     c->fn_edges = (EirJitCfgBlock*)ember_arena_calloc(c->arena, c->m->func_count, sizeof(EirJitCfgBlock));
-    if (!c->fn_edges) {
+    c->seen = (uint32_t*)ember_arena_calloc(c->arena, c->m->func_count, sizeof(uint32_t));
+    if (!c->fn_edges || !c->seen) {
         return -1;
     }
+    if (c->m->icall_table_count > 0) {
+        c->icall_seen = (uint32_t*)ember_arena_calloc(c->arena, c->m->icall_table_count, sizeof(uint32_t));
+        if (!c->icall_seen) {
+            return -1;
+        }
+    }
     for (uint32_t fi = 0; fi < c->m->func_count; fi++) {
+        c->gen++;
         if (scan_one_function(c, fi, &funcs[fi]) < 0) {
             return -1;
         }

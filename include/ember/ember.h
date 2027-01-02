@@ -58,6 +58,40 @@ typedef struct {
 #define EMBER_GEN_QUIVER 11u
 #define EMBER_GEN_MVX 12u
 
+// Musical key identifiers (EmSongInfo.key).
+// 0 = unknown; 1..12 = major keys (C..B); 13..24 = minor keys (Cm..Bm).
+#define EMBER_KEY_UNKNOWN 0u
+#define EMBER_KEY_C_MAJOR 1u
+#define EMBER_KEY_CS_MAJOR 2u
+#define EMBER_KEY_D_MAJOR 3u
+#define EMBER_KEY_EB_MAJOR 4u
+#define EMBER_KEY_E_MAJOR 5u
+#define EMBER_KEY_F_MAJOR 6u
+#define EMBER_KEY_FS_MAJOR 7u
+#define EMBER_KEY_G_MAJOR 8u
+#define EMBER_KEY_AB_MAJOR 9u
+#define EMBER_KEY_A_MAJOR 10u
+#define EMBER_KEY_BB_MAJOR 11u
+#define EMBER_KEY_B_MAJOR 12u
+#define EMBER_KEY_C_MINOR 13u
+#define EMBER_KEY_CS_MINOR 14u
+#define EMBER_KEY_D_MINOR 15u
+#define EMBER_KEY_EB_MINOR 16u
+#define EMBER_KEY_E_MINOR 17u
+#define EMBER_KEY_F_MINOR 18u
+#define EMBER_KEY_FS_MINOR 19u
+#define EMBER_KEY_G_MINOR 20u
+#define EMBER_KEY_AB_MINOR 21u
+#define EMBER_KEY_A_MINOR 22u
+#define EMBER_KEY_BB_MINOR 23u
+#define EMBER_KEY_B_MINOR 24u
+#define EMBER_KEY_MAX 24u
+
+// Musical metadata flags (EmSongInfo.musical_flags).
+#define EMBER_MUSIC_BPM_VARIES (1u << 0)     // tempo varies significantly across the song
+#define EMBER_MUSIC_KEY_VARIES (1u << 1)     // song modulates between keys
+#define EMBER_MUSIC_HAS_REPLAYGAIN (1u << 2) // replaygain_db and replaygain_peak are populated
+
 typedef struct {
     const char* title;     // NUL-terminated; "" if absent
     const char* author;    // NUL-terminated; "" if absent
@@ -68,6 +102,11 @@ typedef struct {
     uint32_t num_channels; // native synth channels (1 = mono, 2 = stereo); playback always outputs stereo
     uint32_t file_size;    // source .emr image size in bytes
     bool has_tracker;
+    uint16_t bpm;          // dominant integer BPM; 0 if unknown or beatless
+    uint8_t key;           // EMBER_KEY_*; EMBER_KEY_UNKNOWN (0) if unknown
+    uint8_t musical_flags; // EMBER_MUSIC_* bitmask
+    float replaygain_db;   // ReplayGain 2.0 track gain in dB (-18 LUFS ref); 0.0f if absent
+    float replaygain_peak; // linear full-scale sample peak (1.0f = 0 dBFS); 0.0f if absent
 } EmSongInfo;
 
 // Advisory deterministic EIR work-cost hints stored in `.emr` (0 = unprofiled).
@@ -94,6 +133,26 @@ void ember_free(EmSong* song);
 // Query read-only metadata for a loaded song. Returned string pointers stay
 // valid until ember_free(song). Returns zeroed fields (with "" strings) if NULL.
 EmSongInfo ember_song_info(const EmSong* song);
+
+// Return the standard short name for a musical key (e.g. "C", "F#m", "Bb"),
+// or "" if `key` is EMBER_KEY_UNKNOWN or out of range.
+static inline const char* ember_key_name(uint8_t key) {
+    static const char* const k_names[EMBER_KEY_MAX + 1u] = {
+        "",   "C",   "C#", "D",   "Eb", "E",  "F",   "F#", "G",   "Ab", "A",   "Bb", "B",
+        "Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "Abm", "Am", "Bbm", "Bm",
+    };
+    return (key <= EMBER_KEY_MAX) ? k_names[key] : "";
+}
+
+// Return the Camelot wheel code for a musical key (e.g. "8B", "11A"),
+// or "" if `key` is EMBER_KEY_UNKNOWN or out of range.
+static inline const char* ember_key_camelot(uint8_t key) {
+    static const char* const k_camelot[EMBER_KEY_MAX + 1u] = {
+        "",   "8B",  "3B", "10B", "5B", "12B", "7B",  "2B", "9B", "4B", "11B", "6B",  "1B",
+        "5A", "12A", "7A", "2A",  "9A", "4A",  "11A", "6A", "1A", "8A", "3A",  "10A",
+    };
+    return (key <= EMBER_KEY_MAX) ? k_camelot[key] : "";
+}
 
 // Query advisory embedded EIR cost hints for a loaded song. Returns a zeroed
 // struct if `song` is NULL or the `.emr` file carries no cost hints.

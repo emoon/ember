@@ -11,9 +11,12 @@ typedef struct {
     const EirModule* m;
     EirJitCfgBlock* nodes;
     uint32_t* edges;
+    uint32_t* seen;
+    uint32_t* icall_seen;
     size_t edge_len;
     size_t edge_cap;
     uint32_t cur_fi;
+    uint32_t gen;
     int failed;
 } RaCgBuilder;
 
@@ -760,13 +763,18 @@ int eir_ra_scan_function_init(const EirModule* m, uint32_t fi, const EirJitRegal
 // ---- Call-graph construction from single-pass scans ----------------------
 
 static void cg_add_edge(RaCgBuilder* b, uint32_t callee) {
-    if (b->failed || callee >= b->m->func_count || b->edge_len >= RA_MAX_EDGES) {
+    if (b->failed || callee >= b->m->func_count) {
         b->failed = 1;
         return;
     }
-    if (callee == b->cur_fi) {
+    if (callee == b->cur_fi || b->seen[callee] == b->gen) {
         return;
     }
+    if (b->edge_len >= RA_MAX_EDGES) {
+        b->failed = 1;
+        return;
+    }
+    b->seen[callee] = b->gen;
     if (eir_ra_grow_buf(b->arena, &b->failed, (void**)&b->edges, b->edge_len, &b->edge_cap, sizeof(uint32_t)) == 0) {
         b->edges[b->edge_len++] = callee;
         b->nodes[b->cur_fi].edge_count++;
@@ -778,12 +786,16 @@ static void cg_add_icall_edges(RaCgBuilder* b, uint64_t table_idx) {
         b->failed = 1;
         return;
     }
+    if (b->icall_seen[table_idx] == b->gen) {
+        return;
+    }
     EirIcallTableEntry te;
     memcpy(&te, b->m->icall_tables + (size_t)table_idx * sizeof(te), sizeof(te));
     if ((uint64_t)te.entries_off + te.entry_count > b->m->icall_entry_count) {
         b->failed = 1;
         return;
     }
+    b->icall_seen[table_idx] = b->gen;
     for (uint32_t i = 0; i < te.entry_count && !b->failed; i++) {
         cg_add_edge(b, b->m->icall_entries[te.entries_off + i]);
     }
@@ -792,6 +804,7 @@ static void cg_add_icall_edges(RaCgBuilder* b, uint64_t table_idx) {
 static int collect_cg_edges_from_scans(RaCgBuilder* b, const RaFuncScan* scans, uint32_t func_count) {
     for (uint32_t fi = 0; fi < func_count && !b->failed; fi++) {
         b->cur_fi = fi;
+        b->gen++;
         b->nodes[fi].edge_start = (uint32_t)b->edge_len;
         for (size_t k = 0; k < scans[fi].cg_len && !b->failed; k++) {
             if (scans[fi].cg_targets[k].is_icall) {
@@ -804,18 +817,25 @@ static int collect_cg_edges_from_scans(RaCgBuilder* b, const RaFuncScan* scans, 
     return b->failed ? -1 : 0;
 }
 
-static int cg_init_nodes(RaCgBuilder* b, const EirModule* m, EmberArena* out_arena, uint32_t func_count) {
-    b->arena = out_arena;
+static int cg_init_nodes(RaCgBuilder* b, const EirModule* m, const RaArenas* arenas, uint32_t func_count) {
+    b->arena = arenas->out;
     b->m = m;
-    b->nodes = (EirJitCfgBlock*)ember_arena_calloc(out_arena, func_count, sizeof(EirJitCfgBlock));
-    return b->nodes ? 0 : -1;
+    b->nodes = (EirJitCfgBlock*)ember_arena_calloc(arenas->out, func_count, sizeof(EirJitCfgBlock));
+    b->seen = (uint32_t*)ember_arena_calloc(arenas->work, func_count, sizeof(uint32_t));
+    if (m->icall_table_count > 0) {
+        b->icall_seen = (uint32_t*)ember_arena_calloc(arenas->work, m->icall_table_count, sizeof(uint32_t));
+        if (!b->icall_seen) {
+            return -1;
+        }
+    }
+    return (b->nodes && b->seen) ? 0 : -1;
 }
 
 int eir_ra_build_cg_from_scans(const EirModule* m, const RaFuncScan* scans, const RaArenas* arenas,
                                EirJitModuleRegalloc* out) {
     RaCgBuilder b = { 0 };
     uint32_t func_count = out->func_count;
-    int rc = cg_init_nodes(&b, m, arenas->out, func_count);
+    int rc = cg_init_nodes(&b, m, arenas, func_count);
     if (rc == 0) {
         rc = collect_cg_edges_from_scans(&b, scans, func_count);
     }
